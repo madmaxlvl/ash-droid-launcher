@@ -1,5 +1,19 @@
 # PokéFusionDS changelog
 
+## [0.2.5] - 2026-11-29
+
+- Added original DS-style silver/blue/red touch surfaces and OFL-licensed pixel typography.
+- Added actual game-backed field/pause actions, party selection, eligible bag contents/pockets, contextual choices and naming keyboard.
+- Kept touch views alive across state updates and unified hover, press and game selection; added duplicate-release, drag and scene/pocket-change cancellation checks.
+- Added automatic display routing using actual display dimensions, manual game-display selection and responsive launcher layouts for either Thor screen.
+- Kept the runtime and existing installation/save paths; game scripts remain authoritative. Adapters restore exact original files, avoid duplicate patches and fall back for unsupported revisions.
+- Added 27 bridge/display checks, 21 Ruby adapter assertions, 10 Android interaction/restoration tests and pinned Kanto/Hoenn script transformation checks. Existing 14 save-file checks remain.
+- Updated Actions to build release APKs and upload verification logs/layout captures. Public release downloads retain the 0.2.4 recovery signing certificate.
+- Owner confirmed 0.2.4 reaches gameplay from the existing Infinite Fusion folder. New 0.2.5 gameplay/display behavior still requires physical Thor testing.
+- Custom battle, fusion, complete Pokédex/summary and Pokégear pages remain unfinished; original game interfaces stay available.
+
+See [0.2.5 notes and acceptance checklist](docs/DS-0.2.5.md). This is a Thor test candidate, not completion of the master workscope.
+
 ## [0.2.4-recovery] - 2026-11-29
 
 - Recovered checked-in application source and a maintainable Android ARM64 workflow from the successful 0.2.3 baseline.
