@@ -1,4 +1,4 @@
-name: PokéFusionDS - Runtime HTTP Fix 0.2.2
+name: PokéFusionDS - Storage and Folder Import 0.2.3
 on:
   workflow_dispatch:
 permissions:
@@ -9,8 +9,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.2-runtime-test'
-      VERSION_CODE: '4'
+      VERSION_NAME: '0.2.3-storage-test'
+      VERSION_CODE: '5'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -386,6 +386,13 @@ jobs:
           shutil.copyfile(HERE/'FusionTls.java',ROOT/app/'launcher/FusionTls.java')
           shutil.copyfile(HERE/'DownloadMeter.java',ROOT/app/'launcher/DownloadMeter.java')
           edit(app+'MainActivity.java','        GameLibrary.beginRuntime(this);','        GameLibrary.beginRuntime(this);\n        io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);')
+          manifest=ROOT/(base+'AndroidManifest.xml')
+          ms=manifest.read_text(encoding='utf-8')
+          if 'android.permission.MANAGE_EXTERNAL_STORAGE' not in ms:
+              import re
+              ms,n=re.subn(r'(<application\b)', '<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    '+r'\1',ms,count=1)
+              assert n==1
+              manifest.write_text(ms,encoding='utf-8')
           print('Applied PokéFusionDS 0.2.2 native HTTP, HTTPS trust and download meter changes.')
           POKEFUSION_EOF
           cat > "$RUNNER_TEMP/pokefusionds/GameLibrary.java" <<'POKEFUSION_EOF'
@@ -424,7 +431,56 @@ jobs:
               public static File slot(Context c,String id){
                   if(id.equals("legacy"))return c.getFilesDir();
                   if(!id.equals("kanto")&&!id.equals("hoenn"))throw new IllegalArgumentException("Invalid profile");
-                  return new File(new File(c.getFilesDir(),"fusion-library"),id);
+                  String custom=c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).getString(id,null);
+                  return custom==null?defaultSlot(c,id):new File(custom);
+              }
+              static File defaultSlot(Context c,String id){return new File(new File(c.getFilesDir(),"fusion-library"),id);}
+              public static void setDestination(Context c,Game g,File parent)throws IOException{
+                  try(Lease lease=new Lease(c)){
+                      File current=slot(c,g.id);
+                      if(current.exists()) {String[] children=current.list();if(children==null||children.length>0)throw new IOException("Current slot contains files or is unavailable; location was not changed.");}
+                      File target=new File(new File(parent,"PokéFusionDS"),g.id).getCanonicalFile();
+                      if(target.exists()) {String[] children=target.list();if(children==null||children.length>0)throw new IOException("Destination slot is not empty; choose a different folder.");}
+                      if(!target.isDirectory()&&!target.mkdirs())throw new IOException("Cannot create destination");
+                      if(!target.canWrite())throw new IOException("Destination is not writable");
+                      if(!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString(g.id,target.getPath()).commit())throw new IOException("Cannot save destination");
+                  }
+              }
+              private static void validateGame(File root,Game g)throws IOException{
+                  File ini=GameInstaller.findIni(root);
+                  if(ini==null||!new File(root,"Data/Scripts.rxdata").isFile()||!new File(root,"Graphics").isDirectory()||!new File(root,"Audio").isDirectory())throw new IOException("Select the complete extracted game folder containing Game.ini, Data, Graphics and Audio.");
+                  if(!Arrays.stream(Util.readText(ini).split("\\r?\\n")).anyMatch(line->line.trim().equalsIgnoreCase("Title="+g.iniTitle)))throw new IOException("Game identity does not match the selected edition.");
+              }
+              public static void importFolder(Context c,Game g,File source,Progress progress)throws IOException{
+                  try(Lease lease=new Lease(c)){
+                      File src=source.getCanonicalFile(),dir=slot(c,g.id).getCanonicalFile(),dest=game(c,g);
+                      validateGame(src,g);
+                      if(dest.exists())throw new IOException("Slot already contains a game; existing files were not replaced.");
+                      if(dir.equals(src)||dir.getPath().startsWith(src.getPath()+File.separator)||src.getPath().startsWith(dir.getPath()+File.separator))throw new IOException("Source and destination must be separate folders.");
+                      if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create destination");
+                      File stage=new File(dir,"folder-import-"+UUID.randomUUID());if(!stage.mkdir())throw new IOException("Cannot create import staging folder");
+                      try{
+                          long[] stats={0,0};copyTree(src,stage,stats,progress,0);
+                          validateGame(stage,g);
+                          if(!new File(stage,".ashdroid_installed").createNewFile())throw new IOException("Cannot mark import");
+                          if(dest.exists()||!stage.renameTo(dest))throw new IOException("Cannot activate imported game");
+                          progress.report("Imported "+stats[0]+" entries");
+                      }finally{if(stage.exists())Util.deleteRecursive(stage);}
+                  }
+              }
+              private static void copyTree(File src,File dst,long[] stats,Progress progress,int depth)throws IOException{
+                  if(depth>64)throw new IOException("Folder nesting limit exceeded");
+                  File[] children=src.listFiles();if(children==null)throw new IOException("Cannot read "+src.getName());
+                  byte[] buf=new byte[65536];
+                  for(File child:children){
+                      String name=child.getName();if(depth==0&&(name.equals(".ashdroid_installed")||name.equals(".fusion-revision")||name.equals(".ashdroid_verified")||name.equals(".pfd-ui")))continue;
+                      if(!child.getCanonicalFile().equals(child.getAbsoluteFile()))throw new IOException("Symbolic links are not supported");
+                      if(++stats[0]>MAX_FILES)throw new IOException("Folder file limit exceeded");
+                      File out=new File(dst,name);
+                      if(child.isDirectory()){if(!out.mkdir())throw new IOException("Cannot create "+name);copyTree(child,out,stats,progress,depth+1);}
+                      else {try(InputStream in=new FileInputStream(child);OutputStream os=new FileOutputStream(out)){int n;while((n=in.read(buf))!=-1){stats[1]+=n;if(stats[1]>MAX_EXPANDED)throw new IOException("Folder size limit exceeded");os.write(buf,0,n);}}}
+                      if(stats[0]%250==0)progress.report("Importing: "+stats[0]+" entries / "+(stats[1]>>20)+" MiB");
+                  }
               }
               public static File root(Context c){return slot(c,active(c));}
               static File game(Context c,Game g){return new File(slot(c,g.id),"game");}
@@ -487,7 +543,7 @@ jobs:
                       File dir=slot(c,g.id);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create game folder");
                       File dest=game(c,g);if(dest.exists())throw new IOException("This slot already contains files. Updating in place is disabled in this test to protect saves.");
                       if(dir.getUsableSpace() < (512L<<20))throw new IOException("Not enough free space for the game archive and extraction");
-                      File stage=new File(dir,"fusion-stage");Util.deleteRecursive(stage);if(!stage.mkdirs())throw new IOException("Cannot create staging folder");
+                      File stage=new File(dir,"fusion-stage-"+UUID.randomUUID());if(!stage.mkdirs())throw new IOException("Cannot create staging folder");
                       try {
                           progress.report("Checking official release…");String sha=latest(g);
                           File archive=new File(stage,"download.zip"),tree=new File(stage,"tree");
@@ -649,11 +705,51 @@ jobs:
                   boolean present=GameLibrary.installed(this,g);String local=GameLibrary.revision(this,g),remote=fusionRemote.get(g);
                   String message="Official release branch: "+g.repo+"/releases\nInstalled revision: "+(local.isEmpty()?"Unknown / not installed":local.substring(0,8))+"\nLatest revision: "+(remote==null?"Not checked":remote.substring(0,8));
                   if(present)message+="\n\nExisting installations are not overwritten automatically in this test. Export saves before any future update.";
-                  else message+="\n\nDownload may be several GB. Use Wi-Fi and ensure sufficient internal storage. The app will keep this game in its own slot.";
-                  AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(g.title).setMessage(message).setNegativeButton("Back",(d,w)->showFusionLibrary());
-                  if(present)b.setPositiveButton("Select game",(d,w)->selectFusionSlot(g.id));
-                  else b.setPositiveButton("Download & install",(d,w)->installFusionGame(g));
-                  b.setNeutralButton("Select slot / import ZIP",(d,w)->selectFusionSlot(g.id));b.show();
+                  else message+="\n\nDownload may be several GB. Use Wi-Fi and ensure sufficient storage. Choose installation folder before downloading if desired.";
+                  message+="\n\nStorage: "+GameLibrary.slot(this,g.id).getAbsolutePath();
+                  String[] options=present?new String[]{"Select game"}:new String[]{"Download & install","Choose installation folder","Import existing game folder (copy)","Select slot / import ZIP"};
+                  new AlertDialog.Builder(this).setTitle(g.title).setItems(options,(d,i)->{
+                      if(present){selectFusionSlot(g.id);return;}
+                      if(i==0)installFusionGame(g);
+                      else if(i==1)chooseFusionStorage(g);
+                      else if(i==2)chooseFusionSource(g);
+                      else selectFusionSlot(g.id);
+                  }).setNegativeButton("Back",(d,w)->showFusionLibrary()).setNeutralButton("Storage details",(d,w)->new AlertDialog.Builder(this).setMessage(GameLibrary.slot(this,g.id).getAbsolutePath()).setPositiveButton("OK",null).show()).show();
+              }
+              private boolean fusionStoragePermission(){
+                  if(android.os.Build.VERSION.SDK_INT<30||android.os.Environment.isExternalStorageManager())return true;
+                  new AlertDialog.Builder(this).setTitle("Folder access").setMessage("Android requires all-files access for the native game runtime to use shared folders. Enable it, then reopen this option. App-private storage is still available without it.")
+                      .setPositiveButton("Open settings",(d,w)->{try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){showError("Folder access",e.toString());}}).setNegativeButton("Cancel",null).show();return false;
+              }
+              private void chooseFusionStorage(GameLibrary.Game g){
+                  if(operationRunning()||!fusionStoragePermission())return;
+                  fusionStorageRoots(folder->{try{GameLibrary.setDestination(this,g,folder);showFusionGame(g);}catch(Exception e){showError("Storage",e.toString());}});
+              }
+              private void chooseFusionSource(GameLibrary.Game g){
+                  if(operationRunning()||!fusionStoragePermission())return;
+                  fusionStorageRoots(folder->new AlertDialog.Builder(this).setTitle("Import existing folder").setMessage("Copy "+folder.getAbsolutePath()+" into "+GameLibrary.slot(this,g.id).getAbsolutePath()+"? Original files will not be modified. Choose installation folder first if you want another drive.").setPositiveButton("Import",(d,w)->importFusionFolder(g,folder)).setNegativeButton("Cancel",null).show());
+              }
+              private void fusionStorageRoots(java.util.function.Consumer<java.io.File> chosen){
+                  java.util.ArrayList<java.io.File> roots=new java.util.ArrayList<>();roots.add(android.os.Environment.getExternalStorageDirectory());
+                  android.os.storage.StorageManager sm=(android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+                  if(android.os.Build.VERSION.SDK_INT>=30)for(android.os.storage.StorageVolume v:sm.getStorageVolumes()){java.io.File f=v.getDirectory();if(f!=null&&f.isDirectory()&&!roots.contains(f))roots.add(f);}
+                  String[] names=new String[roots.size()];for(int i=0;i<names.length;i++)names[i]=roots.get(i).getAbsolutePath();
+                  new AlertDialog.Builder(this).setTitle("Select storage").setItems(names,(d,i)->browseFusionFolder(roots.get(i),roots.get(i),chosen)).setNegativeButton("Cancel",null).show();
+              }
+              private void browseFusionFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen){
+                  java.io.File[] dirs=current.listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
+                  if(dirs==null){showError("Folder access","Cannot read "+current);return;}
+                  java.util.Arrays.sort(dirs,(a,b)->a.getName().compareToIgnoreCase(b.getName()));
+                  String[] names=new String[dirs.length];for(int i=0;i<names.length;i++)names[i]=dirs[i].getName();
+                  AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(current.getAbsolutePath()).setItems(names,(d,i)->browseFusionFolder(root,dirs[i],chosen)).setPositiveButton("Use this folder",(d,w)->chosen.accept(current)).setNegativeButton("Cancel",null);
+                  if(!root.equals(current))b.setNeutralButton("Up",(d,w)->browseFusionFolder(root,current.getParentFile(),chosen));b.show();
+              }
+              private void importFusionFolder(GameLibrary.Game g,java.io.File folder){
+                  if(operationRunning())return;mBusy=true;cancelAutostart();
+                  android.widget.TextView detail=mUi.body("Checking game folder…");
+                  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(detail).setCancelable(false).show();
+                  new Thread(()->{String error=null;try{GameLibrary.importFolder(this,g,folder,msg->runOnUiThread(()->detail.setText(msg)));GameLibrary.select(this,g.id);}catch(Exception e){error=e.toString();}final String result=error;
+                      runOnUiThread(()->{mBusy=false;if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Folder import failed",result);});},"fusion-folder-import").start();
               }
               private void selectFusionSlot(String id){
                   if(operationRunning())return;cancelAutostart();
@@ -1928,18 +2024,18 @@ jobs:
           mkdir -p dist
           mapfile -t apks < <(find app/build/outputs/apk/debug -name '*.apk' -type f)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.2.apk
+          cp "${apks[0]}" dist/PokeFusionDS-0.2.3.apk
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.2.apk
-          unzip -Z1 dist/PokeFusionDS-0.2.2.apk | grep '^lib/arm64-v8a/.*\.so$'
+          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.3.apk
+          unzip -Z1 dist/PokeFusionDS-0.2.3.apk | grep '^lib/arm64-v8a/.*\.so$'
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-022-apk
+          name: pokefusionds-023-apk
           path: dist/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-022-logs
+          name: pokefusionds-023-logs
           path: ci-logs/
           if-no-files-found: ignore
