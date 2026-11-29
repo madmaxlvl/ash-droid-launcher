@@ -183,6 +183,7 @@ public class DsMenuViewTest {
               "EGG\t1\t1\t1\tNONE\t\t1\t"
             }));
     save("party-square.png", draw(1080, 1240));
+    save("party-landscape.png", draw(1080, 720));
     view.update(
         new DsMenuState(
             "bag",
@@ -200,6 +201,7 @@ public class DsMenuViewTest {
               "Paralyze Heal\t4\t"
             }));
     save("bag-square.png", draw(1080, 1240));
+    save("bag-landscape.png", draw(1080, 720));
     view.update(
         new DsMenuState(
             "name",
