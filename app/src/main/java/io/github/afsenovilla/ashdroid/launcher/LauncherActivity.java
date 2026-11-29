@@ -74,7 +74,7 @@ public class LauncherActivity extends Activity
         mFrame = new android.widget.FrameLayout(this);
         mFrame.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xFF1A1D23, 0xFF101216 }));
+                new int[] { 0xfff8fbff, 0xffd6e3f3 }));
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game
@@ -242,7 +242,8 @@ public class LauncherActivity extends Activity
         mRoot.removeAllViews();
         mRoot.setOrientation(LinearLayout.VERTICAL);
         if (GameLibrary.busy(this)) {
-            mRoot.addView(mUi.body("Close the running game before managing your library."));
+            mRoot.addView(mUi.body("Your adventure is running on the game display."));
+            mRoot.addView(mUi.primaryButton("Return to game",v->DisplayRouter.launch(this)));
             mRoot.addView(mUi.button("Refresh", v -> render()));
             return;
         }
@@ -254,38 +255,30 @@ public class LauncherActivity extends Activity
         }
     }
 
-    private void renderWelcome()
-    {
-        mRoot.addView(mUi.title(getString(R.string.launcher_title)));
-        mRoot.addView(mUi.small("v" + io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME));
-        mRoot.addView(mUi.spacer(12));
-        mRoot.addView(mUi.body(getString(R.string.welcome_body)));
-        mRoot.addView(mUi.small(getString(R.string.welcome_hint)));
-        mRoot.addView(mUi.spacer(16));
-        mRoot.addView(deviceInfo());
-        mRoot.addView(mUi.spacer(16));
-        Button imp = mUi.primaryButton(getString(R.string.btn_import), v -> pickZip());
-        mRoot.addView(imp);
-        addFusionLibrary(mRoot);
-        imp.requestFocus();
+    private void renderWelcome() {
+        mRoot.addView(mUi.title("PokéFusionDS"));mRoot.addView(mUi.accent("YOUR INFINITE FUSION LIBRARY"));mRoot.addView(mUi.small("Dual-screen player · "+io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME));mRoot.addView(mUi.small("Choose an edition or link a game you already have."));
+        addGameCards(mRoot);mRoot.addView(mUi.button("Import a game ZIP",v->pickZip()));mRoot.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));addFusionLibrary(mRoot);
     }
+    private void addGameCards(LinearLayout parent) { for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xff245c9f:0xff287e72,v->showFusionGame(game))); }
 
     private void renderMain()
     {
-        mRoot.setOrientation(LinearLayout.HORIZONTAL);
+        boolean wide=getResources().getConfiguration().screenWidthDp>=700;
+        mRoot.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
 
         // ---- left: game + Play
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        left.setPadding(0, 0, mUi.dp(24), 0);
-        left.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+        left.setPadding(0,0,wide?mUi.dp(24):0,mUi.dp(12));
+        left.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
 
-        TextView title = mUi.title(GameInstaller.gameTitle(this));
+        TextView title = mUi.title("PokéFusionDS");
         String verified = GameInstaller.verifiedRelease(this);
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
-        title.setShadowLayer(8, 0, 2, 0xFF000000);
+
         left.addView(title);
+        left.addView(mUi.accent(GameLibrary.active(this).equals("hoenn")?"INFINITE FUSION · HOENN":GameLibrary.active(this).equals("kanto")?"INFINITE FUSION · KANTO":GameInstaller.gameTitle(this)));
         left.addView(mUi.small(getString(R.string.launcher_title) + "  ·  v"
                 + io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME));
         left.addView(mUi.small(verified != null
@@ -297,12 +290,12 @@ public class LauncherActivity extends Activity
         }
         mPlayButton = mUi.primaryButton(getString(R.string.btn_play), v -> { cancelAutostart(); play(); });
         left.addView(mPlayButton);
+        left.addView(mUi.small(DisplayRouter.summary(this)));
         TextView autoHint = mUi.small(getString(R.string.autostart_hint));
         autoHint.setVisibility(View.GONE);
         left.addView(autoHint);
 
-        final TextView status = mUi.small(deviceLine() + "\n" + controlsInfo());
-        left.addView(status);
+        addGameCards(left);
         addFusionLibrary(left);
         mRoot.addView(left);
 
@@ -310,7 +303,7 @@ public class LauncherActivity extends Activity
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        right.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+        right.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
 
         TextView cap = mUi.caption(getString(R.string.settings).toUpperCase(java.util.Locale.getDefault()));
         cap.setPadding(mUi.dp(4), 0, 0, mUi.dp(4));
@@ -327,7 +320,9 @@ public class LauncherActivity extends Activity
             focusItem(3);
         });
         mUi.item(g1, getString(R.string.tile_touch_buttons), mUi.value("›"), false, v -> touchButtonsMenu());
+        mUi.item(g1,"DS touch menus",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
         right.addView(g1);
+        right.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));
 
         TextView cap2 = mUi.caption(getString(R.string.game_section).toUpperCase(java.util.Locale.getDefault()));
         cap2.setPadding(mUi.dp(4), mUi.dp(6), 0, mUi.dp(4));
@@ -357,6 +352,10 @@ public class LauncherActivity extends Activity
     }
 
     /** Puts the focus back on a row of the settings list after re-rendering. */
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(!mBusy&&!mStarting){mDevice=DeviceProfile.detect(this);render();}}
+    private void showDisplaySettings(){cancelAutostart();android.view.Display[] all=DisplayRouter.screens(this);String[] labels=new String[all.length+1];labels[0]="Automatic · larger display for the game";for(int i=0;i<all.length;i++)labels[i+1]=DisplayRouter.label(all[i])+" · game screen";new AlertDialog.Builder(this).setTitle("Screen arrangement").setMessage("The library opens on either screen. The game uses your chosen display; touch menus use the other available display.").setPositiveButton("Choose game display",(d,w)->new AlertDialog.Builder(this).setTitle("Game display").setItems(labels,(dialog,index)->{DisplayRouter.choose(this,index==0?-1:all[index-1].getDisplayId());render();}).setNegativeButton("Back",null).show()).setNegativeButton("Close",null).show();}
+    private void changeDsMode(){if(operationRunning())return;mBusy=true;new Thread(()->{String error=null;try{synchronized(GameInstaller.lock()){FusionSceneBridge.setEnabled(this,!FusionSceneBridge.enabled(this));FusionSceneBridge.prepare(this);}}catch(Exception e){error=e.getMessage();}String message=error;runOnUiThread(()->{mBusy=false;render();if(message!=null)showError("DS touch menus",message);});},"ds-menus").start();}
+
     private void focusItem(int index)
     {
         try {
@@ -467,7 +466,7 @@ public class LauncherActivity extends Activity
                 if (e2 != null) {
                     showError(getString(R.string.err_prepare_config), e2);
                 } else {
-                    startActivity(new Intent(this, MainActivity.class));
+                    DisplayRouter.launch(this);
                 }
             });
         }, "prepare").start();

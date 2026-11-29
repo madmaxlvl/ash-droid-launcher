@@ -128,7 +128,7 @@ public class MainActivity extends SDLActivity
     public void onWindowFocusChanged(boolean hasFocus)
     {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) enterImmersive();
+        if (hasFocus) { enterImmersive(); org.libsdl.app.FusionPanel.configurationChanged(this); }
     }
 
     /** True fullscreen: hide status and navigation bars, draw under the notch area too. */
@@ -180,6 +180,8 @@ public class MainActivity extends SDLActivity
     public boolean dispatchKeyEvent(KeyEvent evt)
     {
         int code = evt.getKeyCode();
+        int panelCode=mMapping!=null&&ButtonMapping.isGamepadEvent(evt)&&!isDpadKey(code)?mMapping.translate(code):code;
+        if(org.libsdl.app.FusionPanel.controller(panelCode,evt.getAction(),evt.getRepeatCount()))return true;
         if (code != KeyEvent.KEYCODE_BACK &&
             code != KeyEvent.KEYCODE_VOLUME_UP &&
             code != KeyEvent.KEYCODE_VOLUME_DOWN &&
@@ -215,6 +217,8 @@ public class MainActivity extends SDLActivity
 
         return super.dispatchKeyEvent(evt);
     }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) { super.onConfigurationChanged(config); org.libsdl.app.FusionPanel.configurationChanged(this); }
 
     private static boolean isDpadKey(int code)
     {

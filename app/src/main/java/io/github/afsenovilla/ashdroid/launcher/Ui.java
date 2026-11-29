@@ -16,16 +16,16 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Tiny programmatic UI kit: dark, large, controller-friendly (clear focus ring). */
+/** Console-style launcher components with one shared controller/touch focus state. */
 final class Ui
 {
-    static final int BG = Color.rgb(0x12, 0x14, 0x18);
-    static final int FG = Color.rgb(0xEE, 0xEE, 0xEE);
-    static final int DIM = Color.rgb(0x9A, 0xA0, 0xA8);
-    static final int ACCENT = Color.rgb(0xF2, 0x8C, 0x28);
-    static final int SURFACE = Color.rgb(0x22, 0x26, 0x2D);
-    static final int GREEN = Color.rgb(0x2E, 0x9E, 0x4F);
-    static final int GREEN_FOCUS = Color.rgb(0x3C, 0xC2, 0x63);
+    static final int BG = 0xffedf2f8;
+    static final int FG = 0xff283d54;
+    static final int DIM = 0xff5b7189;
+    static final int ACCENT = 0xff245c9f;
+    static final int SURFACE = 0xfffafcfe;
+    static final int GREEN = 0xff245c9f;
+    static final int GREEN_FOCUS = 0xff357ac5;
 
     private final Activity mAct;
 
@@ -52,7 +52,7 @@ final class Ui
     {
         LinearLayout l = new LinearLayout(mAct);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(32), dp(24), dp(32), dp(24));
+        l.setPadding(dp(20), dp(16), dp(20), dp(16));
         l.setBackgroundColor(BG);
         return l;
     }
@@ -83,7 +83,7 @@ final class Ui
         return t;
     }
 
-    TextView title(String s) { return text(s, 26, FG, true); }
+    TextView title(String s) { TextView t=text(s, 30, FG, true); t.setTypeface(pixelFont()); return t; }
     TextView big(String s) { return text(s, 22, FG, true); }
     TextView body(String s) { return text(s, 16, FG, false); }
     TextView small(String s) { return text(s, 13, DIM, false); }
@@ -116,6 +116,8 @@ final class Ui
         b.setBackground(sl);
         b.setBackgroundTintList((ColorStateList) null);
         b.setStateListAnimator(null);
+        focusStyle(b);
+        b.setTypeface(pixelFont());
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -124,14 +126,14 @@ final class Ui
         return b;
     }
 
-    /** Big full-width green button for the main action. */
+    /** Full-width blue button for the main action. */
     Button primaryButton(String label, View.OnClickListener l)
     {
         Button b = button(label, l);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(Color.WHITE);
-        b.setPadding(dp(24), dp(22), dp(24), dp(22));
+        b.setPadding(dp(22), dp(15), dp(22), dp(15));
 
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(GREEN);
@@ -214,10 +216,10 @@ final class Ui
         return r;
     }
 
-    static final int LIST_BG = Color.rgb(0x1F, 0x23, 0x29);
-    static final int LIST_FOCUS = Color.rgb(0x2C, 0x32, 0x3B);
-    static final int LIST_LINE = Color.rgb(0x2A, 0x2F, 0x37);
-    static final int DANGER = Color.rgb(0xFF, 0x6B, 0x5E);
+    static final int LIST_BG = 0xfffafcfe;
+    static final int LIST_FOCUS = 0xffdeecfb;
+    static final int LIST_LINE = 0xffc8d5e4;
+    static final int DANGER = 0xffad3c4d;
 
     /** Rounded group of settings rows (console-style list). */
     LinearLayout group()
@@ -252,6 +254,7 @@ final class Ui
         r.setFocusable(true);
         r.setClickable(true);
         r.setOnClickListener(l);
+        focusStyle(r);
 
         GradientDrawable fbg = new GradientDrawable();
         fbg.setColor(LIST_FOCUS);
@@ -303,6 +306,17 @@ final class Ui
     }
 
     TextView caption(String s) { return text(s, 12, DIM, true); }
+
+    private Typeface pixelFont() { try { return Typeface.createFromAsset(mAct.getAssets(),"fonts/PixelifySans.ttf"); } catch(RuntimeException e) { return Typeface.MONOSPACE; } }
+    private void focusStyle(View view) {
+        if(android.os.Build.VERSION.SDK_INT>=26)view.setDefaultFocusHighlightEnabled(false);
+        view.setOnHoverListener((v,e)->{if(e.getActionMasked()==android.view.MotionEvent.ACTION_HOVER_ENTER)v.requestFocusFromTouch();return false;});
+    }
+    View gameCard(String name,String state,int accent,View.OnClickListener listener) {
+        LinearLayout card=new LinearLayout(mAct);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(18),dp(14),dp(18),dp(14));card.setClickable(true);card.setFocusable(true);focusStyle(card);card.setOnClickListener(listener);card.setMinimumHeight(dp(144));
+        LinearLayout copy=new LinearLayout(mAct);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(text("INFINITE FUSION",11,accent,true));TextView heading=text(name,30,FG,true);heading.setTypeface(pixelFont());copy.addView(heading);copy.addView(text(state,13,DIM,false));copy.addView(text("OPEN LIBRARY  ›",12,accent,true));card.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));card.addView(new LibraryEmblem(mAct,accent),new LinearLayout.LayoutParams(dp(88),dp(100)));
+        StateListDrawable states=new StateListDrawable();for(int key:new int[]{android.R.attr.state_pressed,android.R.attr.state_focused,0}) {GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,key==0?0xffe9f0f9:0xffdcecff});bg.setCornerRadius(dp(12));bg.setStroke(dp(key==0?1:3),key==0?0xff9db3ce:accent);states.addState(key==0?new int[]{}:new int[]{key},bg);}card.setBackground(states);card.setElevation(dp(2));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(7),0,dp(8));card.setLayoutParams(lp);return card;
+    }
 
     @SuppressWarnings("deprecation")
     static void immersive(Window w)

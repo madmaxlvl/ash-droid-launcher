@@ -11,8 +11,8 @@ android {
         applicationId "com.pokefusionds.player"
         minSdk 24
         targetSdk 36
-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "6")
-        versionName System.getenv("VERSION_NAME") ?: "0.2.4"
+        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "7")
+        versionName System.getenv("VERSION_NAME") ?: "0.2.5"
         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
         archivesBaseName = "pokefusionds-$versionName"
         ndk {
@@ -51,20 +51,34 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            maxHeapSize = "2g"
+            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    if (System.getenv("PFD_PREBUILT_RUNTIME_DIR")) {
+        sourceSets.main.jniLibs.srcDirs = [System.getenv("PFD_PREBUILT_RUNTIME_DIR")]
+    } else {
     externalNativeBuild {
         ndkBuild {
             path "jni/Android.mk"
         }
     }
+    }
 }
 
 dependencies {
     implementation 'com.intuit.sdp:sdp-android:1.1.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }
 
 // Refuse to produce a release APK without the private signing key.

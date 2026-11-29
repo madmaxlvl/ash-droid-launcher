@@ -31,5 +31,5 @@ if [[ ${#build_command[@]} -eq 0 ]]; then build_command=(./gradlew); fi
 mkdir -p dist-recovery
 apks=(app/build/outputs/apk/debug/*.apk)
 test "${#apks[@]}" -eq 1
-cp "${apks[0]}" dist-recovery/PokeFusionDS-0.2.4-Recovery-Test.apk
+cp "${apks[0]}" dist-recovery/PokeFusionDS-0.2.5-Recovery-Test.apk
 echo 'Built com.pokefusionds.recovery; does not replace com.pokefusionds.player.'

@@ -1,0 +1,96 @@
+package org.libsdl.app;
+
+import static org.junit.Assert.*;
+
+import android.content.Context;
+import io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge;
+import io.github.afsenovilla.ashdroid.launcher.GameInstaller;
+import java.nio.file.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33)
+public class FusionSceneBridgeTest {
+  private Context context;
+  private Path root;
+  private final String[] paths = {
+    "003_Game processing/002_Scene_Map.rb",
+    "016_UI/001_UI_PauseMenu.rb",
+    "016_UI/024_UI_TextEntry.rb",
+    "016_UI/005_UI_Party.rb",
+    "016_UI/007_UI_Bag.rb"
+  };
+  private final String[] originals = {
+    "    return if $game_temp.message_window_showing\n    if !pbMapInterpreterRunning?\n",
+    "class PokemonPauseMenu_Scene\n  def pbShowCommands(commands)\n  end\nend\n",
+    "class PokemonEntryScene2\nend\n  if ($PokemonSystem.textinput==1 rescue false)   # Keyboard\n",
+    "      self.update\n      oldsel = @activecmd\n",
+    "        pbUpdate\n"
+        + "        if itemwindow.sorting && itemwindow.index>=thispocket.length\n"
+        + "          if Input.trigger?(Input::LEFT)\n"
+        + "            newpocket = itemwindow.pocket\n"
+        + "          elsif Input.trigger?(Input::RIGHT)\n"
+        + "            newpocket = itemwindow.pocket\n"
+  };
+
+  @Before
+  public void setup() throws Exception {
+    context = RuntimeEnvironment.getApplication();
+    root = GameInstaller.gameDir(context).toPath();
+    Files.createDirectories(root);
+    Files.write(root.resolve("Game.ini"), "[Game]\nTitle=infinitefusion\n".getBytes("UTF-8"));
+    for (int i = 0; i < paths.length; i++) {
+      Path file = script(i);
+      Files.createDirectories(file.getParent());
+      Files.write(file, originals[i].getBytes("UTF-8"));
+    }
+    Files.write(root.resolve("FixtureSave.rxdata"), new byte[] {1, 2, 3, 4});
+  }
+
+  private Path script(int i) {
+    return root.resolve("Data/Scripts/" + paths[i]);
+  }
+
+  private String read(Path path) throws Exception {
+    return new String(Files.readAllBytes(path), "UTF-8");
+  }
+
+  @Test
+  public void installationIsIdempotentAndDisableRestoresExactOriginals() throws Exception {
+    FusionSceneBridge.prepare(context);
+    String[] once = new String[paths.length];
+    for (int i = 0; i < paths.length; i++) {
+      once[i] = read(script(i));
+      assertTrue(once[i].contains("# PFD_SCENE_025"));
+      assertEquals(originals[i], read(root.resolve(".pfd-original/" + i + ".txt")));
+    }
+    FusionSceneBridge.prepare(context);
+    for (int i = 0; i < paths.length; i++) assertEquals(once[i], read(script(i)));
+    FusionSceneBridge.setEnabled(context, false);
+    FusionSceneBridge.prepare(context);
+    for (int i = 0; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
+    assertArrayEquals(
+        new byte[] {1, 2, 3, 4}, Files.readAllBytes(root.resolve("FixtureSave.rxdata")));
+  }
+
+  @Test
+  public void unsupportedCoreRevisionKeepsOriginalGameplayScripts() throws Exception {
+    Files.write(script(0), "# Unsupported map revision\n".getBytes("UTF-8"));
+    FusionSceneBridge.prepare(context);
+    assertEquals("# Unsupported map revision\n", read(script(0)));
+    for (int i = 1; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
+    assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Original scripts active"));
+  }
+
+  @Test
+  public void unsupportedOptionalPartyAdapterRetainsNativeParty() throws Exception {
+    Files.write(script(3), "# Unsupported party revision\n".getBytes("UTF-8"));
+    FusionSceneBridge.prepare(context);
+    assertEquals("# Unsupported party revision\n", read(script(3)));
+    assertTrue(read(script(1)).contains("# PFD_SCENE_025"));
+    assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Party: native UI"));
+  }
+}

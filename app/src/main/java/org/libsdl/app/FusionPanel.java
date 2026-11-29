@@ -30,6 +30,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
     private final DisplayManager displays;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<Integer> pressed = new HashSet<>();
+    private final Set<Integer> claimed = new HashSet<>();
     private Panel panel;
     private boolean typing, upper = true, symbols;
     private int[] lastRect;
@@ -44,6 +45,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
 
     public static void attach(Activity activity) {
         if (!io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
+        if (active != null && active.activity != activity) detach();
         if (active == null) active = new FusionPanel(activity);
         else { active.stopped = false; active.refresh(); }
     }
@@ -77,24 +79,14 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
         active.lastRect = null;
         if (active.panel != null) active.panel.render();
     }
-    private Display otherDisplay() {
-        int main = activity.getWindowManager().getDefaultDisplay().getDisplayId();
-        Display match = null;
-        for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (d.getDisplayId() != main && d.isValid() && d.getState() != Display.STATE_OFF) {
-                if (match != null) return null; // never choose arbitrarily among multiple displays
-                match = d;
-            }
-        }
-        if (match != null) return match;
-        for (Display d : displays.getDisplays()) {
-            if (d.getDisplayId() != main && d.isValid() && d.getState() != Display.STATE_OFF) {
-                if (match != null) return null;
-                match = d;
-            }
-        }
-        return match;
+    public static void configurationChanged(Activity activity) { if(active!=null&&active.activity==activity)active.refresh(); }
+    public static boolean controller(int key,int action,int repeat) {
+        FusionPanel f=active;if(f==null)return false;
+        if(action==KeyEvent.ACTION_UP)return f.claimed.remove(key);
+        if(action!=KeyEvent.ACTION_DOWN||f.stopped||f.panel==null||f.panel.sceneSurface==null)return false;
+        if(f.panel.sceneSurface.controller(key,repeat)){f.claimed.add(key);return true;}return false;
     }
+    private Display otherDisplay() { return io.github.afsenovilla.ashdroid.launcher.DisplayRouter.controls(activity); }
     private void refresh() {
         if (stopped || activity.isFinishing()) return;
         Display target = otherDisplay();
@@ -135,6 +127,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
         handler.removeCallbacksAndMessages(null);
         for (int key : pressed) SDLActivity.onNativeKeyUp(key);
         pressed.clear();
+        claimed.clear();
     }
     private void tap(int key) {
         if (stopped || !pressed.add(key)) return;
@@ -161,10 +154,10 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             }
             root = new LinearLayout(getContext());
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(dp(10),dp(8),dp(10),dp(8));
+            root.setPadding(0,0,0,0);
             root.setBackgroundColor(Color.rgb(25,35,48));
             setContentView(root);
-            sceneSurface = new FusionSceneSurface(activity,getContext(),this::render);
+            sceneSurface = new FusionSceneSurface(activity,getContext(),action -> tap(action.equals("confirm") ? KeyEvent.KEYCODE_C : KeyEvent.KEYCODE_X));
             sceneSurface.start();
             render();
         }
@@ -184,6 +177,9 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             b.setText(s); b.setAllCaps(false); b.setTextSize(14); b.setTextColor(Color.rgb(34,48,60));
             b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(0,0,0,0);
             b.setFocusable(false);
+            try { b.setTypeface(Typeface.createFromAsset(getContext().getAssets(),"fonts/PixelifySans.ttf")); } catch (RuntimeException ignored) { }
+            b.setBackgroundTintList(null);
+            b.setStateListAnimator(null);
             GradientDrawable shape = new GradientDrawable(); shape.setColor(Color.rgb(237,244,245));
             shape.setCornerRadius(dp(6)); shape.setStroke(dp(1),Color.rgb(137,161,172));
             b.setBackground(shape);
@@ -194,8 +190,8 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             if (root == null) return;
             if (!typing && sceneSurface != null && sceneSurface.render(root)) { keyboardVisible = false; return; }
             root.removeAllViews();
-            root.setBackgroundColor(Color.rgb(33,69,62));
-            TextView title = label(typing ? "PokéFusionDS  •  Text input" : "PokéFusionDS",18,Color.WHITE);
+            root.setBackgroundColor(0xffedf2f8);
+            TextView title = label(typing ? "PokéFusionDS  •  Text input" : "PokéFusionDS",18,0xff245c9f);
             title.setTypeface(null, Typeface.BOLD); root.addView(title);
             if (typing) {
                 String[] rows = symbols ? new String[]{"1234567890","!@#$%&*+-",".,?/:;()"} : new String[]{"QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
@@ -221,7 +217,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
                 button(c,"Confirm",() -> tap(KeyEvent.KEYCODE_C));
                 button(c,"Back / Menu",() -> tap(KeyEvent.KEYCODE_X));
             }
-            root.addView(label(typing ? "The game owns text and character limits." : "Waiting for game scene",11,Color.rgb(190,207,216)));
+            root.addView(label(typing ? "The game owns text and character limits." : "Waiting for game scene",11,0xff5b7189));
             keyboardVisible = typing;
         }
     }

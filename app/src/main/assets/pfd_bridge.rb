@@ -1,56 +1,73 @@
-# PokéFusionDS scene bridge: loaded by the game's own script loader.
-# Protocol: newline-separated UTF-8 fields encoded using base64. No eval.
+# Game-owned state and validated commands. No eval, synthetic HTTP or parallel gameplay database.
 module PFDScene
   DIR = File.expand_path('.pfd-ui', Dir.pwd)
   @counter = 0
-  @last = nil
-  @sent = 0
+  @checked = @scanned = @sent = 0
   class << self
     attr_accessor :pending
+    def clock; Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+    def context; @counter += 1; "#{Process.pid}-#{@counter}"; end
     def ready?
-      path = File.join(DIR,'ready')
-      return false unless File.file?(path) && (Time.now - File.mtime(path)).abs < 3
-      token = File.read(path).strip
+      now = clock
+      return @available if now - @checked < 0.15
+      @checked = now
+      @available = false
+      file = File.join(DIR, 'ready')
+      return false unless File.file?(file) && (Time.now - File.mtime(file)).abs < 4
+      token = File.read(file, 128).strip
       return false unless token.match?(/\A[0-9a-f-]{36}\z/)
       if @session != token
         @session = token
-        @last = nil
-        @field = nil
+        @last = @field = @pending = nil
       end
-      true
+      @available = true
     rescue StandardError
-      false
+      @available = false
     end
-    def context
-      @counter += 1
-      "#{Process.pid}-#{@counter}"
+    def warn_once(stage, error)
+      @warnings ||= {}
+      return if @warnings[stage]
+      @warnings[stage] = true
+      message = "PFD025 adapter #{stage}: #{error.class}: #{error.message}\n"
+      warn message
+      path = ENV['PFD_SESSION_LOG']
+      File.open(path, 'ab') { |file| file.write(message) } if path
+    rescue StandardError
+      nil
     end
-    def publish(kind, context, *fields)
+    def publish(kind, ctx, *fields)
       return false unless ready?
-      data = [@session,kind,context,*fields].map { |x| [x.to_s.encode('UTF-8')].pack('m0') }.join("\n") + "\n"
-      now = Time.now.to_f
-      if data != @last || now - @sent >= 0.5
-        temp = File.join(DIR,'state.tmp')
-        File.open(temp,'wb') { |f| f.write(data) }
-        File.rename(temp, File.join(DIR,'state'))
-        @last = data
+      signature = [kind, ctx, *fields].map { |v| [v.to_s.encode('UTF-8')].pack('m0') }.join("\n")
+      now = clock
+      if signature != @last || now - @sent >= 0.6
+        values = [@session, '2', kind, ctx, (Time.now.to_f * 1000).to_i, *fields]
+        data = values.map { |v| [v.to_s.encode('UTF-8')].pack('m0') }.join("\n") + "\n"
+        temp = File.join(DIR, 'state.tmp')
+        File.open(temp, 'wb') { |file| file.write(data) }
+        File.rename(temp, File.join(DIR, 'state'))
+        @last = signature
         @sent = now
       end
       true
-    rescue StandardError
+    rescue StandardError => error
+      warn_once('publish', error)
       false
     end
-    def actions(context)
+    def idle; publish('idle', context); end
+    def safe(value); value.to_s.gsub(/[\t\r\n]/, ' '); end
+    def actions(ctx)
       return [] unless ready?
-      files = Dir.glob(File.join(DIR,'*.cmd')).sort.first(32)
-      files.filter_map do |path|
+      now = clock
+      return [] if now - @scanned < 0.045
+      @scanned = now
+      Dir.glob(File.join(DIR, '*.cmd')).sort.first(32).filter_map do |file|
         begin
-          a = File.binread(path, 4096).split("\n").map { |x| x.unpack1('m0').force_encoding('UTF-8') }
-          a[2,2] if a.length >= 3 && a[0] == @session && a[1] == context
+          values = File.binread(file, 4096).split("\n").map { |v| v.unpack1('m0').force_encoding('UTF-8') }
+          values[2, 2] if values.length == 4 && values[0] == @session && values[1] == ctx
         rescue StandardError
           nil
         ensure
-          File.delete(path) rescue nil
+          File.delete(file) rescue nil
         end
       end
     rescue StandardError
@@ -58,12 +75,8 @@ module PFDScene
     end
     def field(scene)
       return unless ready?
-      # Only expose shortcuts while the original game permits a menu call.
       unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_player.moving? && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
-        if @field
-          @field=nil
-          publish('idle',context)
-        end
+        if @field; @field = nil; idle; end
         return
       end
       @field ||= context
@@ -75,26 +88,84 @@ module PFDScene
       items << 'PLAYER|Trainer'
       items << 'SAVE|Save' unless scene.send(:pbInSafari?) || scene.send(:pbInBugContest?) || $game_system.save_disabled
       items << 'OPTIONS|Options'
-      items << 'MENU|All menu options'
-      publish('field',@field,*items)
-      actions(@field).each do |op,arg|
-        next unless op == 'open' && items.any? { |x| x.split('|',2)[0] == arg }
-        @pending = arg == 'MENU' ? nil : arg
+      items << 'MENU|More'
+      publish('field', @field, *items)
+      actions(@field).each do |op, value|
+        next unless op == 'open' && items.any? { |item| item.split('|', 2)[0] == value }
+        @pending = value == 'MENU' ? nil : value
         @field = nil
-        $game_temp.menu_calling = true
-        $game_temp.menu_beep = true
+        $game_temp.menu_calling = $game_temp.menu_beep = true
         break
       end
-    rescue StandardError => e
-      warn "PFD field: #{e.message}" unless @field_warning
-      @field_warning = true
+    rescue StandardError => error
+      warn_once('field', error)
     end
     def menu_fields(commands)
-      commands.map do |cmd|
-        text=cmd.to_s
-        icon=text[/<icon=menuIcons\/([A-Z]+)>/,1] || 'MENU'
-        "#{icon}|#{text.gsub(/<[^>]*>/,'').strip}"
+      commands.map { |cmd| text = cmd.to_s; "#{text[/<icon=menuIcons\/([A-Z]+)>/, 1] || 'MENU'}|#{text.gsub(/<[^>]*>/, '').strip}" }
+    end
+    def choose_commands(help, commands, selected = 0)
+      return nil unless ready? && !commands.empty? && commands.all? { |cmd| cmd.is_a?(String) }
+      ctx = context
+      selected = [[selected, 0].max, commands.length - 1].min
+      loop do
+        Graphics.update; Input.update; yield
+        return nil unless publish('choices', ctx, selected, safe(help), *commands.map { |cmd| safe(cmd.gsub(/<[^>]*>/, '')) })
+        actions(ctx).each do |op, value|
+          return -1 if op == 'back'
+          return value.to_i if op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
+        end
+        return -1 if Input.trigger?(Input::BACK)
+        if Input.repeat?(Input::UP); selected = (selected - 1) % commands.length; pbPlayCursorSE
+        elsif Input.repeat?(Input::DOWN); selected = (selected + 1) % commands.length; pbPlayCursorSE
+        elsif Input.trigger?(Input::USE); pbPlayDecisionSE; return selected
+        end
       end
+    rescue StandardError => error
+      warn_once('commands', error)
+      nil
+    ensure
+      idle
     end
   end
 end
+module PFDPause025
+  def pbShowCommands(commands)
+    return super unless PFDScene.ready?
+    window = @sprites['cmdwindow']
+    window.commands = commands
+    window.resizeToFit(commands)
+    window.index = $PokemonTemp.menuLastChoice
+    window.top_row = 0
+    ctx = PFDScene.context
+    window.visible = false
+    items = PFDScene.menu_fields(commands)
+    pending = PFDScene.pending
+    PFDScene.pending = nil
+    if pending && (found = items.index { |item| item.split('|', 2)[0] == pending })
+      $PokemonTemp.menuLastChoice = found
+      return found
+    end
+    loop do
+      window.update; Graphics.update; Input.update; pbUpdateSceneMap
+      ready = PFDScene.publish('menu', ctx, window.index, *items)
+      window.visible = !ready
+      if ready
+        PFDScene.actions(ctx).each do |op, value|
+          return -1 if op == 'back'
+          next unless op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
+          $PokemonTemp.menuLastChoice = value.to_i
+          return value.to_i
+        end
+      end
+      return -1 if Input.trigger?(Input::BACK)
+      if Input.trigger?(Input::USE)
+        $PokemonTemp.menuLastChoice = window.index
+        return window.index
+      end
+    end
+  ensure
+    window.visible = !PFDScene.ready? if window && !window.disposed?
+    PFDScene.idle
+  end
+end
+PokemonPauseMenu_Scene.prepend(PFDPause025)

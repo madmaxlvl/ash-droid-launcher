@@ -1,0 +1,53 @@
+import io.github.afsenovilla.ashdroid.launcher.GameScriptHooks;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+
+/** Exercises every hook against pinned, separately downloaded game source. */
+public final class GameReferenceTest {
+  public static void main(String[] args) throws Exception {
+    Path reference = Paths.get(args[0]);
+    Path output = Paths.get(args[1]);
+    String[] names = {
+      "002_Scene_Map.rb",
+      "001_UI_PauseMenu.rb",
+      "024_UI_TextEntry.rb",
+      "005_UI_Party.rb",
+      "007_UI_Bag.rb"
+    };
+    for (String edition : new String[] {"kanto", "hoenn"}) {
+      Files.createDirectories(output.resolve(edition));
+      for (int i = 0; i < names.length; i++) {
+        String source = Files.readString(reference.resolve(edition).resolve(names[i]));
+        String next;
+        switch (i) {
+          case 0:
+            next = GameScriptHooks.map(source);
+            break;
+          case 1:
+            if (!source.contains("class PokemonPauseMenu_Scene")
+                || !source.contains("def pbShowCommands(commands)"))
+              throw new AssertionError("Unsupported pause menu");
+            next = source + Files.readString(Paths.get("app/src/main/assets/pfd_bridge.rb"));
+            break;
+          case 2:
+            next =
+                GameScriptHooks.naming(source)
+                    + Files.readString(Paths.get("app/src/main/assets/adapters/naming.rb"));
+            break;
+          case 3:
+            next =
+                GameScriptHooks.party(source)
+                    + Files.readString(Paths.get("app/src/main/assets/adapters/party.rb"));
+            break;
+          default:
+            next =
+                GameScriptHooks.bag(source)
+                    + Files.readString(Paths.get("app/src/main/assets/adapters/bag.rb"));
+            break;
+        }
+        Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
+      }
+    }
+    System.out.println("10 pinned Kanto/Hoenn script transformations passed");
+  }
+}
