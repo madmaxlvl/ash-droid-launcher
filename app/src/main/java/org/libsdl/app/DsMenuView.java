@@ -459,31 +459,59 @@ public final class DsMenuView extends View {
       int n = hits.size();
       hits.add(new Hit(r, "choose", "" + slot, !busy));
       frame(c, r, active(n, state.number(0, -1)), true);
+      boolean compact = r.height() < 64;
       icon(c, a[7].isEmpty() ? "POKEMON" : a[7], r.left + 21, r.centerY(), 30, true);
       text(
           c,
           a[0].length() > 14 ? a[0].substring(0, 13) + "…" : a[0],
           r.left + 41,
-          r.top + 16,
-          12,
+          r.top + (compact ? 13 : 16),
+          compact ? 11 : 12,
           INK,
           false);
       if (a[6].equals("1")) {
         text(c, "EGG", r.left + 42, r.bottom - 12, 12, BLUE, false);
         continue;
       }
-      text(c, "Lv " + a[1], r.right - 28, r.top + 28, 10, BLUE, true);
+      text(
+          c,
+          "Lv " + a[1],
+          compact ? r.left + 42 : r.right - 28,
+          r.top + (compact ? 24 : 28),
+          compact ? 9 : 10,
+          BLUE,
+          !compact);
       int hp = parse(a[2], 0), max = Math.max(1, parse(a[3], 1));
       float fraction = Math.max(0, Math.min(1, hp / (float) max));
-      rect(c, new RectF(r.left + 42, r.bottom - 20, r.right - 8, r.bottom - 14), 0xff6b7b8d, 2);
+      float hpTop = r.bottom - (compact ? 14 : 20), hpHeight = compact ? 4 : 6;
+      float hpRight = r.right - (compact ? 47 : 8);
+      rect(c, new RectF(r.left + 42, hpTop, hpRight, hpTop + hpHeight), 0xff6b7b8d, 2);
       rect(
           c,
           new RectF(
-              r.left + 43, r.bottom - 19, r.left + 43 + (r.width() - 53) * fraction, r.bottom - 15),
+              r.left + 43,
+              hpTop + 1,
+              r.left + 43 + (hpRight - r.left - 44) * fraction,
+              hpTop + hpHeight - 1),
           fraction > .5 ? 0xff58b981 : fraction > .2 ? 0xffdfb34f : RED,
           1);
-      text(c, hp + "/" + max, r.left + 43, r.bottom - 4, 9, INK, false);
-      if (!a[4].equals("NONE")) text(c, a[4], r.left + 42, r.top + 29, 9, RED, false);
+      text(
+          c,
+          hp + "/" + max,
+          compact ? r.right - 26 : r.left + 43,
+          compact ? hpTop + 4 : r.bottom - 4,
+          compact ? 7 : 9,
+          INK,
+          compact);
+      if (!a[4].equals("NONE"))
+        text(
+            c,
+            compact ? a[4].substring(0, Math.min(3, a[4].length())) : a[4],
+            compact ? r.right - 14 : r.left + 42,
+            r.top + (compact ? 24 : 29),
+            9,
+            RED,
+            compact);
       if (!a[5].isEmpty()) text(c, "◆", r.right - 11, r.top + 13, 10, BLUE, true);
     }
     button(c, new RectF(18, h - 54, w - 18, h - 30), "BACK", "back", "", !busy, -1);
