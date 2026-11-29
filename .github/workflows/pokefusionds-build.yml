@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.4'
-      VERSION_CODE: '6'
+      VERSION_NAME: '0.2.5'
+      VERSION_CODE: '7'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,6 +36,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
           echo "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Validate DS adapters and display policy
+        run: ci/run.sh ds-host-tests bash ci/test-ds.sh
       - name: Compile Android sources
         run: ci/run.sh java-check ./gradlew --no-daemon compileDebugJavaWithJavac
       - name: Fetch native dependencies
@@ -72,16 +74,27 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.4.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.2.4.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.2.5.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.2.5.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+      - name: Verify touch interactions and render layouts
+        run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-024-apk
+          name: pokefusionds-025-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-024-logs
+          name: pokefusionds-025-logs
           path: ci-logs/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pokefusionds-025-ui-checks
+          path: |
+            app/build/reports/ds-ui/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
