@@ -40,7 +40,7 @@ Every script anchor was applied successfully to the following publicly accessibl
 
 Reference game scripts are downloaded separately for checks and are not committed or redistributed. Matching anchors prove transformation compatibility, not successful gameplay. Other revisions can fall back to the original UI.
 
-Automated checks: 27 bridge/display assertions, 21 Ruby behavior assertions, 10 pinned script transformations and syntax checks, 14 existing save-file assertions, and 10 Android/Robolectric tests. Android tests cover touch deduplication, locked actions, gesture cancellation, same-context pocket changes, index routing, keyboard constraints, both screen shapes, repeatable adapter installation, exact original-script restoration and unsupported-revision fallback. Rendered captures use explicit fixture labels; they are not live gameplay screenshots.
+Automated checks: 27 bridge/display assertions, 26 Ruby behavior assertions, 10 pinned script transformations and syntax checks, 14 existing save-file assertions, and 10 Android/Robolectric tests. Android tests cover touch deduplication, locked actions, gesture cancellation, same-context pocket changes, index routing, keyboard constraints, both screen shapes, repeatable adapter installation, exact original-script restoration and unsupported-revision fallback. Rendered captures use explicit fixture labels; they are not live gameplay screenshots.
 
 ## Build and signing
 
