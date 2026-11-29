@@ -61,13 +61,23 @@ jobs:
           ASHDROID_KEY_PASSWORD: ${{ secrets.PFD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          variant=debug
+          variant=release
+          export ASHDROID_KEYSTORE="$RUNNER_TEMP/pokefusionds.jks"
+          umask 077
+          trap 'rm -f "$ASHDROID_KEYSTORE"' EXIT
           if [[ -n "$PFD_KEYSTORE" ]]; then
-            export ASHDROID_KEYSTORE="$RUNNER_TEMP/pokefusionds.jks"
-            umask 077
-            trap 'rm -f "$ASHDROID_KEYSTORE"' EXIT
             printf '%s' "$PFD_KEYSTORE" | base64 --decode > "$ASHDROID_KEYSTORE"
-            variant=release
+          else
+            # A disposable signer keeps the artifact a non-debuggable release build.
+            # Published APKs are re-signed with the persistent release key.
+            export ASHDROID_STORE_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$ASHDROID_STORE_PASSWORD"
+            export ASHDROID_KEY_PASSWORD="$ASHDROID_STORE_PASSWORD"
+            export ASHDROID_KEY_ALIAS=ci-artifact
+            keytool -genkeypair -noprompt -keystore "$ASHDROID_KEYSTORE" \
+              -alias "$ASHDROID_KEY_ALIAS" -storepass:env ASHDROID_STORE_PASSWORD \
+              -keypass:env ASHDROID_KEY_PASSWORD -keyalg RSA -keysize 4096 \
+              -validity 2 -dname 'CN=PokefusionDS CI Artifact'
           fi
           ci/run.sh gradle-apk ./gradlew --no-daemon "assemble${variant^}"
           shopt -s nullglob
