@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           git apply --check pokefusionds-025.patch
-          git apply --index --binary pokefusionds-025.patch
+          git apply --index --binary --whitespace=fix pokefusionds-025.patch
           git rm pokefusionds-025.patch
           git diff --cached --check
           git config user.name 'github-actions[bot]'
