@@ -1,3 +1,23 @@
+# PokéFusionDS changelog
+
+## [0.2.4-recovery] - 2026-11-29
+
+- Recovered checked-in application source and a maintainable Android ARM64 workflow from the successful 0.2.3 baseline.
+- Corrected Ruby bootstrap argument ownership, protected initialization, exception reporting and script archive validation.
+- Added detailed startup/session diagnostics and an Android-specific Ruby native-signal reporting patch.
+- Reworked native HTTPLite threading, timeouts, certificate and hostname validation while retaining real game network requests.
+- Added direct use of validated existing game folders and separate Infinite Fusion save directories.
+- Expanded save export to cover old private saves; preserved named slots and backed up restore collisions. Fourteen host save checks pass.
+- Added a separate recovery-test package so Thor testing can proceed while 0.2.3 stays installed.
+- Verified the GitHub ARM64 build and isolated ARM64 Ruby bootstrap. Gameplay, displays, audio and online downloads still require hardware verification.
+- Known blocker: the old signing key is unavailable. The primary APK cannot update 0.2.3 in place; do not uninstall it based only on an old export ZIP.
+
+See [recovery notes](docs/RECOVERY-0.2.4.md) for the complete checklist and safe test steps. Phase 1 remains in progress.
+
+---
+
+# Upstream Ash Droid history
+
 # Changelog
 
 All notable changes to Ash Droid Launcher are documented here.
