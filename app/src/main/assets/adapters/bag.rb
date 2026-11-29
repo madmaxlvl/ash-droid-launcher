@@ -1,14 +1,29 @@
 module PFDBag025
   def pbChooseItem(*args)
     @pfd_bag_context = PFDScene.context
+    @pfd_bag_signature = nil
     super
   ensure
     @pfd_bag_context = nil
+    @pfd_bag_signature = nil
     PFDScene.idle
   end
   def pfd_bag_input(window, pocket)
-    return nil unless @pfd_bag_context && PFDScene.ready? && !window.sorting
+    return nil unless @pfd_bag_context && PFDScene.ready?
+    if window.sorting
+      if @pfd_bag_signature
+        @pfd_bag_context = PFDScene.context
+        @pfd_bag_signature = nil
+        PFDScene.idle
+      end
+      return nil
+    end
     indices = @filterlist ? @filterlist[window.pocket] : (0...pocket.length).to_a
+    signature = [window.pocket, indices.map { |index| pocket[index][0] }]
+    if signature != @pfd_bag_signature
+      @pfd_bag_context = PFDScene.context if @pfd_bag_signature
+      @pfd_bag_signature = signature
+    end
     offset = [[window.index / 6 * 6, [(indices.length - 1) / 6 * 6, 0].max].min, 0].max
     fields = indices[offset, 6].to_a.map do |index|
       item, quantity = pocket[index]
@@ -33,6 +48,8 @@ module PFDBag025
     end
     nil
   rescue StandardError => error
+    @pfd_bag_context = PFDScene.context
+    @pfd_bag_signature = nil
     PFDScene.warn_once('bag', error); PFDScene.idle; nil
   end
   def pbShowCommands(help, commands, index = 0)
