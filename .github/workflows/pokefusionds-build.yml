@@ -1,4 +1,4 @@
-name: PokéFusionDS - Game Library 0.2
+name: PokéFusionDS - DS Scene Integration 0.2.1
 on:
   workflow_dispatch:
 permissions:
@@ -9,8 +9,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.0-library-test'
-      VERSION_CODE: '2'
+      VERSION_NAME: '0.2.1-scene-test'
+      VERSION_CODE: '3'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -35,7 +35,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pokefusionds"
           cat > "$RUNNER_TEMP/pokefusionds/FusionPanel.java" <<'POKEFUSION_EOF'
           package org.libsdl.app;
-
+          
           import android.app.Activity;
           import android.app.Presentation;
           import android.content.Context;
@@ -57,7 +57,7 @@ jobs:
           import android.widget.TextView;
           import java.util.HashSet;
           import java.util.Set;
-
+          
           /** A non-focusable, same-process secondary display. SDL owns all actual game state. */
           public final class FusionPanel implements DisplayManager.DisplayListener {
               private static FusionPanel active;
@@ -70,15 +70,16 @@ jobs:
               private boolean typing, upper = true, symbols;
               private int[] lastRect;
               private boolean stopped;
-
+          
               private FusionPanel(Activity activity) {
                   this.activity = activity;
                   displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
                   displays.registerDisplayListener(this, handler);
                   refresh();
               }
-
+          
               public static void attach(Activity activity) {
+                  if (!io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
                   if (active == null) active = new FusionPanel(activity);
                   else { active.stopped = false; active.refresh(); }
               }
@@ -158,13 +159,14 @@ jobs:
                   releaseKeys();
                   if (panel != null) {
                       Panel old = panel; panel = null;
+                      if (old.sceneSurface != null) old.sceneSurface.stop();
                       if (old.isShowing()) old.dismiss();
                   }
               }
               @Override public void onDisplayAdded(int id) { refresh(); }
               @Override public void onDisplayRemoved(int id) { refresh(); }
               @Override public void onDisplayChanged(int id) { refresh(); }
-
+          
               private void releaseKeys() {
                   handler.removeCallbacksAndMessages(null);
                   for (int key : pressed) SDLActivity.onNativeKeyUp(key);
@@ -181,9 +183,10 @@ jobs:
                   for (char c : value.toCharArray()) SDLInputConnection.nativeGenerateScancodeForUnichar(c);
                   SDLInputConnection.nativeCommitText(value, 0);
               }
-
+          
               private final class Panel extends Presentation {
                   private LinearLayout root;
+                  private FusionSceneSurface sceneSurface;
                   Panel(Context c, Display d) { super(c, d); }
                   @Override protected void onCreate(Bundle state) {
                       super.onCreate(state);
@@ -197,6 +200,8 @@ jobs:
                       root.setPadding(dp(10),dp(8),dp(10),dp(8));
                       root.setBackgroundColor(Color.rgb(25,35,48));
                       setContentView(root);
+                      sceneSurface = new FusionSceneSurface(activity,getContext(),this::render);
+                      sceneSurface.start();
                       render();
                   }
                   private int dp(int x) { return Math.round(x * getContext().getResources().getDisplayMetrics().density); }
@@ -223,8 +228,10 @@ jobs:
                   }
                   void render() {
                       if (root == null) return;
+                      if (!typing && sceneSurface != null && sceneSurface.render(root)) { keyboardVisible = false; return; }
                       root.removeAllViews();
-                      TextView title = label(typing ? "PokéFusionDS  •  Text input" : "PokéFusionDS  •  Game controls",18,Color.WHITE);
+                      root.setBackgroundColor(Color.rgb(33,69,62));
+                      TextView title = label(typing ? "PokéFusionDS  •  Text input" : "PokéFusionDS",18,Color.WHITE);
                       title.setTypeface(null, Typeface.BOLD); root.addView(title);
                       if (typing) {
                           String[] rows = symbols ? new String[]{"1234567890","!@#$%&*+-",".,?/:;()"} : new String[]{"QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
@@ -243,18 +250,14 @@ jobs:
                           button(r,"Enter",() -> tap(KeyEvent.KEYCODE_ENTER));
                           button(r,"Esc",() -> tap(KeyEvent.KEYCODE_ESCAPE));
                       } else {
-                          LinearLayout a = row();
-                          button(a,"↑",() -> tap(KeyEvent.KEYCODE_DPAD_UP));
-                          button(a,"Confirm",() -> tap(KeyEvent.KEYCODE_C));
-                          LinearLayout b = row();
-                          button(b,"←",() -> tap(KeyEvent.KEYCODE_DPAD_LEFT));
-                          button(b,"↓",() -> tap(KeyEvent.KEYCODE_DPAD_DOWN));
-                          button(b,"→",() -> tap(KeyEvent.KEYCODE_DPAD_RIGHT));
+                          TextView notice=label("Use the physical controller. The touch menu appears when the game reports a supported scene.",15,Color.WHITE);
+                          notice.setPadding(dp(15),dp(12),dp(15),dp(12));
+                          root.addView(notice,new LinearLayout.LayoutParams(-1,0,2));
                           LinearLayout c = row();
-                          button(c,"Cancel / Menu",() -> tap(KeyEvent.KEYCODE_X));
-                          button(c,"Enter",() -> tap(KeyEvent.KEYCODE_ENTER));
+                          button(c,"Confirm",() -> tap(KeyEvent.KEYCODE_C));
+                          button(c,"Back / Menu",() -> tap(KeyEvent.KEYCODE_X));
                       }
-                      root.addView(label(typing ? "The game owns text and character limits." : "Native input test • game-specific menus not integrated",11,Color.rgb(190,207,216)));
+                      root.addView(label(typing ? "The game owns text and character limits." : "Waiting for game scene",11,Color.rgb(190,207,216)));
                       keyboardVisible = typing;
                   }
               }
@@ -337,6 +340,14 @@ jobs:
           edit(config, '                o.put("preloadScript", merged);', '                o.put("preloadScript", merged);\n                }')
           shutil.copyfile(HERE/'GameLibrary.java',ROOT/app/'launcher/GameLibrary.java')
           print('Applied PokéFusionDS 0.2 library changes.')
+          
+          # 0.2.1: game scene integration, local diagnostics, and reversible script hooks.
+          shutil.copyfile(HERE/'FusionSceneBridge.java',ROOT/app/'launcher/FusionSceneBridge.java')
+          shutil.copyfile(HERE/'FusionSceneSurface.java',ROOT/base/'java/org/libsdl/app/FusionSceneSurface.java')
+          asset=ROOT/base/'assets/pfd_bridge.rb';asset.parent.mkdir(parents=True,exist_ok=True)
+          shutil.copyfile(HERE/'pfd_bridge.rb',asset)
+          edit(launcher, '                    ConfigWriter.write(this, DeviceProfile.detect(this));', '                    ConfigWriter.write(this, DeviceProfile.detect(this));\n                    FusionSceneBridge.prepare(this);')
+          print('Applied PokéFusionDS 0.2.1 scene integration changes.')
           POKEFUSION_EOF
           cat > "$RUNNER_TEMP/pokefusionds/GameLibrary.java" <<'POKEFUSION_EOF'
           package io.github.afsenovilla.ashdroid.launcher;
@@ -507,6 +518,7 @@ jobs:
               private void addFusionLibrary(android.widget.LinearLayout parent) {
                   fusionLibraryButton=mUi.button(fusionLabel(), v -> showFusionLibrary());
                   parent.addView(fusionLibraryButton);
+                  if (GameInstaller.isInstalled(this)) parent.addView(mUi.button("Runtime diagnostics & DS mode", v -> showFusionDiagnostics()));
               }
               private void checkFusionVersions(boolean force, boolean reopen) {
                   if(fusionChecking||(!force&&System.currentTimeMillis()-fusionLastCheck<30*60*1000))return;
@@ -566,6 +578,306 @@ jobs:
                       runOnUiThread(()->{mBusy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Download or installation failed",result);else new AlertDialog.Builder(this).setTitle("Game installed").setMessage("Select Play to test the game. Game compatibility is not yet verified.").setPositiveButton("OK",null).show();});
                   },"fusion-download").start();
               }
+          
+              private void showFusionDiagnostics() {
+                  if (operationRunning()) return;
+                  boolean enabled=FusionSceneBridge.enabled(this);
+                  new AlertDialog.Builder(this).setTitle("Runtime diagnostics")
+                      .setMessage("DS scene integration: "+(enabled?"ON":"OFF")+". If the game fails to launch, disable DS mode and try again. This restores the original game scripts on the next launch. Copy the runtime log after a failure for debugging. Game saves are not changed by this toggle.")
+                      .setPositiveButton(enabled?"Disable DS mode":"Enable DS mode",(d,w)->{try{FusionSceneBridge.setEnabled(this,!enabled);render();}catch(Exception e){showError("DS mode",String.valueOf(e.getMessage()));}})
+                      .setNeutralButton("Copy runtime log",(d,w)->copyFusionDiagnostics())
+                      .setNegativeButton("Close",null).show();
+              }
+              private void copyFusionDiagnostics(){
+                  new Thread(()->{
+                      StringBuilder out=new StringBuilder("PokéFusionDS runtime diagnostics\n");
+                      out.append(android.os.Build.MODEL).append(" Android ").append(android.os.Build.VERSION.RELEASE).append('\n');
+                      out.append("Slot: ").append(GameLibrary.active(this)).append(" DS mode: ").append(FusionSceneBridge.enabled(this)).append('\n');
+                      java.io.File game=GameInstaller.gameDir(this);
+                      for(String name:new String[]{"errorlog.txt","error_log.txt","mkxp.log","error.log"}){
+                          java.io.File f=new java.io.File(game,name);if(f.isFile())try(java.io.RandomAccessFile in=new java.io.RandomAccessFile(f,"r")){
+                              int n=(int)Math.min(in.length(),65536L);byte[] bytes=new byte[n];in.seek(in.length()-n);in.readFully(bytes);out.append("\n--- ").append(name).append(" ---\n").append(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                          }catch(Exception e){out.append("\nCannot read ").append(name);}
+                      }
+                      try{
+                          Process p=new ProcessBuilder("logcat","-d","-t","1500","--uid="+android.os.Process.myUid()).redirectErrorStream(true).start();
+                          try(java.io.BufferedReader br=new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))){String line;int n=0;while((line=br.readLine())!=null&&n++<1500){if(out.length()>160000)break;out.append(line).append('\n');}}
+                          p.destroy();
+                      }catch(Exception e){out.append("\nLogcat unavailable: ").append(e.getMessage());}
+                      String report=out.toString();runOnUiThread(()->{
+                          if(isFinishing()||isDestroyed())return;
+                          android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PokéFusionDS diagnostics",report));
+                          new AlertDialog.Builder(this).setTitle("Diagnostics copied").setMessage("Review the log before sharing it. It may contain game file names or paths.").setPositiveButton("OK",null).show();
+                      });
+                  },"pfd-diagnostics").start();
+              }
+          POKEFUSION_EOF
+          cat > "$RUNNER_TEMP/pokefusionds/FusionSceneBridge.java" <<'POKEFUSION_EOF'
+          package io.github.afsenovilla.ashdroid.launcher;
+          
+          import android.content.Context;
+          import android.util.AtomicFile;
+          import android.util.Log;
+          import java.io.*;
+          import java.nio.charset.StandardCharsets;
+          import java.util.*;
+          
+          /** Installs only known, guarded script hooks. No game files or saves are bundled. */
+          public final class FusionSceneBridge {
+              private static final String MARK = "# PFD_SCENE_021";
+              private static final String[] PATHS = {
+                  "Data/Scripts/003_Game processing/002_Scene_Map.rb",
+                  "Data/Scripts/016_UI/001_UI_PauseMenu.rb",
+                  "Data/Scripts/016_UI/024_UI_TextEntry.rb"
+              };
+              private FusionSceneBridge() {}
+              public static boolean enabled(Context c) { return !new File(GameInstaller.gameDir(c),".pfd-disable").exists(); }
+              public static void setEnabled(Context c,boolean on) throws IOException {
+                  File f=new File(GameInstaller.gameDir(c),".pfd-disable");
+                  if(on){if(f.exists()&&!f.delete())throw new IOException("Cannot enable DS integration");}
+                  else if(!f.exists()&&!f.createNewFile())throw new IOException("Cannot disable DS integration");
+              }
+              private static String once(String src,String before,String after) throws IOException {
+                  int i=src.indexOf(before);if(i<0||src.indexOf(before,i+before.length())>=0)throw new IOException("Game script has changed; unsupported adapter anchor: "+before.trim());
+                  return src.substring(0,i)+after+src.substring(i+before.length());
+              }
+              private static void write(File f,String s) throws IOException {
+                  AtomicFile atomic=new AtomicFile(f);FileOutputStream out=atomic.startWrite();
+                  try {out.write(s.getBytes(StandardCharsets.UTF_8));atomic.finishWrite(out);}catch(IOException e){atomic.failWrite(out);throw e;}
+              }
+              private static File backup(File root,int i){return new File(new File(root,".pfd-original"),i+".txt");}
+              public static void prepare(Context c) throws IOException {
+                  File root=GameInstaller.gameDir(c);String title=GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replace(" ","");
+                  if(!title.contains("infinitefusion"))return;
+                  String[] originals=new String[3],current=new String[3];boolean on=enabled(c);
+                  for(int i=0;i<3;i++){
+                      File f=new File(root,PATHS[i]);if(!f.isFile()){Log.w("PokeFusionDS","Scene adapter not supported: missing "+PATHS[i]);return;}
+                      current[i]=Util.readText(f);
+                      if(current[i].contains(MARK)){
+                          File b=backup(root,i);if(!b.isFile())throw new IOException("Missing original DS adapter backup; repair this game before playing");
+                          originals[i]=Util.readText(b);
+                          if(originals[i].contains(MARK))throw new IOException("Invalid adapter backup");
+                      }else originals[i]=current[i];
+                  }
+                  String[] patched=originals.clone();
+                  if(on){
+                      try {
+                          String bridge;try(InputStream in=c.getAssets().open("pfd_bridge.rb")){bridge=Util.readText(in);}
+                          patched[0]=once(originals[0],"    return if $game_temp.message_window_showing\n    if !pbMapInterpreterRunning?", "    PFDScene.field(self) if defined?(PFDScene)\n    return if $game_temp.message_window_showing\n    if !pbMapInterpreterRunning?");
+                          patched[1]=once(originals[1],"    cmdwindow.visible = true\n    loop do\n      cmdwindow.update", "    cmdwindow.visible = true\n    pfd_ctx = PFDScene.context\n    pfd_items = PFDScene.menu_fields(commands)\n    pfd_pending = PFDScene.pending\n    PFDScene.pending = nil\n    loop do\n      if PFDScene.publish('menu',pfd_ctx,cmdwindow.index,*pfd_items)\n        cmdwindow.visible = false\n        if pfd_pending\n          found = pfd_items.index { |item| item.split('|',2)[0] == pfd_pending }\n          pfd_pending = nil\n          if found\n            ret = found\n            $PokemonTemp.menuLastChoice = ret\n            break\n          end\n        end\n        action = PFDScene.actions(pfd_ctx).find { |op,arg| op == 'choose' || op == 'back' }\n        if action\n          if action[0] == 'back'\n            ret = -1\n            break\n          elsif action[1].to_s.match?(/\\A[0-9]+\\z/) && action[1].to_i < commands.length\n            ret = action[1].to_i\n            $PokemonTemp.menuLastChoice = ret\n            break\n          end\n        end\n      else\n        cmdwindow.visible = true\n      end\n      cmdwindow.update");
+                          patched[1]=once(patched[1],"    return ret\n  end\n\n  def pbEndScene", "    cmdwindow.visible = true\n    PFDScene.publish('idle', PFDScene.context)\n    return ret\n  end\n\n  def pbEndScene");
+                          patched[1]+="\n"+bridge+"\n";
+                          int start=originals[2].indexOf("class PokemonEntryScene2\n");if(start<0)throw new IOException("Naming scene not found");
+                          String tail=originals[2].substring(start);
+                          tail=once(tail,"  def pbEntry\n    ret = \"\"\n    loop do\n      Graphics.update\n      Input.update\n      pbUpdate\n      next if pbMoveCursor", "  def pbEntry\n    ret = \"\"\n    pfd_ctx = PFDScene.context\n    pfd_hidden = false\n    pfd_controller = false\n    loop do\n      Graphics.update\n      Input.update\n      pbUpdate\n      pfd_controller = true if Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT) || Input.trigger?(Input::UP) || Input.trigger?(Input::DOWN)\n      if !pfd_controller && PFDScene.publish('name',pfd_ctx,@helptext,@helper.text,@minlength,@maxlength)\n        unless pfd_hidden\n          ['bottomtab','toptab','controls','overlay','cursor'].each { |k| @sprites[k].visible = false if @sprites[k] }\n          pfd_hidden = true\n        end\n        done = false\n        PFDScene.actions(pfd_ctx).each do |op,arg|\n          if op == 'char' && arg && arg.scan(/./m).length == 1 && @@Characters.any? { |tab| tab[0].include?(arg) } && @helper.length < @maxlength\n            @helper.insert(arg)\n            pbPlayCursorSE\n            pbUpdateOverlay\n          elsif op == 'delete'\n            @helper.delete\n            pbPlayCancelSE\n            pbUpdateOverlay\n          elsif op == 'done' && @helper.length >= @minlength\n            done = true\n            break\n          end\n        end\n        if done\n          pbSEPlay(\"GUI naming confirm\")\n          ret = @helper.text\n          break\n        end\n        next\n      elsif pfd_hidden\n        ['bottomtab','toptab','controls','overlay','cursor'].each { |k| @sprites[k].visible = true if @sprites[k] }\n        pfd_hidden = false\n        PFDScene.publish('idle', PFDScene.context)\n      end\n      next if pbMoveCursor");
+                          tail=once(tail,"    Input.update\n    return ret\n  end\n\n  def pbEndScene", "    PFDScene.publish('idle', PFDScene.context)\n    Input.update\n    return ret\n  end\n\n  def pbEndScene");
+                          tail=once(tail,"  if ($PokemonSystem.textinput==1 rescue false)   # Keyboard", "  if ($PokemonSystem.textinput==1 rescue false) && !(defined?(PFDScene) && PFDScene.ready?)   # Keyboard");
+                          patched[2]=originals[2].substring(0,start)+tail;
+                          for(int i=0;i<3;i++)patched[i]+="\n"+MARK+"\n";
+                      }catch(IOException e){Log.w("PokeFusionDS","DS integration unavailable for this game revision; launching original scripts",e);patched=originals.clone();}
+                  }
+                  // All anchors validated before writing; retain independent original copies for rollback.
+                  File dir=new File(root,".pfd-original");if(on&&!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create DS adapter backups");
+                  try{
+                      for(int i=0;i<3;i++){
+                          if(patched[i].equals(current[i]))continue;
+                          if(patched[i].contains(MARK)&&!current[i].contains(MARK))write(backup(root,i),originals[i]);
+                          write(new File(root,PATHS[i]),patched[i]);
+                      }
+                  }catch(IOException e){for(int i=0;i<3;i++)try{write(new File(root,PATHS[i]),current[i]);}catch(IOException ignored){}throw e;}
+                  Log.i("PokeFusionDS","Game scene adapter: "+(patched[0].contains(MARK)?"installed":"original scripts"));
+              }
+          }
+          POKEFUSION_EOF
+          cat > "$RUNNER_TEMP/pokefusionds/FusionSceneSurface.java" <<'POKEFUSION_EOF'
+          package org.libsdl.app;
+          
+          import android.app.Activity;
+          import android.content.Context;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.util.Base64;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import io.github.afsenovilla.ashdroid.launcher.GameInstaller;
+          import java.io.*;
+          import java.nio.charset.StandardCharsets;
+          import java.util.*;
+          
+          /** Game-scene-driven DS-style surface. Only commands reported by Ruby are interactive. */
+          final class FusionSceneSurface {
+              private final File game,dir; private final Context context; private final Runnable changed;
+              private final Handler handler=new Handler(Looper.getMainLooper());
+              private final Map<String,Bitmap> icons=new HashMap<>();
+              private final String token=UUID.randomUUID().toString();
+              private boolean running,upper=true,symbols; private long heartbeat,lastStamp; private int sequence;
+              private String raw="",mode="idle",scene=""; private String[] data=new String[0];
+              private static final int INK=0xff263c48, CREAM=0xfff5fff6, GREEN=0xffa7d9a6, DARK=0xff245e54;
+              FusionSceneSurface(Activity activity,Context context,Runnable changed){this.context=context;this.changed=changed;game=GameInstaller.gameDir(activity);dir=new File(game,".pfd-ui");}
+              private final Runnable task=new Runnable(){public void run(){if(!running)return;tick();handler.postDelayed(this,140);}};
+              void start(){if(running)return;running=true;if(!dir.isDirectory()&&!dir.mkdirs()){running=false;return;}File[] files=dir.listFiles();for(File f:files==null?new File[0]:files){if(f.getName().endsWith(".cmd")||f.getName().endsWith(".tmp"))f.delete();}handler.post(task);}
+              void stop(){running=false;handler.removeCallbacks(task);new File(dir,"ready").delete();mode="idle";raw="";}
+              private static String read(File f,int max)throws IOException{
+                  try(InputStream in=new FileInputStream(f);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>max)throw new IOException("Scene message too large");out.write(buf,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);}
+              }
+              private static void atomic(File dest,String value)throws IOException{
+                  File tmp=new File(dest.getPath()+".tmp");try(FileOutputStream out=new FileOutputStream(tmp)){out.write(value.getBytes(StandardCharsets.UTF_8));}if(!tmp.renameTo(dest)){tmp.delete();throw new IOException("Cannot write scene bridge");}
+              }
+              private void tick(){
+                  try{
+                      long now=System.currentTimeMillis();if(now-heartbeat>400){atomic(new File(dir,"ready"),token);heartbeat=now;}
+                      File f=new File(dir,"state");long stamp=f.lastModified();
+                      if(stamp==0||Math.abs(now-stamp)>1700){clear();return;}
+                      if(stamp==lastStamp)return;lastStamp=stamp;
+                      String s=read(f,65536);if(s.equals(raw))return;
+                      String[] lines=s.split("\n");if(lines.length<3){clear();return;}
+                      for(int i=0;i<lines.length;i++)lines[i]=new String(Base64.decode(lines[i],Base64.DEFAULT),StandardCharsets.UTF_8);
+                      if(!token.equals(lines[0])){clear();return;}
+                      if(!scene.equals(lines[2])&&lines[1].equals("name")){upper=true;symbols=false;}
+                      raw=s;mode=lines[1];scene=lines[2];data=Arrays.copyOfRange(lines,3,lines.length);changed.run();
+                  }catch(Exception e){clear();}
+              }
+              private void clear(){if(!raw.isEmpty()||!mode.equals("idle")){raw="";mode="idle";scene="";data=new String[0];changed.run();}}
+              private void send(String op,String arg){if(!running||scene.isEmpty()||System.currentTimeMillis()-lastStamp>1700)return;try{
+                  StringBuilder msg=new StringBuilder();for(String field:new String[]{token,scene,op,arg})msg.append(Base64.encodeToString(field.getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP)).append('\n');
+                  atomic(new File(dir,String.format(Locale.ROOT,"%020d-%06d.cmd",System.nanoTime(),sequence++)),msg.toString());
+              }catch(IOException e){android.util.Log.w("PokeFusionDS","Scene command failed",e);}}
+              private int dp(float n){return Math.round(context.getResources().getDisplayMetrics().density*n);}
+              private GradientDrawable bg(int fill,int outline,float radius){GradientDrawable g=new GradientDrawable();g.setColor(fill);g.setCornerRadius(dp(radius));g.setStroke(dp(2),outline);return g;}
+              private TextView text(String s,int color,float size,boolean bold){TextView t=new TextView(context);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setMaxLines(2);return t;}
+              private LinearLayout row(LinearLayout root,float weight){LinearLayout r=new LinearLayout(context);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER);root.addView(r,new LinearLayout.LayoutParams(-1,0,weight));return r;}
+              private void key(LinearLayout row,String label,int fill,Runnable action){TextView v=text(label,INK,18,true);v.setBackground(bg(fill,0xff83aa9e,5));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(v,p);v.setOnClickListener(w->action.run());v.setFocusable(false);}
+              private void title(LinearLayout root,String label){TextView t=text(label,Color.WHITE,17,true);t.setBackground(bg(DARK,0xff193f39,6));t.setPadding(dp(5),dp(5),dp(5),dp(5));root.addView(t,new LinearLayout.LayoutParams(-1,-2));}
+              private Bitmap icon(String id){if(!id.matches("[A-Z]+"))return null;if(!icons.containsKey(id)){Bitmap b=BitmapFactory.decodeFile(new File(game,"Graphics/Icons/menuIcons/"+id+".png").getPath());icons.put(id,b);}return icons.get(id);}
+              private void tile(LinearLayout row,String item,boolean selected,Runnable action){String[] parts=item.split("\\|",2);String id=parts[0],label=parts.length>1?parts[1]:id;LinearLayout v=new LinearLayout(context);v.setOrientation(LinearLayout.VERTICAL);v.setGravity(Gravity.CENTER);v.setPadding(dp(3),dp(3),dp(3),dp(3));v.setBackground(bg(selected?0xffffe5a3:CREAM,selected?0xffda8c30:0xff7cae9b,8));Bitmap b=icon(id);if(b!=null){ImageView im=new ImageView(context);im.setImageBitmap(b);im.setScaleType(ImageView.ScaleType.FIT_CENTER);v.addView(im,new LinearLayout.LayoutParams(-1,0,1.7f));}TextView t=text(label,INK,15,true);v.addView(t,new LinearLayout.LayoutParams(-1,0,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(v,p);v.setOnClickListener(w->action.run());v.setFocusable(false);}
+              boolean render(LinearLayout root){
+                  if(!mode.equals("field")&&!mode.equals("menu")&&!mode.equals("name"))return false;
+                  root.removeAllViews();root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffc7e6d9,0xff87b9a4}));
+                  if(mode.equals("name")){
+                      if(data.length<4)return false;title(root,data[0]);TextView value=text(data[1]+"  •  "+data[1].codePointCount(0,data[1].length())+"/"+data[3],INK,22,true);value.setBackground(bg(CREAM,0xff7cae9b,6));root.addView(value,new LinearLayout.LayoutParams(-1,0,0.8f));
+                      String[] letters=symbols?new String[]{"1234567890",".,!?'\":;()","@#&$%+-/♂♀"}:new String[]{"QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
+                      for(String line:letters){LinearLayout r=row(root,1);for(char c:line.toCharArray()){String s=String.valueOf(upper||symbols?c:Character.toLowerCase(c));key(r,s,CREAM,()->send("char",s));}}
+                      LinearLayout r=row(root,0.9f);key(r,upper?"lower":"UPPER",GREEN,()->{upper=!upper;changed.run();});key(r,symbols?"ABC":"123",GREEN,()->{symbols=!symbols;changed.run();});key(r,"Space",CREAM,()->send("char"," "));key(r,"Delete",0xffffdfc6,()->send("delete",""));key(r,"OK",0xffffe5a3,()->send("done",""));return true;
+                  }
+                  boolean menu=mode.equals("menu");int start=menu?1:0,selected=-1;if(menu&&data.length>0)try{selected=Integer.parseInt(data[0]);}catch(NumberFormatException ignored){}
+                  title(root,menu?"MENU":"POKéNAV  •  FIELD MENU");int count=data.length-start;
+                  int cols=count>9?4:3;LinearLayout r=null;
+                  for(int i=0;i<count;i++){if(i%cols==0)r=row(root,1);final int index=i;String item=data[i+start];String id=item.split("\\|",2)[0];tile(r,item,menu&&selected==i,()->{if(menu)send("choose",String.valueOf(index));else send("open",id);});}
+                  if(menu){LinearLayout back=row(root,0.46f);key(back,"Close menu",0xffffdfc6,()->send("back",""));}
+                  return true;
+              }
+          }
+          POKEFUSION_EOF
+          cat > "$RUNNER_TEMP/pokefusionds/pfd_bridge.rb" <<'POKEFUSION_EOF'
+          # PokéFusionDS scene bridge: loaded by the game's own script loader.
+          # Protocol: newline-separated UTF-8 fields encoded using base64. No eval.
+          module PFDScene
+            DIR = File.expand_path('.pfd-ui', Dir.pwd)
+            @counter = 0
+            @last = nil
+            @sent = 0
+            class << self
+              attr_accessor :pending
+              def ready?
+                path = File.join(DIR,'ready')
+                return false unless File.file?(path) && (Time.now - File.mtime(path)).abs < 3
+                token = File.read(path).strip
+                return false unless token.match?(/\A[0-9a-f-]{36}\z/)
+                if @session != token
+                  @session = token
+                  @last = nil
+                  @field = nil
+                end
+                true
+              rescue StandardError
+                false
+              end
+              def context
+                @counter += 1
+                "#{Process.pid}-#{@counter}"
+              end
+              def publish(kind, context, *fields)
+                return false unless ready?
+                data = [@session,kind,context,*fields].map { |x| [x.to_s.encode('UTF-8')].pack('m0') }.join("\n") + "\n"
+                now = Time.now.to_f
+                if data != @last || now - @sent >= 0.5
+                  temp = File.join(DIR,'state.tmp')
+                  File.open(temp,'wb') { |f| f.write(data) }
+                  File.rename(temp, File.join(DIR,'state'))
+                  @last = data
+                  @sent = now
+                end
+                true
+              rescue StandardError
+                false
+              end
+              def actions(context)
+                return [] unless ready?
+                files = Dir.glob(File.join(DIR,'*.cmd')).sort.first(32)
+                files.filter_map do |path|
+                  begin
+                    a = File.binread(path, 4096).split("\n").map { |x| x.unpack1('m0').force_encoding('UTF-8') }
+                    a[2,2] if a.length >= 3 && a[0] == @session && a[1] == context
+                  rescue StandardError
+                    nil
+                  ensure
+                    File.delete(path) rescue nil
+                  end
+                end
+              rescue StandardError
+                []
+              end
+              def field(scene)
+                return unless ready?
+                # Only expose shortcuts while the original game permits a menu call.
+                unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_player.moving? && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
+                  if @field
+                    @field=nil
+                    publish('idle',context)
+                  end
+                  return
+                end
+                @field ||= context
+                items = []
+                items << 'POKEDEX|Pokédex' if $Trainer.has_pokedex && !$Trainer.pokedex.accessible_dexes.empty?
+                items << 'POKEMON|Pokémon' if $Trainer.party_count > 0
+                items << 'BAG|Bag' unless scene.send(:pbInBugContest?)
+                items << 'POKENAV|PokéNav' if $Trainer.has_pokegear
+                items << 'PLAYER|Trainer'
+                items << 'SAVE|Save' unless scene.send(:pbInSafari?) || scene.send(:pbInBugContest?) || $game_system.save_disabled
+                items << 'OPTIONS|Options'
+                items << 'MENU|All menu options'
+                publish('field',@field,*items)
+                actions(@field).each do |op,arg|
+                  next unless op == 'open' && items.any? { |x| x.split('|',2)[0] == arg }
+                  @pending = arg == 'MENU' ? nil : arg
+                  @field = nil
+                  $game_temp.menu_calling = true
+                  $game_temp.menu_beep = true
+                  break
+                end
+              rescue StandardError => e
+                warn "PFD field: #{e.message}" unless @field_warning
+                @field_warning = true
+              end
+              def menu_fields(commands)
+                commands.map do |cmd|
+                  text=cmd.to_s
+                  icon=text[/<icon=menuIcons\/([A-Z]+)>/,1] || 'MENU'
+                  "#{icon}|#{text.gsub(/<[^>]*>/,'').strip}"
+                end
+              end
+            end
+          end
           POKEFUSION_EOF
           base64 -d > "$RUNNER_TEMP/pokefusionds/pokefusion_icon.png" <<'POKEFUSION_ICON'
           iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAD1DElEQVR42uz9d7htV1X/AX/mnGutXU8/t7fc3PTeIYEEqaGGbhcV
@@ -1436,18 +1748,18 @@ jobs:
           mkdir -p dist
           mapfile -t apks < <(find app/build/outputs/apk/debug -name '*.apk' -type f)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.0.apk
+          cp "${apks[0]}" dist/PokeFusionDS-0.2.1.apk
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.0.apk
-          unzip -Z1 dist/PokeFusionDS-0.2.0.apk | grep '^lib/arm64-v8a/.*\.so$'
+          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.1.apk
+          unzip -Z1 dist/PokeFusionDS-0.2.1.apk | grep '^lib/arm64-v8a/.*\.so$'
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-020-apk
+          name: pokefusionds-021-apk
           path: dist/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-020-logs
+          name: pokefusionds-021-logs
           path: ci-logs/
           if-no-files-found: ignore
