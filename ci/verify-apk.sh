@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "$0")/test-save-files.sh"
 set -euo pipefail
 apk=$1
 sdk_tools=$2

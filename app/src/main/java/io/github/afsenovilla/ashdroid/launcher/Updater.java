@@ -26,7 +26,7 @@ import java.net.URL;
  */
 final class Updater
 {
-    private static final String API = "https://api.github.com/repos/afsenovilla/ash-droid-launcher/releases/latest";
+    private static final String API = "https://api.github.com/repos/madmaxlvl/ash-droid-launcher/releases/latest";
     static final String ACTION_STATUS = "io.github.afsenovilla.ashdroid.UPDATE_STATUS";
 
     static final class Info
@@ -68,7 +68,7 @@ final class Updater
             JSONArray assets = o.optJSONArray("assets");
             if (assets == null) return null;
             // Exactly the APK the release job publishes, never "the first .apk"
-            String expected = "ash-droid-launcher-" + tag + ".apk";
+            String expected = "PokeFusionDS-" + tag + ".apk";
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 if (a.optString("name").equals(expected)) {

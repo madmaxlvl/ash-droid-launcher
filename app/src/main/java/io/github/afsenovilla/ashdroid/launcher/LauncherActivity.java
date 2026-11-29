@@ -169,7 +169,7 @@ public class LauncherActivity extends Activity
                 .setNeutralButton(R.string.signing_change_open, (d, w) -> {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
-                                "https://github.com/afsenovilla/ash-droid-launcher/releases/latest")));
+                                "https://github.com/madmaxlvl/ash-droid-launcher/releases")));
                     } catch (Exception ignored) {
                     }
                 })
@@ -421,6 +421,20 @@ public class LauncherActivity extends Activity
     private void play()
     {
         if (operationRunning()) return;
+        String reviewKey = "legacy-saves-reviewed-" + GameLibrary.active(this);
+        android.content.SharedPreferences storage = getSharedPreferences("pfd-storage", MODE_PRIVATE);
+        if (GameInstaller.hasUnassignedSaves(this) && !storage.getBoolean(reviewKey, false)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Saves from an older version")
+                    .setMessage("Older versions shared an Android save folder between games. Export these saves first, then import the relevant save into the selected game. The original files will be kept.")
+                    .setPositiveButton(R.string.tile_export_saves, (d, w) -> pickExportSaves())
+                    .setNeutralButton("Continue with this game's saves", (d, w) -> {
+                        storage.edit().putBoolean(reviewKey, true).apply();
+                        play();
+                    })
+                    .setNegativeButton(R.string.cancel, null).show();
+            return;
+        }
         if (!ButtonMapping.ensureConfigured(this, DeviceProfile.detect(this))
                 && ButtonMapping.hasPhysicalGamepad()) {
             startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD_THEN_PLAY);
@@ -436,6 +450,7 @@ public class LauncherActivity extends Activity
             try {
                 synchronized (GameInstaller.lock()) {
                     if (!GameInstaller.isInstalled(this)) throw new IOException(getString(R.string.err_no_game));
+                    GameInstaller.prepareSaves(this);
                     ConfigWriter.write(this, DeviceProfile.detect(this));
                     FusionSceneBridge.prepare(this);
                 }

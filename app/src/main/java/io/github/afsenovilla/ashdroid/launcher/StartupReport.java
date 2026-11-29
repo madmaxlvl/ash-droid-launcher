@@ -39,6 +39,8 @@ public final class StartupReport {
                 .append("\nAvailable memory MiB ").append(memory.availMem >> 20)
                 .append("\nGame ").append(GameLibrary.active(c)).append(" / ").append(GameInstaller.gameTitle(c))
                 .append("\nPath ").append(game.getAbsolutePath())
+                .append("\nSave path ").append(GameInstaller.saveDir(c).getAbsolutePath())
+                .append("\nUnassigned legacy saves ").append(GameInstaller.hasUnassignedSaves(c))
                 .append("\nAccess read=").append(game.canRead()).append(" write=").append(game.canWrite())
                 .append(" all-files=").append(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
                 .append("\nDS mode ").append(FusionSceneBridge.enabled(c) ? "on" : "off");

@@ -77,6 +77,13 @@ public class MainActivity extends SDLActivity
         // Must be set before the native thread starts
         GAME_PATH = GameInstaller.gameDir(this).getAbsolutePath();
         GAME_PATH_UTF8 = GAME_PATH.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            android.system.Os.setenv("PFD_SAVE_PATH", GameInstaller.saveDir(this).getCanonicalPath(), true);
+        } catch (Exception failure) {
+            Log.e(TAG, "Cannot configure the game's save directory", failure);
+            GameLibrary.endRuntime();
+            throw new IllegalStateException("Cannot configure the game's save directory", failure);
+        }
         io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this));
         io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);
         mMapping = ButtonMapping.load(this);

@@ -389,6 +389,12 @@ void Config::readGameINI() {
         dataPathApp = game.title;
     
     customDataPath = prefPath(dataPathOrg.c_str(), dataPathApp.c_str());
+#ifdef __ANDROID__
+    // SDL's Android pref path ignores org/app, so it mixes both editions' saves.
+    // The launcher selects a persistent, edition-specific directory before SDL starts.
+    const char *savePath = getenv("PFD_SAVE_PATH");
+    if (savePath && savePath[0]) customDataPath = savePath;
+#endif
     
     if (rgssVersion == 0) {
         /* Try to guess RGSS version based on Data/Scripts extension */

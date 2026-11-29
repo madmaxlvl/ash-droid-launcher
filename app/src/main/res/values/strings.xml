@@ -182,7 +182,7 @@
     <string name="touch_layout_hint">Drag the buttons and the D-pad to where you want them</string>
     <string name="touch_layout_save">Save</string>
     <string name="touch_layout_reset">Default positions</string>
-    <string name="signing_change_msg">This update uses a new signing key, so it cannot install over this version.\n\n1. Export your saves.\n2. Uninstall this app.\n3. Install the new version from the release page.\n4. Import the game .zip, then Import saves.</string>
+    <string name="signing_change_msg">This APK uses a different signing key and cannot replace this installation. Keep the installed app until you have verified a complete backup of your saves, game files and settings. Older versions may omit Android-private saves from their export. Read the release migration notes before removing anything.</string>
     <string name="signing_change_open">Release page</string>
     <string name="err_zip_limits">The archive is too large or has too many files.</string>
     <string name="update_bad_apk">The downloaded update is not a valid newer version of this app.</string>

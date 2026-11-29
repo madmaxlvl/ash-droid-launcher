@@ -82,6 +82,32 @@ public final class GameInstaller
         return GameLibrary.activeGame(ctx);
     }
 
+    private static boolean isFusion(Context ctx)
+    {
+        return GameLibrary.active(ctx).equals("kanto") || GameLibrary.active(ctx).equals("hoenn");
+    }
+
+    /** Separate from replaceable game assets, and from the other edition's saves. */
+    public static File saveDir(Context ctx)
+    {
+        return isFusion(ctx) ? new File(GameLibrary.root(ctx), "saves") : gameDir(ctx);
+    }
+
+    public static void prepareSaves(Context ctx) throws IOException
+    {
+        if (!isFusion(ctx)) return;
+        File target = saveDir(ctx);
+        if ((!target.isDirectory() && !target.mkdirs()) || !target.canWrite())
+            throw new IOException("The game's save directory is not writable: " + target);
+        SaveFiles.seed(gameDir(ctx), target);
+        SaveFiles.seed(new File(GameLibrary.root(ctx), USER_DIR), target);
+    }
+
+    static boolean hasUnassignedSaves(Context ctx)
+    {
+        return isFusion(ctx) && SaveFiles.hasSaves(ctx.getFilesDir());
+    }
+
     public static boolean isInstalled(Context ctx)
     {
         synchronized (LOCK) {
@@ -397,7 +423,7 @@ public final class GameInstaller
 
     private static final long MAX_SAVE_ZIP_BYTES = 256L << 20;
 
-    /** Writes every save (in the game tree and parked) to a zip. Returns the number of files. */
+    /** Includes edition saves, old game-folder saves, and unassigned SDL private saves. */
     public static int exportSaves(Context ctx, Uri dest) throws IOException
     {
         synchronized (LOCK) {
@@ -408,11 +434,17 @@ public final class GameInstaller
             try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(
                     new java.io.BufferedOutputStream(raw, 1 << 16))) {
                 java.util.Set<String> seen = new java.util.HashSet<>();
-                for (File base : new File[] { gameDir(ctx), new File(GameLibrary.root(ctx), USER_DIR) }) {
+                File[] bases = { saveDir(ctx), gameDir(ctx), new File(GameLibrary.root(ctx), USER_DIR), ctx.getFilesDir(),
+                        new File(GameLibrary.root(ctx), "save-backups") };
+                String[] prefixes = { "pfd-current/", "game-folder/", "parked/", "legacy-shared/", "restore-backups/" };
+                java.util.Set<String> directories = new java.util.HashSet<>();
+                for (int i = 0; i < bases.length; i++) {
+                    File base = bases[i];
+                    if (!directories.add(base.getCanonicalPath())) continue;
                     File[] children = base.listFiles();
                     if (children == null) continue;
                     for (File c : children) {
-                        if (isUserData(c)) zipInto(zos, c, c.getName(), seen, count);
+                        if (i == 4 || isUserData(c)) zipInto(zos, c, prefixes[i] + c.getName(), seen, count);
                     }
                 }
             }
@@ -471,22 +503,32 @@ public final class GameInstaller
                     if (b0 == 'P' && b1 == 'K') {
                         try (ZipInputStream zis = new ZipInputStream(in)) {
                             ZipEntry e;
+                            boolean ownCurrentSaves = false;
                             while ((e = zis.getNextEntry()) != null) {
                                 if (e.isDirectory()) continue;
-                                String rel = saveTargetPath(e.getName());
+                                String entry = e.getName().replace('\\', '/');
+                                if (entry.startsWith("restore-backups/")) continue;
+                                if (entry.startsWith("pfd-current/")) ownCurrentSaves = true;
+                                if (ownCurrentSaves && (entry.startsWith("game-folder/") || entry.startsWith("parked/")
+                                        || entry.startsWith("legacy-shared/"))) continue;
+                                String rel = isFusion(ctx) ? fusionSaveTargetPath(e.getName()) : saveTargetPath(e.getName());
                                 if (rel == null) continue;
                                 File out = new File(stage, rel);
                                 if (!out.getCanonicalPath().startsWith(stageCanonical)) {
                                     throw new IOException(ctx.getString(R.string.err_bad_entry, e.getName()));
                                 }
+                                if (out.exists()) throw new IOException("This archive contains multiple saves named "
+                                        + out.getName() + ". Select a single save or the correct game's backup.");
                                 copyLimited(ctx, zis, out, written);
                                 count++;
                             }
                         }
                     } else if (b0 == 0x04 && b1 == 0x08) {
                         // Raw Ruby Marshal 4.8 = an RGSS save file on its own.
-                        String name = safeSaveName(displayName(ctx, src));
-                        copyLimited(ctx, in, new File(stage, SAVE_DIR + "/" + name), written);
+                        String display = displayName(ctx, src);
+                        String name = isFusion(ctx) && display != null && SaveFiles.isSave(display)
+                                ? new File(display.replace('\\', '/')).getName() : safeSaveName(display);
+                        copyLimited(ctx, in, new File(stage, isFusion(ctx) ? name : SAVE_DIR + "/" + name), written);
                         count++;
                     }
                 } finally {
@@ -494,17 +536,28 @@ public final class GameInstaller
                 }
                 if (count == 0) throw new IOException(ctx.getString(R.string.err_no_saves));
                 // Into the game if installed, otherwise parked for the next import.
-                File target = isInstalled(ctx)
+                File target = isFusion(ctx) ? saveDir(ctx) : isInstalled(ctx)
                         ? gameDir(ctx) : new File(GameLibrary.root(ctx), USER_DIR);
                 //noinspection ResultOfMethodCallIgnored
                 target.mkdirs();
-                File[] kids = stage.listFiles();
-                if (kids != null) for (File k : kids) moveMerge(k, new File(target, k.getName()));
+                File backup = new File(GameLibrary.root(ctx), "save-backups/" + System.currentTimeMillis()
+                        + "-" + java.util.UUID.randomUUID());
+                SaveFiles.restore(stage, target, backup);
                 return count;
             } finally {
                 Util.deleteRecursive(stage);
             }
         }
+    }
+
+    /** Infinite Fusion uses named slots directly in System.data_directory. */
+    static String fusionSaveTargetPath(String entry)
+    {
+        String[] parts = entry.replace('\\', '/').split("/");
+        for (String part : parts) if (part.equals("..")) return null;
+        if (parts.length == 0) return null;
+        String leaf = parts[parts.length - 1];
+        return SaveFiles.isSave(leaf) ? leaf : null;
     }
 
     /**
