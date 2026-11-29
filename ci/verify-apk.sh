@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-bash "$(dirname "$0")/test-save-files.sh"
 set -euo pipefail
+bash "$(dirname "$0")/test-save-files.sh"
 apk=$1
 sdk_tools=$2
 output_dir=$(dirname "$apk")

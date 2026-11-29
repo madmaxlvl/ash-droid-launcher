@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 source_file=app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java
