@@ -1,4 +1,4 @@
-name: PokéFusionDS - DS Scene Integration 0.2.1
+name: PokéFusionDS - Runtime HTTP Fix 0.2.2
 on:
   workflow_dispatch:
 permissions:
@@ -9,8 +9,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.1-scene-test'
-      VERSION_CODE: '3'
+      VERSION_NAME: '0.2.2-runtime-test'
+      VERSION_CODE: '4'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -348,6 +348,45 @@ jobs:
           shutil.copyfile(HERE/'pfd_bridge.rb',asset)
           edit(launcher, '                    ConfigWriter.write(this, DeviceProfile.detect(this));', '                    ConfigWriter.write(this, DeviceProfile.detect(this));\n                    FusionSceneBridge.prepare(this);')
           print('Applied PokéFusionDS 0.2.1 scene integration changes.')
+          
+          # 0.2.2: the native sources were linked, but HTTPLite registration was compiled out.
+          makefile=ROOT/'app/jni/mkxp-z.mk'
+          s=makefile.read_text(encoding='utf-8')
+          assert s.count('-DMKXPZ_NO_HTTP')==1
+          s=''.join(line for line in s.splitlines(keepends=True) if '-DMKXPZ_NO_HTTP' not in line)
+          makefile.write_text(s,encoding='utf-8')
+          http='app/jni/mkxp-z/binding/http-binding.cpp'
+          # The upstream worker constructed Ruby objects / raised Ruby exceptions without the GVL.
+          # Synchronous calls preserve Ruby safety; bounded native timeouts prevent indefinite hangs.
+          edit(http,'return (VALUE)rb_thread_call_without_gvl(httpGetInternal, &req, 0, 0);','return (VALUE)httpGetInternal(&req);')
+          edit(http,'return (VALUE)rb_thread_call_without_gvl(httpPostInternal, &args, 0, 0);','return (VALUE)httpPostInternal(&args);')
+          edit(http,'return (VALUE)rb_thread_call_without_gvl(httpPostBodyInternal, &args, 0, 0);','return (VALUE)httpPostBodyInternal(&args);')
+          p=ROOT/http;s=p.read_text(encoding='utf-8');assert s.count('rb_bool_arg(redirect, &rd);')==2
+          p.write_text(s.replace('rb_bool_arg(redirect, &rd);','if (redirect == Qnil) rd = true; else rb_bool_arg(redirect, &rd);'),encoding='utf-8')
+          net=ROOT/'app/jni/mkxp-z/src/net/net.cpp';s=net.read_text(encoding='utf-8')
+          assert s.count('#include <stdio.h>')==1
+          s=s.replace('#include <stdio.h>','#include <stdio.h>\n#include <cstdlib>',1)
+          old='''    // Seems to need to be disabled for now, at least on macOS
+          #ifdef MKXPZ_SSL
+              client->enable_server_certificate_verification(false);
+          #endif'''
+          new='''    client->set_connection_timeout(10, 0);
+              client->set_read_timeout(20, 0);
+              client->set_write_timeout(20, 0);
+          #ifdef MKXPZ_SSL
+              const char *ca = std::getenv("PFD_CA_BUNDLE");
+              if (ca && *ca) client->set_ca_cert_path(ca, nullptr);
+              client->enable_server_certificate_verification(true);
+          #endif'''
+          assert s.count(old)==3
+          s=s.replace(old,new)
+          # Error enum values can vary by cpp-httplib version: avoid indexing out of bounds.
+          s=s.replace('httpErrorNames[err]', '(err >= 0 && static_cast<size_t>(err) < sizeof(httpErrorNames)/sizeof(httpErrorNames[0]) ? httpErrorNames[err] : "Network error")')
+          net.write_text(s,encoding='utf-8')
+          shutil.copyfile(HERE/'FusionTls.java',ROOT/app/'launcher/FusionTls.java')
+          shutil.copyfile(HERE/'DownloadMeter.java',ROOT/app/'launcher/DownloadMeter.java')
+          edit(app+'MainActivity.java','        GameLibrary.beginRuntime(this);','        GameLibrary.beginRuntime(this);\n        io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);')
+          print('Applied PokéFusionDS 0.2.2 native HTTP, HTTPS trust and download meter changes.')
           POKEFUSION_EOF
           cat > "$RUNNER_TEMP/pokefusionds/GameLibrary.java" <<'POKEFUSION_EOF'
           package io.github.afsenovilla.ashdroid.launcher;
@@ -428,7 +467,7 @@ jobs:
                   URL url=new URL(raw);
                   for(int i=0;i<6;i++){
                       if(!url.getProtocol().equals("https")||!(url.getHost().equals("api.github.com")||url.getHost().equals("codeload.github.com")||url.getHost().equals("github.com")))throw new IOException("Unexpected download host");
-                      HttpURLConnection h=(HttpURLConnection)url.openConnection();h.setInstanceFollowRedirects(false);h.setConnectTimeout(20000);h.setReadTimeout(60000);h.setRequestProperty("User-Agent","PokeFusionDS/0.2.0");
+                      HttpURLConnection h=(HttpURLConnection)url.openConnection();h.setInstanceFollowRedirects(false);h.setConnectTimeout(20000);h.setReadTimeout(60000);h.setRequestProperty("User-Agent","PokeFusionDS/0.2.2");
                       int code=h.getResponseCode();
                       if(code>=300&&code<400){String location=h.getHeaderField("Location");h.disconnect();if(location==null)throw new IOException("Missing redirect");url=new URL(url,location);continue;}
                       if(code!=200){h.disconnect();throw new IOException("GitHub HTTP "+code);}
@@ -462,6 +501,35 @@ jobs:
                       }finally{Util.deleteRecursive(stage);}
                   }
               }
+              // Codeload may use chunked transfer encoding, with no Content-Length. In that
+              // case compare streamed uncompressed ZIP data with the pinned Git tree size.
+              // This is an estimate (archive export rules can differ from Git tree entries).
+              private static long estimateExpandedBytes(Game g,String sha){
+                  HttpURLConnection h=null;
+                  try{
+                      h=open("https://api.github.com/repos/infinitefusion/"+g.repo+"/git/trees/"+sha+"?recursive=1");
+                      try(InputStream in=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                          byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(out.size()+n>32*1024*1024)return -1;out.write(b,0,n);}
+                          JSONObject obj=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+                          if(obj.optBoolean("truncated",true))return -1;
+                          org.json.JSONArray tree=obj.getJSONArray("tree");long sum=0;
+                          for(int i=0;i<tree.length();i++){
+                              JSONObject e=tree.getJSONObject(i);
+                              if("blob".equals(e.optString("type"))){long size=e.optLong("size",-1);if(size<0||size>MAX_EXPANDED-sum)return -1;sum+=size;}
+                          }
+                          return sum>0?sum:-1;
+                      }
+                  }catch(Exception e){return -1;}finally{if(h!=null)h.disconnect();}
+              }
+              /** Copy every raw ZIP byte to disk while counting compressed transfer bytes. */
+              private static final class ArchiveTap extends FilterInputStream {
+                  final OutputStream out;long count;
+                  ArchiveTap(InputStream in,OutputStream out){super(in);this.out=out;}
+                  private void record(byte[] b,int off,int n)throws IOException{if(n>0){count+=n;if(count>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");out.write(b,off,n);}}
+                  @Override public int read(byte[] b,int off,int len)throws IOException{int n=in.read(b,off,len);record(b,off,n);return n;}
+                  @Override public int read()throws IOException{int n=in.read();if(n>=0){byte[] b={(byte)n};record(b,0,1);}return n;}
+                  @Override public void close(){} // ZipInputStream does not own the raw network stream.
+              }
               private static void download(Game g,String sha,File dest,Progress progress)throws IOException{
                   IOException last=null;
                   for(int attempt=1;attempt<=3;attempt++){
@@ -469,12 +537,37 @@ jobs:
                       try{
                           h=open("https://codeload.github.com/infinitefusion/"+g.repo+"/zip/"+sha);
                           long total=h.getContentLengthLong();if(total>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");
-                          long count=0,tick=0;
-                          try(InputStream in=new BufferedInputStream(h.getInputStream());FileOutputStream out=new FileOutputStream(dest)){
-                              byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){count+=n;if(count>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");out.write(b,0,n);long now=System.currentTimeMillis();if(now-tick>500){progress.report("Downloading: "+(count>>20)+" MiB"+(total>0?" / "+(total>>20)+" MiB":""));tick=now;}}
-                              out.getFD().sync();
+                          long workTotal=-1;
+                          if(total<=0){
+                              h.disconnect();h=null;
+                              progress.report("Preparing download: calculating archive size…");
+                              workTotal=estimateExpandedBytes(g,sha);
+                              h=open("https://codeload.github.com/infinitefusion/"+g.repo+"/zip/"+sha);
+                              total=h.getContentLengthLong();if(total>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");
                           }
-                          if(total>0&&count!=total)throw new IOException("Incomplete download");if(count==0)throw new IOException("Empty download");return;
+                          long count=0,tick=System.nanoTime()/1000000L,work=0;
+                          DownloadMeter meter=new DownloadMeter(tick);
+                          progress.report(meter.update(tick,0,total,0,workTotal));
+                          try(InputStream in=new BufferedInputStream(h.getInputStream());FileOutputStream out=new FileOutputStream(dest)){
+                              byte[] b=new byte[65536];int n;
+                              ArchiveTap tap=new ArchiveTap(in,out);
+                              if(total<=0&&workTotal>0){
+                                  // Decode only for progress; the full downloaded archive is still validated and extracted later.
+                                  try(ZipInputStream zip=new ZipInputStream(tap)){
+                                      int entries=0;ZipEntry e;
+                                      while((e=zip.getNextEntry())!=null){
+                                          if(++entries>MAX_FILES)throw new IOException("Archive file limit exceeded");
+                                          while((n=zip.read(b))!=-1){work+=n;if(work>MAX_EXPANDED)throw new IOException("Expanded archive too large");long now=System.nanoTime()/1000000L;if(now-tick>=500){progress.report(meter.update(now,tap.count,total,work,workTotal));tick=now;}}
+                                          zip.closeEntry();
+                                      }
+                                  }
+                              }
+                              // Includes the central directory/trailing bytes not consumed by the progress scanner.
+                              while((n=tap.read(b))!=-1){long now=System.nanoTime()/1000000L;if(now-tick>=500){progress.report(meter.update(now,tap.count,total,work,workTotal));tick=now;}}
+                              count=tap.count;out.getFD().sync();
+                          }
+                          if(total>0&&count!=total)throw new IOException("Incomplete download");if(count==0)throw new IOException("Empty download");
+                          progress.report("Download: 100%\nChecking archive and preparing installation…");return;
                       }catch(IOException e){last=e;dest.delete();progress.report("Download attempt "+attempt+" failed: "+e.getMessage());}
                       finally{if(h!=null)h.disconnect();}
                   }throw new IOException("Download failed after 3 attempts",last);
@@ -493,7 +586,7 @@ jobs:
                           CRC32 crc=new CRC32();long size=0;
                           try(InputStream in=zip.getInputStream(e);OutputStream os=new BufferedOutputStream(new FileOutputStream(out))){int n;while((n=in.read(b))!=-1){bytes+=n;size+=n;if(bytes>MAX_EXPANDED)throw new IOException("Expanded archive too large");os.write(b,0,n);crc.update(b,0,n);}}
                           if((e.getSize()>=0&&size!=e.getSize())||(e.getCrc()>=0&&crc.getValue()!=e.getCrc()))throw new IOException("Damaged archive entry");
-                          if(count%250==0)progress.report("Installing: "+count+" entries / "+(bytes>>20)+" MiB");
+                          if(count%250==0)progress.report("Installing: "+DownloadMeter.percent(count,zip.size())+"%\n"+count+" / "+zip.size()+" archive entries\n"+(bytes>>20)+" MiB extracted");
                       }
                   }
               }
@@ -569,10 +662,17 @@ jobs:
               private void installFusionGame(GameLibrary.Game g){
                   if(operationRunning())return;cancelAutostart();mBusy=true;
                   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setMessage("Preparing download…").setCancelable(false).show();
+                  android.widget.LinearLayout box=new android.widget.LinearLayout(this);box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setPadding(mUi.dp(24),mUi.dp(8),mUi.dp(24),mUi.dp(20));
+                  android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setIndeterminate(true);box.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,mUi.dp(18)));
+                  android.widget.TextView detail=mUi.body("Preparing download…");box.addView(detail);
+                  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(box).setCancelable(false).show();
                   new Thread(() -> {
                       String error=null;
-                      try{GameLibrary.install(this,g,message->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())dialog.setMessage(message);}));GameLibrary.select(this,g.id);}
+                      try{GameLibrary.install(this,g,message->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
+                              detail.setText(message);
+                              java.util.regex.Matcher match=java.util.regex.Pattern.compile("^(?:Downloading|Download|Installing): ~?([0-9]{1,3})%").matcher(message);
+                              if(match.find()){bar.setIndeterminate(false);bar.setProgress(Math.min(100,Integer.parseInt(match.group(1))));}else{bar.setIndeterminate(true);}
+                          }}));GameLibrary.select(this,g.id);}
                       catch(Exception e){error=e.getMessage();if(e.getCause()!=null)error+="\n"+e.getCause().getMessage();}
                       final String result=error;
                       runOnUiThread(()->{mBusy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Download or installation failed",result);else new AlertDialog.Builder(this).setTitle("Game installed").setMessage("Select Play to test the game. Game compatibility is not yet verified.").setPositiveButton("OK",null).show();});
@@ -878,6 +978,86 @@ jobs:
               end
             end
           end
+          POKEFUSION_EOF
+          cat > "$RUNNER_TEMP/pokefusionds/FusionTls.java" <<'POKEFUSION_EOF'
+          package io.github.afsenovilla.ashdroid.launcher;
+          
+          import android.content.Context;
+          import android.system.Os;
+          import android.util.Base64;
+          import android.util.Log;
+          import java.io.*;
+          import java.security.KeyStore;
+          import java.security.cert.Certificate;
+          import java.util.Enumeration;
+          
+          /** OpenSSL consumes a PEM bundle; use the device's enabled system trust roots. */
+          public final class FusionTls {
+              private FusionTls() {}
+              public static void prepare(Context context) {
+                  File target = new File(context.getFilesDir(), "pfd-system-ca.pem");
+                  File tmp = new File(context.getFilesDir(), "pfd-system-ca.tmp");
+                  try {
+                      KeyStore store = KeyStore.getInstance("AndroidCAStore");
+                      store.load(null);
+                      int count=0;
+                      try (FileOutputStream out = new FileOutputStream(tmp)) {
+                          Enumeration<String> aliases=store.aliases();
+                          while(aliases.hasMoreElements()) {
+                              String alias=aliases.nextElement();
+                              if(!alias.startsWith("system:"))continue;
+                              Certificate cert=store.getCertificate(alias);
+                              if(cert==null)continue;
+                              String pem="-----BEGIN CERTIFICATE-----\n"+Base64.encodeToString(cert.getEncoded(), Base64.NO_WRAP)+"\n-----END CERTIFICATE-----\n";
+                              out.write(pem.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                              count++;
+                          }
+                          if(count==0)throw new IOException("No Android system CA certificates");
+                          out.getFD().sync();
+                      }
+                      Os.rename(tmp.getAbsolutePath(),target.getAbsolutePath());
+                      Os.setenv("PFD_CA_BUNDLE",target.getAbsolutePath(),true);
+                      Log.i("PokeFusionDS","Loaded "+count+" system CA certificates for native HTTPS");
+                  } catch(Exception e) {
+                      tmp.delete();
+                      // Fail closed: do not turn off verification, even if the CA store is unavailable.
+                      Log.e("PokeFusionDS","Could not prepare Android HTTPS trust bundle",e);
+                  }
+              }
+          }
+          POKEFUSION_EOF
+          cat > "$RUNNER_TEMP/pokefusionds/DownloadMeter.java" <<'POKEFUSION_EOF'
+          package io.github.afsenovilla.ashdroid.launcher;
+          import java.util.Locale;
+          /** Rate smoothing, retry-local timing, and honest fallback for chunked archives. */
+          final class DownloadMeter {
+              private long previousTime, previousBytes, previousWork;
+              private double speed, workSpeed;
+              DownloadMeter(long now){previousTime=now;}
+              String update(long now,long bytes,long total,long work,long workTotal){
+                  long delta=now-previousTime;
+                  if(delta>0){
+                      double instant=(bytes-previousBytes)*1000.0/delta;
+                      double w=(work-previousWork)*1000.0/delta;
+                      speed=speed==0?instant:0.75*speed+0.25*instant;
+                      workSpeed=workSpeed==0?w:0.75*workSpeed+0.25*w;
+                      previousBytes=bytes;previousWork=work;previousTime=now;
+                  }
+                  String rate=String.format(Locale.US,"%.1f MiB/s",Math.max(0,speed)/(1<<20));
+                  String amount=String.format(Locale.US,"%.1f MiB",bytes/(double)(1<<20));
+                  if(total>0)return String.format(Locale.US,"Downloading: %d%%\n%s / %.1f MiB\nSpeed: %s\nTime left: %s",percent(bytes,total),amount,total/(double)(1<<20),rate,eta(total-bytes,speed));
+                  if(workTotal>0)return String.format(Locale.US,"Downloading: ~%d%% (estimated)\n%s received\nSpeed: %s\nEstimated time left: %s",Math.min(99,percent(work,workTotal)),amount,rate,eta(workTotal-work,workSpeed));
+                  return "Downloading: total size unavailable\n"+amount+" received\nSpeed: "+rate+"\nTime left: unavailable";
+              }
+              static int percent(long done,long total){return total<=0?0:(int)Math.max(0,Math.min(100,100.0*done/total));}
+              static String eta(long remaining,double rate){
+                  if(remaining<=0)return "0s";
+                  if(!(rate>0)||Double.isInfinite(rate))return "Calculating…";
+                  long s=(long)Math.ceil(remaining/rate);
+                  if(s>7*86400)return "More than 7 days";
+                  return s>=3600?String.format(Locale.US,"%dh %02dm",s/3600,(s%3600)/60):String.format(Locale.US,"%dm %02ds",s/60,s%60);
+              }
+          }
           POKEFUSION_EOF
           base64 -d > "$RUNNER_TEMP/pokefusionds/pokefusion_icon.png" <<'POKEFUSION_ICON'
           iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAD1DElEQVR42uz9d7htV1X/AX/mnGutXU8/t7fc3PTeIYEEqaGGbhcV
@@ -1748,18 +1928,18 @@ jobs:
           mkdir -p dist
           mapfile -t apks < <(find app/build/outputs/apk/debug -name '*.apk' -type f)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.1.apk
+          cp "${apks[0]}" dist/PokeFusionDS-0.2.2.apk
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.1.apk
-          unzip -Z1 dist/PokeFusionDS-0.2.1.apk | grep '^lib/arm64-v8a/.*\.so$'
+          "$BT/apksigner" verify --print-certs dist/PokeFusionDS-0.2.2.apk
+          unzip -Z1 dist/PokeFusionDS-0.2.2.apk | grep '^lib/arm64-v8a/.*\.so$'
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-021-apk
+          name: pokefusionds-022-apk
           path: dist/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-021-logs
+          name: pokefusionds-022-logs
           path: ci-logs/
           if-no-files-found: ignore
