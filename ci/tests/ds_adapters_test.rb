@@ -83,6 +83,7 @@ Dir.mktmpdir('pfd-adapter-test') do |root|
     PFDScene.instance_variable_set(:@checked, 0)
 
     # Feed actual production loops a finite sequence; publication and validation stay real.
+    wire_actions = PFDScene.method(:actions)
     queue = []
     PFDScene.define_singleton_method(:actions) { |_context| queue.shift || [] }
     window = OpenStruct.new(index: 0, visible: true)
@@ -133,8 +134,26 @@ Dir.mktmpdir('pfd-adapter-test') do |root|
     check(bag.pfd_bag_input(itemwindow, pocket) == ['choose', :ELIGIBLE_ITEM], 'Bag bypassed native filtered window.item')
     queue << [['pocket', 'right']]
     check(bag.pfd_bag_input(itemwindow, pocket) == ['pocket', 'right'], 'Pocket navigation was not routed to native logic')
+    # Physical pocket changes and native sorting invalidate queued touch commands.
+    PFDScene.define_singleton_method(:actions) { |context| wire_actions.call(context) }
+    previous_context = bag.instance_variable_get(:@pfd_bag_context)
+    packet(File.join(PFDScene::DIR, 'pocket.cmd'), [token, previous_context, 'choose', '0'])
+    itemwindow.pocket = 2
+    bag.instance_variable_set(:@filterlist, [nil, [1], [0]])
+    PFDScene.instance_variable_set(:@scanned, 0)
+    check(bag.pfd_bag_input(itemwindow, [[:NEXT_POCKET_ITEM, 1]]).nil?, 'Old pocket command selected a new pocket item')
+    check(bag.instance_variable_get(:@pfd_bag_context) != previous_context, 'Pocket change retained a stale command context')
+    previous_context = bag.instance_variable_get(:@pfd_bag_context)
     itemwindow.sorting = true
     check(bag.pfd_bag_input(itemwindow, pocket).nil?, 'Native sorting mode was intercepted')
+    check(bag.instance_variable_get(:@pfd_bag_context) != previous_context, 'Sorting retained old touch commands')
+    state = File.readlines(File.join(PFDScene::DIR, 'state'), chomp: true).map { |v| v.unpack1('m0') }
+    check(state[2] == 'idle', 'Sorting did not retire the stale touch menu')
+    packet(File.join(PFDScene::DIR, 'sort.cmd'), [token, previous_context, 'choose', '0'])
+    itemwindow.sorting = false
+    PFDScene.instance_variable_set(:@scanned, 0)
+    check(bag.pfd_bag_input(itemwindow, [[:NEXT_POCKET_ITEM, 1]]).nil?, 'A stale sorting command was executed on resume')
+    PFDScene.define_singleton_method(:actions) { |_context| queue.shift || [] }
 
     helper = OpenStruct.new(text: '')
     def helper.length; text.length; end
