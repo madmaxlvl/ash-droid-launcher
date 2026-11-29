@@ -20,6 +20,7 @@
  */
 
 #include "graphics.h"
+#include "util/startup.h"
 #include "sharedstate.h"
 #include "binding-util.h"
 #include "binding-types.h"
@@ -50,6 +51,11 @@ RB_METHOD(graphicsUpdate)
 #else
     shState->graphics().update();
 #endif
+    static bool firstFrame = true;
+    if (firstFrame) {
+        startupStage("first game frame presented");
+        firstFrame = false;
+    }
     return Qnil;
 }
 

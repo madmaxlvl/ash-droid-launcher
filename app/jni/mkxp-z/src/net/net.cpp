@@ -6,6 +6,8 @@
 //
 
 #include <stdio.h>
+#include <cstdlib>
+#include <memory>
 
 #if defined(MKXPZ_SSL)
 #define CPPHTTPLIB_OPENSSL_SUPPORT
@@ -112,132 +114,45 @@ StringMap &HTTPRequest::headers() {
     return _headers;
 }
 
-HTTPResponse HTTPRequest::get() {
-    HTTPResponse ret;
-    auto target = readURL(destination.c_str());
-    
-    httplib::Client *client = nullptr;
-    try {
-        client = new httplib::Client(getHost(target).c_str());
-    }
-    catch (std::exception &e) {
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to create HTTP client (%s)", e.what());
-    }
-    
-    httplib::Headers head;
-    
-    // Seems to need to be disabled for now, at least on macOS
+static std::unique_ptr<httplib::Client> makeClient(const LUrlParser::ParseURL &target, bool follow) {
+    if (target.scheme_ != "http" && target.scheme_ != "https")
+        throw Exception(Exception::MKXPError, "Unsupported URL scheme");
+    std::unique_ptr<httplib::Client> client(new httplib::Client(getHost(target).c_str()));
+    client->set_connection_timeout(10, 0);
+    client->set_read_timeout(20, 0);
+    client->set_write_timeout(20, 0);
 #ifdef MKXPZ_SSL
-    client->enable_server_certificate_verification(false);
+    const char *ca = std::getenv("PFD_CA_BUNDLE");
+    if (ca && *ca) client->set_ca_cert_path(ca);
+    client->enable_server_certificate_verification(true);
 #endif
-    client->set_follow_location(follow_location);
-    
-    for (auto const &h : _headers)
-        head.emplace(h.first, h.second);
-        
-    if (auto result = client->Get(getPath(target).c_str(), head)) {
-        auto response = result.value();
-        ret._status = response.status;
-        ret._body = response.body;
-        
-        for (auto const &h : response.headers)
-            ret._headers.emplace(h.first, h.second);
-    }
-    else {
-        int err = result.error();
-        const char *errname = httpErrorNames[err];
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to GET %s (%i: %s)", destination.c_str(), err, errname);
-    }
-    
-    delete client;
-    return ret;
+    client->set_follow_location(follow);
+    return client;
 }
 
-HTTPResponse HTTPRequest::post(StringMap &postData) {
-    HTTPResponse ret;
+HTTPResponse HTTPRequest::send(const StringMap *form, const std::string *body, const char *type) {
     auto target = readURL(destination.c_str());
-    
-    httplib::Client *client = nullptr;
-    try {
-        client = new httplib::Client(getHost(target).c_str());
+    auto client = makeClient(target, follow_location);
+    httplib::Headers headers(_headers.begin(), _headers.end());
+    const auto path = getPath(target);
+    httplib::Result result = [&]() {
+        if (form) return client->Post(path.c_str(), headers, httplib::Params(form->begin(), form->end()));
+        if (body) return client->Post(path.c_str(), headers, *body, type);
+        return client->Get(path.c_str(), headers);
+    }();
+    if (!result) {
+        auto code = static_cast<unsigned>(result.error());
+        const char *message = code < sizeof(httpErrorNames) / sizeof(*httpErrorNames)
+                            ? httpErrorNames[code] : "Network error";
+        throw Exception(Exception::MKXPError, "HTTP request to %s failed (%u: %s)", target.host_.c_str(), code, message);
     }
-    catch (std::exception &e) {
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to create HTTP client (%s)", e.what());
-    }
-    
-    httplib::Headers head;
-    httplib::Params params;
-    
-    // Seems to need to be disabled for now, at least on macOS
-#ifdef MKXPZ_SSL
-    client->enable_server_certificate_verification(false);
-#endif
-    client->set_follow_location(follow_location);
-    
-    for (auto const &h : _headers)
-        head.emplace(h.first, h.second);
-    
-    for (auto const &p : postData)
-        params.emplace(p.first, p.second);
-    
-    if (auto result = client->Post(getPath(target).c_str(), head, params)) {
-        auto response = result.value();
-        ret._status = response.status;
-        ret._body = response.body;
-        
-        for (auto h : response.headers)
-            ret._headers.emplace(h.first, h.second);
-    }
-    else {
-        int err = result.error();
-        const char *errname = httpErrorNames[err];
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to POST %s (%i: %s)", destination.c_str(), err, errname);
-    }
-    delete client;
-    return ret;
+    HTTPResponse response;
+    response._status = result->status;
+    response._body = std::move(result->body);
+    response._headers.insert(result->headers.begin(), result->headers.end());
+    return response;
 }
 
-HTTPResponse HTTPRequest::post(const char *body, const char *content_type) {
-    HTTPResponse ret;
-    auto target = readURL(destination.c_str());
-    
-    httplib::Client *client = nullptr;
-    try {
-        client = new httplib::Client(getHost(target).c_str());
-    }
-    catch (std::exception &e) {
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to create HTTP client (%s)", e.what());
-    }
-    
-    httplib::Headers head;
-    
-    // Seems to need to be disabled for now, at least on macOS
-#ifdef MKXPZ_SSL
-    client->enable_server_certificate_verification(false);
-#endif
-    client->set_follow_location(true);
-    
-    for (auto const &h : _headers)
-        head.emplace(h.first, h.second);
-
-    if (auto result = client->Post(getPath(target).c_str(), head, body, content_type)) {
-        auto response = result.value();
-        ret._status = response.status;
-        ret._body = response.body;
-        
-        for (auto const &h : response.headers)
-            ret._headers.emplace(h.first, h.second);
-    }
-    else {
-        int err = result.error();
-        delete client;
-        throw Exception(Exception::MKXPError, "Failed to POST %s (%i: %s)", destination.c_str(), err, httpErrorNames[err]);
-    }
-    delete client;
-    return ret;
-}
+HTTPResponse HTTPRequest::get() { return send(nullptr, nullptr, nullptr); }
+HTTPResponse HTTPRequest::post(StringMap &form) { return send(&form, nullptr, nullptr); }
+HTTPResponse HTTPRequest::post(const std::string &body, const char *type) { return send(nullptr, &body, type); }

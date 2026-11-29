@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Ash Droid</string>
+    <string name="app_name" translatable="false">PokéFusionDS</string>
 
     <!-- Launcher -->
-    <string name="launcher_title" translatable="false">Ash Droid Launcher</string>
+    <string name="launcher_title" translatable="false">PokéFusionDS</string>
     <string name="welcome_body">This launcher doesn\'t include any game. You need the original .zip of Pokémon Fire Ash (or another Pokémon Essentials fangame that already runs on mkxp-z), downloaded from its official source.</string>
     <string name="welcome_hint">Copy the .zip to the device (for example to Downloads) and press Import.</string>
     <string name="btn_import">Import game (.zip)</string>

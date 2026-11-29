@@ -61,6 +61,9 @@ extern "C" {
 
 #ifdef __ANDROID__
 #include <jni.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstring>
 #include <sys/system_properties.h>
 #endif
 
@@ -81,6 +84,8 @@ extern "C" {
 #else
 #define GLINIT_SHOWERROR(s) rgssThreadError(threadData, s)
 #endif
+
+#include "util/startup.h"
 
 static void rgssThreadError(RGSSThreadData *rtData, const std::string &msg);
 static void showInitError(const std::string &msg);
@@ -134,6 +139,7 @@ int rgssThreadFun(void *userdata)
 #endif
 
 	// Setup OpenAL context
+	startupStage("OpenAL context begin");
 	ALCcontext *alcCtx = alcCreateContext(threadData->alcDev, 0);
 
 	if (!alcCtx) {
@@ -141,24 +147,46 @@ int rgssThreadFun(void *userdata)
 		return 0;
 	}
 
-	alcMakeContextCurrent(alcCtx);
+    if (!alcMakeContextCurrent(alcCtx)) {
+        rgssThreadError(threadData, "Cannot activate OpenAL context");
+        alcDestroyContext(alcCtx);
+        return 0;
+    }
+    startupStage("OpenAL context ready");
 
 	try {
+		startupStage("shared state begin");
 		SharedState::initInstance(threadData);
+		startupStage("shared state ready");
 	} catch (const Exception &exc) {
 		rgssThreadError(threadData, exc.msg);
-		alcDestroyContext(alcCtx);
-		return 0;
-	}
+        alcMakeContextCurrent(nullptr);
+        alcDestroyContext(alcCtx);
+        return 0;
+    } catch (const std::exception &error) {
+        rgssThreadError(threadData, error.what());
+        alcMakeContextCurrent(nullptr);
+        alcDestroyContext(alcCtx);
+        return 0;
+    }
 
-	// Start script execution
-	scriptBinding->execute();
+    // Start script execution
+    try {
+        scriptBinding->execute();
+    } catch (const Exception &error) {
+        threadData->rgssErrorMsg = error.msg;
+        startupStage(error.msg.c_str());
+    } catch (const std::exception &error) {
+        threadData->rgssErrorMsg = error.what();
+        startupStage(error.what());
+    }
 
 	// Terminate execution
 	threadData->rqTermAck.set();
 	threadData->ethread->requestTerminate();
 
 	SharedState::finiInstance();
+	alcMakeContextCurrent(nullptr);
 
 	alcDestroyContext(alcCtx);
 
@@ -177,6 +205,7 @@ static void printRgssVersion(int ver)
 
 static void rgssThreadError(RGSSThreadData *rtData, const std::string &msg)
 {
+	startupStage(msg.c_str());
 	rtData->rgssErrorMsg = msg;
 	rtData->ethread->requestTerminate();
 	rtData->rqTermAck.set();
@@ -184,7 +213,7 @@ static void rgssThreadError(RGSSThreadData *rtData, const std::string &msg)
 
 static void showInitError(const std::string &msg)
 {
-	Debug() << msg;
+	startupStage(msg.c_str());
 	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkxp-z", msg.c_str(), 0);
 }
 
@@ -230,6 +259,7 @@ int main(int argc, char *argv[])
 	SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
 #endif
 
+	startupStage("SDL begin");
 	// Initialize SDL first
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) < 0)
 	{
@@ -237,6 +267,7 @@ int main(int argc, char *argv[])
 		return 0;
 	}
 
+	startupStage("SDL ready");
 	if (!EventThread::allocUserEvents()) {
 		showInitError("Error allocating SDL user events");
 		return 0;
@@ -260,41 +291,41 @@ int main(int argc, char *argv[])
 #endif
 	*/
 #ifdef MKXPZ_BUILD_ANDROID
-	char sdkVersionChar[PROP_VALUE_MAX];
-	__system_property_get("ro.build.version.sdk", sdkVersionChar);
-	int sdkVersion = atoi(sdkVersionChar);
+    startupStage("game directory begin");
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    jclass cls = env && activity ? env->GetObjectClass(activity) : nullptr;
+    jfieldID field = cls ? env->GetStaticFieldID(cls, "GAME_PATH_UTF8", "[B") : nullptr;
+    jbyteArray bytes = field ? static_cast<jbyteArray>(env->GetStaticObjectField(cls, field)) : nullptr;
+    std::string gamePath;
+    if (bytes) {
+        gamePath.resize(env->GetArrayLength(bytes));
+        if (!gamePath.empty())
+            env->GetByteArrayRegion(bytes, 0, gamePath.size(), reinterpret_cast<jbyte *>(&gamePath[0]));
+        env->DeleteLocalRef(bytes);
+    }
+    if (cls) env->DeleteLocalRef(cls);
+    if (activity && env) env->DeleteLocalRef(activity);
+    if (!env || env->ExceptionCheck() || gamePath.empty()) {
+        if (env && env->ExceptionCheck()) env->ExceptionClear();
+        showInitError("Cannot read the selected game path from Android.");
+        SDL_Quit();
+        return 1;
+    }
+    if (chdir(gamePath.c_str()) != 0) {
+        showInitError(std::string("Cannot open the selected game directory: ") + strerror(errno));
+        SDL_Quit();
+        return 1;
+    }
+    startupStage("game directory ready");
 
-	// Get GAME_PATH string field from JNI (MainActivity.java)
-	JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
-	jobject activity = (jobject)SDL_AndroidGetActivity();
-	jclass cls = env->GetObjectClass(activity);
-	jfieldID fIDGamePath = env->GetStaticFieldID(cls, "GAME_PATH", "Ljava/lang/String;");
-	jstring strJGamePath = (jstring)env->GetStaticObjectField(cls, fIDGamePath);
-	const char *dataDir = env->GetStringUTFChars(strJGamePath, 0);
-
-	// No storage permission needed: the game lives in app-private storage
-	// (getFilesDir()/game). The old WRITE_EXTERNAL_STORAGE request is not in
-	// the manifest and made launch fail on Android 7-10.
-	(void)sdkVersion;
-
-	// Set and ensure current directory
-	if (!mkxp_fs::directoryExists(dataDir)) {
-		char buf[200];
-		snprintf(buf, sizeof(buf), "Failed to set current directory to %s", dataDir);
-		showInitError(std::string(buf));
-		SDL_Quit();
-		return 0;
-	}
-	mkxp_fs::setCurrentDirectory(dataDir);
-
-	env->ReleaseStringUTFChars(strJGamePath, dataDir);
-	env->DeleteLocalRef(strJGamePath);
-	env->DeleteLocalRef(cls);
 #endif
 
 	// Load configuration
 	Config conf;
+	startupStage("configuration begin");
 	conf.read(argc, argv);
+	startupStage("configuration ready");
 
 #ifdef MKXPZ_BUILD_ANDROID
 	// Ensure gameFolder directory from config file
@@ -447,6 +478,7 @@ int main(int argc, char *argv[])
 #endif
 
 	// Open ALC audio device
+	startupStage("OpenAL device begin");
 	ALCdevice *alcDev = alcOpenDevice(0);
 
 	if (!alcDev) {
@@ -461,7 +493,8 @@ int main(int argc, char *argv[])
 		return 0;
 	}
 
-	SDL_DisplayMode mode;
+	startupStage("OpenAL device ready");
+	SDL_DisplayMode mode{};
 	SDL_GetDisplayMode(0, 0, &mode);
 
 	// Can't sync to display refresh rate if its value is unknown
@@ -496,7 +529,15 @@ int main(int argc, char *argv[])
 	// Start RGSS thread
 	SDL_Thread *rgssThread = SDL_CreateThread(rgssThreadFun, "rgss", &rtData);
 
-	// Start events processing
+    if (!rgssThread) {
+        showInitError(std::string("Cannot start the game thread: ") + SDL_GetError());
+        SDL_DestroyWindow(win);
+        alcCloseDevice(alcDev);
+        SDL_Quit();
+        return 1;
+    }
+
+    // Start events processing
 	eventThread.process(rtData);
 
 	// Request RGSS thread to stop
@@ -564,6 +605,7 @@ int main(int argc, char *argv[])
 
 static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threadData)
 {
+	startupStage("OpenGL begin");
 	SDL_GLContext glCtx{};
 
 	// Setup GL context. Must be done in main thread since macOS 10.15
@@ -605,5 +647,6 @@ static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threa
 
 	//GLDebugLogger dLogger;
 
+	startupStage("OpenGL ready");
 	return glCtx;
 }

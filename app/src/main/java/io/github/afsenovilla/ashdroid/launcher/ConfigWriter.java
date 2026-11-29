@@ -124,6 +124,9 @@ public final class ConfigWriter
 
             // Runtime text patches (controls screen talks about buttons, not keys)
             try {
+                if (GameInstaller.gameTitle(ctx).toLowerCase(java.util.Locale.ROOT).contains("infinitefusion")) {
+                    // Keep the official game scripts and sprite system unchanged.
+                } else {
                 writeTextPatches(ctx, game);
                 writeControlsArt(ctx, game);
                 writeLocalizedArt(ctx, game);
@@ -138,6 +141,7 @@ public final class ConfigWriter
                 }
                 merged.put(PATCH_FILE);
                 o.put("preloadScript", merged);
+                }
             } catch (IOException e) {
                 // cosmetic: never block the game
             }

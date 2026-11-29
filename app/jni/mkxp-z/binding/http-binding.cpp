@@ -6,6 +6,7 @@
 //
 
 #include <stdio.h>
+#include <memory>
 
 #include "util/json5pp.hpp"
 #include "binding-util.h"
@@ -74,131 +75,89 @@ VALUE formResponse(mkxp_net::HTTPResponse &res) {
     return ret;
 }
 
-#if RAPI_MAJOR >= 2
-void* httpGetInternal(void *req) {
-    VALUE ret;
-    
-    GUARD_EXC(
-              mkxp_net::HTTPResponse res = ((mkxp_net::HTTPRequest*)req)->get();
-              ret = formResponse(res);
-              );
-    
-    return (void*)ret;
+enum class HttpMethod { Get, Form, Body };
+
+struct HttpCall {
+    HttpMethod method;
+    VALUE path, headers, form, body, contentType;
+    bool redirects;
+    std::unique_ptr<mkxp_net::HTTPRequest> request;
+    mkxp_net::StringMap fields;
+    std::string bytes, mime;
+    std::unique_ptr<mkxp_net::HTTPResponse> response;
+    char error[512] = {};
+};
+
+// All Ruby values are converted before releasing the GVL.
+static void *performHttp(void *data) {
+    auto &call = *static_cast<HttpCall *>(data);
+    try {
+        if (call.method == HttpMethod::Get)
+            call.response.reset(new mkxp_net::HTTPResponse(call.request->get()));
+        else if (call.method == HttpMethod::Form)
+            call.response.reset(new mkxp_net::HTTPResponse(call.request->post(call.fields)));
+        else
+            call.response.reset(new mkxp_net::HTTPResponse(call.request->post(call.bytes, call.mime.c_str())));
+    } catch (const Exception &e) {
+        snprintf(call.error, sizeof(call.error), "%s", e.msg.c_str());
+    } catch (const std::exception &e) {
+        snprintf(call.error, sizeof(call.error), "%s", e.what());
+    }
+    return nullptr;
 }
+
+static VALUE executeHttp(VALUE data) {
+    auto &call = *reinterpret_cast<HttpCall *>(data);
+    call.request.reset(new mkxp_net::HTTPRequest(StringValueCStr(call.path), call.redirects));
+    if (!NIL_P(call.headers)) call.request->headers() = hash2StringMap(call.headers);
+    if (call.method == HttpMethod::Form) call.fields = hash2StringMap(call.form);
+    if (call.method == HttpMethod::Body) {
+        SafeStringValue(call.body);
+        call.bytes.assign(RSTRING_PTR(call.body), RSTRING_LEN(call.body));
+        call.mime = StringValueCStr(call.contentType);
+    }
+#if RAPI_MAJOR >= 2
+    rb_thread_call_without_gvl(performHttp, &call, nullptr, nullptr);
+#else
+    performHttp(&call);
 #endif
+    if (!call.response) raiseRbExc(Exception(Exception::MKXPError, "%s", call.error));
+    return formResponse(*call.response);
+}
+
+static VALUE finishHttp(VALUE data) {
+    delete reinterpret_cast<HttpCall *>(data);
+    return Qnil;
+}
+
+static VALUE httpRequest(HttpMethod method, VALUE path, VALUE headers, VALUE form, VALUE body,
+                         VALUE contentType, VALUE redirect) {
+    bool follow = true;
+    if (!NIL_P(redirect)) rb_bool_arg(redirect, &follow);
+    auto *call = new HttpCall{method, path, headers, form, body, contentType, follow};
+    VALUE data = reinterpret_cast<VALUE>(call);
+    return rb_ensure(executeHttp, data, finishHttp, data);
+}
 
 RB_METHOD(httpGet) {
     RB_UNUSED_PARAM;
-    
-    VALUE path, rheaders, redirect;
-    rb_scan_args(argc, argv, "12", &path, &rheaders, &redirect);
-    SafeStringValue(path);
-    
-    bool rd;
-    rb_bool_arg(redirect, &rd);
-    mkxp_net::HTTPRequest req(RSTRING_PTR(path), rd);
-    if (rheaders != Qnil) {
-        auto headers = hash2StringMap(rheaders);
-        req.headers().insert(headers.begin(), headers.end());
-    }
-#if RAPI_MAJOR >= 2
-    return (VALUE)rb_thread_call_without_gvl(httpGetInternal, &req, 0, 0);
-#else
-    return (VALUE)httpGetInternal(&req);
-#endif
+    VALUE path, headers, redirect;
+    rb_scan_args(argc, argv, "12", &path, &headers, &redirect);
+    return httpRequest(HttpMethod::Get, path, headers, Qnil, Qnil, Qnil, redirect);
 }
-
-#if RAPI_MAJOR >= 2
-
-typedef struct {
-    mkxp_net::HTTPRequest *req;
-    mkxp_net::StringMap *postData;
-} httpPostInternalArgs;
-
-void* httpPostInternal(void *args) {
-    VALUE ret;
-    
-    mkxp_net::HTTPRequest *req = ((httpPostInternalArgs*)args)->req;
-    mkxp_net::StringMap *postData = ((httpPostInternalArgs*)args)->postData;
-    
-    GUARD_EXC(
-              mkxp_net::HTTPResponse res = req->post(*postData);
-              ret = formResponse(res);
-              );
-    
-    return (void*)ret;
-}
-#endif
 
 RB_METHOD(httpPost) {
     RB_UNUSED_PARAM;
-    
-    VALUE path, postDataHash, rheaders, redirect;
-    rb_scan_args(argc, argv, "22", &path, &postDataHash, &rheaders, &redirect);
-    SafeStringValue(path);
-    
-    bool rd;
-    rb_bool_arg(redirect, &rd);
-    mkxp_net::HTTPRequest req(RSTRING_PTR(path), rd);
-    if (rheaders != Qnil) {
-        auto headers = hash2StringMap(rheaders);
-        req.headers().insert(headers.begin(), headers.end());
-    }
-    
-    mkxp_net::StringMap postData = hash2StringMap(postDataHash);
-    httpPostInternalArgs args {&req, &postData};
-#if RAPI_MAJOR >= 2
-    return (VALUE)rb_thread_call_without_gvl(httpPostInternal, &args, 0, 0);
-#else
-    return httpPostInternal(&args);
-#endif
+    VALUE path, form, headers, redirect;
+    rb_scan_args(argc, argv, "22", &path, &form, &headers, &redirect);
+    return httpRequest(HttpMethod::Form, path, headers, form, Qnil, Qnil, redirect);
 }
-
-#if RAPI_MAJOR >= 2
-typedef struct {
-    mkxp_net::HTTPRequest *req;
-    const char *body;
-    const char *ctype;
-} httpPostBodyInternalArgs;
-
-void* httpPostBodyInternal(void *args) {
-    VALUE ret;
-    
-    mkxp_net::HTTPRequest *req = ((httpPostBodyInternalArgs*)args)->req;
-    const char *reqbody = ((httpPostBodyInternalArgs*)args)->body;
-    const char *reqctype = ((httpPostBodyInternalArgs*)args)->ctype;
-    
-    GUARD_EXC(
-              mkxp_net::HTTPResponse res = req->post(reqbody, reqctype);
-              ret = formResponse(res);
-              );
-    
-    return (void*)ret;
-}
-#endif
 
 RB_METHOD(httpPostBody) {
     RB_UNUSED_PARAM;
-    
-    VALUE path, body, ctype, rheaders;
-    rb_scan_args(argc, argv, "31", &path, &body, &ctype, &rheaders);
-    SafeStringValue(path);
-    SafeStringValue(body);
-    SafeStringValue(ctype);
-    
-    
-    mkxp_net::HTTPRequest req(RSTRING_PTR(path));
-    if (rheaders != Qnil) {
-        auto headers = hash2StringMap(rheaders);
-        req.headers().insert(headers.begin(), headers.end());
-    }
-    
-    httpPostBodyInternalArgs args {&req, RSTRING_PTR(body), RSTRING_PTR(ctype)};
-#if RAPI_MAJOR >= 2
-    return (VALUE)rb_thread_call_without_gvl(httpPostBodyInternal, &args, 0, 0);
-#else
-    return httpPostBodyInternal(&args);
-#endif
+    VALUE path, body, contentType, headers;
+    rb_scan_args(argc, argv, "31", &path, &body, &contentType, &headers);
+    return httpRequest(HttpMethod::Body, path, headers, Qnil, body, contentType, Qnil);
 }
 
 VALUE json2rb(json5pp::value const &v) {

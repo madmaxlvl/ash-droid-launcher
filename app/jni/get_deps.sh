@@ -99,4 +99,13 @@ if [[ ! -d "ruby" ]]; then
   git clone $GIT_ARGS -b mkxp-z-3.1 https://github.com/mkxp-z/ruby ruby
 fi
 
+ruby_revision=a2d396ea42e1ec778bc516489afe7fde6f0cef5d
+if [[ $(git -C ruby rev-parse HEAD) != "$ruby_revision" ]]; then
+  git -C ruby fetch --depth 1 origin "$ruby_revision"
+  git -C ruby checkout --detach "$ruby_revision"
+fi
+signal_patch="$(cd ../../ci/patches && pwd)/ruby-android-signals.patch"
+if ! git -C ruby apply --reverse --check "$signal_patch" 2>/dev/null; then
+  git -C ruby apply "$signal_patch"
+fi
 echo "Done!"

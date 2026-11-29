@@ -42,8 +42,9 @@ public:
     
     HTTPResponse get();
     HTTPResponse post(StringMap &postData);
-    HTTPResponse post(const char *body, const char *content_type);
+    HTTPResponse post(const std::string &body, const char *content_type);
 private:
+    HTTPResponse send(const StringMap *form, const std::string *body, const char *type);
     StringMap _headers;
     bool follow_location;
 };

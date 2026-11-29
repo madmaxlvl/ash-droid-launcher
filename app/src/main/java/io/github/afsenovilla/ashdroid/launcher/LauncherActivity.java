@@ -78,8 +78,8 @@ public class LauncherActivity extends Activity
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game
-        mAutostartPending = savedInstanceState == null && autostartEnabled();
-        checkForUpdate();
+        mAutostartPending = false; // always start in the library
+        // PokéFusionDS test builds do not install upstream Ash Droid updates.
     }
 
     // ---- updates (GitHub releases)
@@ -222,6 +222,7 @@ public class LauncherActivity extends Activity
     {
         super.onResume();
         if (!mBusy) render();
+        checkFusionVersions(false,false);
     }
 
     @Override
@@ -240,6 +241,11 @@ public class LauncherActivity extends Activity
         mPlayButton = null;
         mRoot.removeAllViews();
         mRoot.setOrientation(LinearLayout.VERTICAL);
+        if (GameLibrary.busy(this)) {
+            mRoot.addView(mUi.body("Close the running game before managing your library."));
+            mRoot.addView(mUi.button("Refresh", v -> render()));
+            return;
+        }
 
         if (!GameInstaller.isInstalled(this)) {
             renderWelcome();
@@ -260,6 +266,7 @@ public class LauncherActivity extends Activity
         mRoot.addView(mUi.spacer(16));
         Button imp = mUi.primaryButton(getString(R.string.btn_import), v -> pickZip());
         mRoot.addView(imp);
+        addFusionLibrary(mRoot);
         imp.requestFocus();
     }
 
@@ -296,6 +303,7 @@ public class LauncherActivity extends Activity
 
         final TextView status = mUi.small(deviceLine() + "\n" + controlsInfo());
         left.addView(status);
+        addFusionLibrary(left);
         mRoot.addView(left);
 
         // ---- right: console-style settings list
@@ -335,19 +343,6 @@ public class LauncherActivity extends Activity
         mRoot.addView(right);
 
         mPlayButton.requestFocus();
-
-        // Display details need the generated config: do it off the UI thread
-        new Thread(() -> {
-            String info;
-            try {
-                ConfigWriter.Result r = ConfigWriter.write(this, mDevice);
-                info = getString(R.string.display_info, r.gameW, r.gameH, mDevice.screenW, mDevice.screenH, r.description);
-            } catch (IOException e) {
-                info = getString(R.string.config_failed, e.getMessage());
-            }
-            final String s2 = info;
-            runOnUiThread(() -> status.setText(deviceLine() + "\n" + controlsInfo() + "\n" + s2));
-        }, "config").start();
 
         // Auto-start only when everything is ready (no wizard pending)
         boolean ready = ButtonMapping.isConfigured(this) || !ButtonMapping.hasPhysicalGamepad();
@@ -420,7 +415,7 @@ public class LauncherActivity extends Activity
     /** True while Play preparation, import or deletion is running. */
     private boolean operationRunning()
     {
-        return mStarting || mBusy;
+        return mStarting || mBusy || GameLibrary.busy(this);
     }
 
     private void play()
@@ -442,6 +437,7 @@ public class LauncherActivity extends Activity
                 synchronized (GameInstaller.lock()) {
                     if (!GameInstaller.isInstalled(this)) throw new IOException(getString(R.string.err_no_game));
                     ConfigWriter.write(this, DeviceProfile.detect(this));
+                    FusionSceneBridge.prepare(this);
                 }
             } catch (IOException e) {
                 err = e.getMessage();
@@ -568,7 +564,7 @@ public class LauncherActivity extends Activity
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/zip");
-        i.putExtra(Intent.EXTRA_TITLE, "fire-ash-saves-" + stamp + ".zip");
+        i.putExtra(Intent.EXTRA_TITLE, "PokeFusionDS-" + GameLibrary.active(this) + "-saves-" + stamp + ".zip");
         try {
             startActivityForResult(i, REQ_EXPORT_SAVES);
         } catch (Exception e) {
@@ -668,6 +664,10 @@ public class LauncherActivity extends Activity
     protected void onActivityResult(int requestCode, int resultCode, Intent data)
     {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_EXPORT_REPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            exportReport(data.getData());
+            return;
+        }
         if (requestCode == REQ_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
             startImport(data.getData());
         } else if (requestCode == REQ_EXPORT_SAVES && resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -759,5 +759,202 @@ public class LauncherActivity extends Activity
     private void showError(String title, String msg)
     {
         new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton(R.string.ok, null).show();
+    }
+    // PokéFusionDS library: the legacy slot remains available for existing imports.
+    private final java.util.EnumMap<GameLibrary.Game,String> fusionRemote = new java.util.EnumMap<>(GameLibrary.Game.class);
+    private boolean fusionChecking;
+    private long fusionLastCheck;
+    private android.widget.Button fusionLibraryButton;
+    private String fusionLabel() {
+        String active = GameLibrary.active(this);
+        String title = active.equals("kanto") ? "Kanto" : active.equals("hoenn") ? "Hoenn" : "Manual import";
+        int updates=0;
+        for(GameLibrary.Game g: GameLibrary.Game.values()) {
+            String current=GameLibrary.revision(this,g), latest=fusionRemote.get(g);
+            if(GameLibrary.installed(this,g)&&!current.isEmpty()&&latest!=null&&!current.equals(latest))updates++;
+        }
+        return "Game Library • "+title+(updates>0?" • "+updates+" update(s)":"");
+    }
+    private void addFusionLibrary(android.widget.LinearLayout parent) {
+        fusionLibraryButton=mUi.button(fusionLabel(), v -> showFusionLibrary());
+        parent.addView(fusionLibraryButton);
+        parent.addView(mUi.button("Runtime diagnostics & DS mode", v -> showFusionDiagnostics()));
+    }
+    private void checkFusionVersions(boolean force, boolean reopen) {
+        if(fusionChecking||(!force&&System.currentTimeMillis()-fusionLastCheck<30*60*1000))return;
+        fusionChecking=true; fusionLastCheck=System.currentTimeMillis();
+        new Thread(() -> {
+            java.util.EnumMap<GameLibrary.Game,String> found=new java.util.EnumMap<>(GameLibrary.Game.class);
+            StringBuilder errors=new StringBuilder();
+            for(GameLibrary.Game g:GameLibrary.Game.values()) {
+                try{found.put(g,GameLibrary.latest(g));}catch(Exception e){errors.append(g.title).append(": ").append(e.getMessage()).append('\n');}
+            }
+            runOnUiThread(() -> {
+                fusionChecking=false;fusionRemote.clear();fusionRemote.putAll(found);
+                if(isFinishing()||isDestroyed())return;
+                if(fusionLibraryButton!=null)fusionLibraryButton.setText(fusionLabel());
+                if(reopen&&!mBusy){if(errors.length()>0)showError("Update check",errors.toString());else showFusionLibrary();}
+            });
+        },"fusion-versions").start();
+    }
+    private void showFusionLibrary() {
+        cancelAutostart();if(operationRunning())return;
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
+        for(GameLibrary.Game g:GameLibrary.Game.values()){
+            String local=GameLibrary.revision(this,g),remote=fusionRemote.get(g);
+            boolean present=GameLibrary.installed(this,g);
+            String state=!present?"Not installed":local.isEmpty()?"Imported • revision unknown":remote==null?"Installed • version unchecked":local.equals(remote)?"Up to date":"Update available";
+            labels.add(g.title+" — "+state);actions.add(() -> showFusionGame(g));
+        }
+        labels.add("Manual import / existing installation");actions.add(() -> selectFusionSlot("legacy"));
+        labels.add(fusionChecking?"Checking versions…":"Check for game updates");actions.add(() -> checkFusionVersions(true,true));
+        labels.add("Sprite updates and packs");actions.add(() -> new AlertDialog.Builder(this).setTitle("Sprite updates").setMessage("Both games contain their own online sprite downloader and sprite-pack update prompt. Enable sprite downloads in the game. A separate offline pack importer and automatic pack management are not implemented in this test.").setPositiveButton("OK",null).show());
+        new AlertDialog.Builder(this).setTitle("PokéFusionDS Game Library").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Close",null).show();
+    }
+    private void showFusionGame(GameLibrary.Game g){
+        boolean present=GameLibrary.installed(this,g);String local=GameLibrary.revision(this,g),remote=fusionRemote.get(g);
+        String message="Official release branch: "+g.repo+"/releases\nInstalled revision: "+(local.isEmpty()?"Unknown / not installed":local.substring(0,8))+"\nLatest revision: "+(remote==null?"Not checked":remote.substring(0,8));
+        if(present)message+="\n\nExisting installations are not overwritten automatically in this test. Export saves before any future update.";
+        else message+="\n\nDownload may be several GB. Use Wi-Fi and ensure sufficient storage. Choose installation folder before downloading if desired.";
+        message+="\n\nStorage: "+GameLibrary.slot(this,g.id).getAbsolutePath();
+        String[] options=present?new String[]{"Select game"}:new String[]{"Download & install","Choose installation folder","Use existing folder in place","Import existing game folder (copy)","Select slot / import ZIP"};
+        new AlertDialog.Builder(this).setTitle(g.title).setItems(options,(d,i)->{
+            if(present){selectFusionSlot(g.id);return;}
+            if(i==0)installFusionGame(g);
+            else if(i==1)chooseFusionStorage(g);
+            else if(i==2) {
+                if(!operationRunning() && fusionStoragePermission()) fusionStorageRoots(folder -> {
+                    try { GameLibrary.link(this,g,folder); selectFusionSlot(g.id); }
+                    catch(Exception e){ showError("Existing folder", e.getMessage()); }
+                });
+            }
+            else if(i==3)chooseFusionSource(g);
+            else selectFusionSlot(g.id);
+        }).setNegativeButton("Back",(d,w)->showFusionLibrary()).setNeutralButton("Storage details",(d,w)->new AlertDialog.Builder(this).setMessage(GameLibrary.slot(this,g.id).getAbsolutePath()).setPositiveButton("OK",null).show()).show();
+    }
+    private boolean fusionStoragePermission(){
+        if(android.os.Build.VERSION.SDK_INT<30||android.os.Environment.isExternalStorageManager())return true;
+        new AlertDialog.Builder(this).setTitle("Folder access").setMessage("Android requires all-files access for the native game runtime to use shared folders. Enable it, then reopen this option. App-private storage is still available without it.")
+            .setPositiveButton("Open settings",(d,w)->{try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){showError("Folder access",e.toString());}}).setNegativeButton("Cancel",null).show();return false;
+    }
+    private void chooseFusionStorage(GameLibrary.Game g){
+        if(operationRunning()||!fusionStoragePermission())return;
+        fusionStorageRoots(folder->{try{GameLibrary.setDestination(this,g,folder);showFusionGame(g);}catch(Exception e){showError("Storage",e.toString());}});
+    }
+    private void chooseFusionSource(GameLibrary.Game g){
+        if(operationRunning()||!fusionStoragePermission())return;
+        fusionStorageRoots(folder->new AlertDialog.Builder(this).setTitle("Import existing folder").setMessage("Copy "+folder.getAbsolutePath()+" into "+GameLibrary.slot(this,g.id).getAbsolutePath()+"? Original files will not be modified. Choose installation folder first if you want another drive.").setPositiveButton("Import",(d,w)->importFusionFolder(g,folder)).setNegativeButton("Cancel",null).show());
+    }
+    private void fusionStorageRoots(java.util.function.Consumer<java.io.File> chosen){
+        java.util.ArrayList<java.io.File> roots=new java.util.ArrayList<>();roots.add(android.os.Environment.getExternalStorageDirectory());
+        android.os.storage.StorageManager sm=(android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if(android.os.Build.VERSION.SDK_INT>=30)for(android.os.storage.StorageVolume v:sm.getStorageVolumes()){java.io.File f=v.getDirectory();if(f!=null&&f.isDirectory()&&!roots.contains(f))roots.add(f);}
+        String[] names=new String[roots.size()];for(int i=0;i<names.length;i++)names[i]=roots.get(i).getAbsolutePath();
+        new AlertDialog.Builder(this).setTitle("Select storage").setItems(names,(d,i)->browseFusionFolder(roots.get(i),roots.get(i),chosen)).setNegativeButton("Cancel",null).show();
+    }
+    private void browseFusionFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen){
+        java.io.File[] dirs=current.listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
+        if(dirs==null){showError("Folder access","Cannot read "+current);return;}
+        java.util.Arrays.sort(dirs,(a,b)->a.getName().compareToIgnoreCase(b.getName()));
+        String[] names=new String[dirs.length];for(int i=0;i<names.length;i++)names[i]=dirs[i].getName();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(current.getAbsolutePath()).setItems(names,(d,i)->browseFusionFolder(root,dirs[i],chosen)).setPositiveButton("Use this folder",(d,w)->chosen.accept(current)).setNegativeButton("Cancel",null);
+        if(!root.equals(current))b.setNeutralButton("Up",(d,w)->browseFusionFolder(root,current.getParentFile(),chosen));b.show();
+    }
+    private void importFusionFolder(GameLibrary.Game g,java.io.File folder){
+        if(operationRunning())return;mBusy=true;cancelAutostart();
+        android.widget.TextView detail=mUi.body("Checking game folder…");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(detail).setCancelable(false).show();
+        new Thread(()->{String error=null;try{GameLibrary.importFolder(this,g,folder,msg->runOnUiThread(()->detail.setText(msg)));GameLibrary.select(this,g.id);}catch(Exception e){error=e.toString();}final String result=error;
+            runOnUiThread(()->{mBusy=false;if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Folder import failed",result);});},"fusion-folder-import").start();
+    }
+    private void selectFusionSlot(String id){
+        if(operationRunning())return;cancelAutostart();
+        try{GameLibrary.select(this,id);render();}catch(Exception e){showError("Game library",String.valueOf(e.getMessage()));}
+    }
+    private void installFusionGame(GameLibrary.Game g){
+        if(operationRunning())return;cancelAutostart();mBusy=true;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        android.widget.LinearLayout box=new android.widget.LinearLayout(this);box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setPadding(mUi.dp(24),mUi.dp(8),mUi.dp(24),mUi.dp(20));
+        android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setIndeterminate(true);box.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,mUi.dp(18)));
+        android.widget.TextView detail=mUi.body("Preparing download…");box.addView(detail);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(box).setCancelable(false).show();
+        new Thread(() -> {
+            String error=null;
+            try{GameLibrary.install(this,g,message->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
+                    detail.setText(message);
+                    java.util.regex.Matcher match=java.util.regex.Pattern.compile("^(?:Downloading|Download|Installing): ~?([0-9]{1,3})%").matcher(message);
+                    if(match.find()){bar.setIndeterminate(false);bar.setProgress(Math.min(100,Integer.parseInt(match.group(1))));}else{bar.setIndeterminate(true);}
+                }}));GameLibrary.select(this,g.id);}
+            catch(Exception e){error=e.getMessage();if(e.getCause()!=null)error+="\n"+e.getCause().getMessage();}
+            final String result=error;
+            runOnUiThread(()->{mBusy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Download or installation failed",result);else new AlertDialog.Builder(this).setTitle("Game installed").setMessage("Select Play to test the game. Game compatibility is not yet verified.").setPositiveButton("OK",null).show();});
+        },"fusion-download").start();
+    }
+
+    private static final int REQ_EXPORT_REPORT = 6;
+
+    private void showFusionDiagnostics() {
+        if (operationRunning()) return;
+        boolean enabled = FusionSceneBridge.enabled(this);
+        String[] actions = {"View current launch", "View previous launch", "Copy current report", "Export current report",
+            enabled ? "Disable DS mode and restore original scripts" : "Enable DS mode",
+            "Validate installed game", "Clear previous report"};
+        new AlertDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
+            if (which <= 2) readFusionReport(which == 1, which == 2);
+            else if (which == 3) {
+                Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE, "PokeFusionDS-startup.txt");
+                try { startActivityForResult(pick, REQ_EXPORT_REPORT); }
+                catch (Exception e) { showError("Report export", e.getMessage()); }
+            } else if (which == 6) {
+                try { StartupReport.clearPrevious(this); } catch (IOException e) { showError("Diagnostics", e.getMessage()); }
+            } else {
+                mBusy = true;
+                new Thread(() -> {
+                    String message;
+                    try (GameLibrary.Lease lease = new GameLibrary.Lease(this)) {
+                        if (which == 4) {
+                            FusionSceneBridge.setEnabled(this, !enabled);
+                            FusionSceneBridge.prepare(this);
+                            message = enabled ? "Original game scripts restored." : "DS mode enabled.";
+                        } else {
+                            GameLibrary.validateActive(this);
+                            message = "Game.ini, script archive, Graphics and Audio passed validation.";
+                        }
+                    } catch (Exception e) { message = e.getMessage(); }
+                    String result = message;
+                    runOnUiThread(() -> {
+                        mBusy=false;
+                        if (!isFinishing() && !isDestroyed()) { render(); showError("Game diagnostics", result); }
+                    });
+                }, "pfd-validation").start();
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void readFusionReport(boolean previous, boolean copy) {
+        new Thread(() -> {
+            String text;
+            try { text = StartupReport.read(this, previous); }
+            catch (Exception e) { text = "Could not read the report: " + e.getMessage(); }
+            String report = text;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (copy) {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PokéFusionDS startup", report));
+                } else showError(previous ? "Previous launch" : "Current launch", report);
+            });
+        }, "pfd-diagnostics").start();
+    }
+
+    private void exportReport(Uri uri) {
+        new Thread(() -> {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("Cannot open destination");
+                out.write(StartupReport.read(this, false).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception e) { runOnUiThread(() -> showError("Report export failed", e.getMessage())); }
+        }, "pfd-export").start();
     }
 }

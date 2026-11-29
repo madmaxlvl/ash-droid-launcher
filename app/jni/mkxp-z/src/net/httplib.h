@@ -5221,6 +5221,10 @@ inline bool ClientImpl::redirect(const Request &req, Response &res,
   }
 
   if (next_scheme.empty()) { next_scheme = scheme; }
+  if (std::string(scheme) == "https" && next_scheme != "https") {
+    error = Error::Connection;
+    return false;
+  }
   if (next_host.empty()) { next_host = host_; }
   if (next_path.empty()) { next_path = "/"; }
 
@@ -6503,7 +6507,7 @@ inline bool SSLClient::initialize_ssl(Socket &socket, Error &error) {
             error = Error::SSLLoadingCerts;
             return false;
           }
-          SSL_set_verify(ssl, SSL_VERIFY_NONE, nullptr);
+          SSL_set_verify(ssl, SSL_VERIFY_PEER, nullptr);
         }
 
         if (!detail::ssl_connect_or_accept_nonblocking(
@@ -6577,29 +6581,13 @@ SSLClient::process_socket(const Socket &socket,
 inline bool SSLClient::is_ssl() const { return true; }
 
 inline bool SSLClient::verify_host(X509 *server_cert) const {
-  /* Quote from RFC2818 section 3.1 "Server Identity"
-
-     If a subjectAltName extension of type dNSName is present, that MUST
-     be used as the identity. Otherwise, the (most specific) Common Name
-     field in the Subject field of the certificate MUST be used. Although
-     the use of the Common Name is existing practice, it is deprecated and
-     Certification Authorities are encouraged to use the dNSName instead.
-
-     Matching is performed using the matching rules specified by
-     [RFC2459].  If more than one identity of a given type is present in
-     the certificate (e.g., more than one dNSName name, a match in any one
-     of the set is considered acceptable.) Names may contain the wildcard
-     character * which is considered to match any single domain name
-     component or component fragment. E.g., *.a.com matches foo.a.com but
-     not bar.foo.a.com. f*.com matches foo.com but not bar.com.
-
-     In some cases, the URI is specified as an IP address rather than a
-     hostname. In this case, the iPAddress subjectAltName must be present
-     in the certificate and must exactly match the IP in the URI.
-
-  */
-  return verify_host_with_subject_alt_name(server_cert) ||
-         verify_host_with_common_name(server_cert);
+  struct in_addr ipv4;
+  struct in6_addr ipv6;
+  if (inet_pton(AF_INET, host_.c_str(), &ipv4) == 1 ||
+      inet_pton(AF_INET6, host_.c_str(), &ipv6) == 1)
+    return X509_check_ip_asc(server_cert, host_.c_str(), 0) == 1;
+  return X509_check_host(server_cert, host_.c_str(), host_.size(),
+                         X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS, nullptr) == 1;
 }
 
 inline bool

@@ -6,7 +6,9 @@
 
 #include "debugwriter.h"
 
-#if __LINUX__ || __ANDROID__
+#if defined(__ANDROID__)
+#define FLUID_LIB "libfluidsynth.so"
+#elif __LINUX__
 #define FLUID_LIB "libfluidsynth.so.3"
 #elif MKXPZ_BUILD_XCODE
 #define FLUID_LIB "@rpath/libfluidsynth.dylib"
@@ -57,10 +59,10 @@ FLUID_FUNCS2
 
 #ifndef SHARED_FLUID
 fail:
-	Debug() << "Failed to load " FLUID_LIB ". Midi playback is disabled.";
+	Debug() << "Optional MIDI unavailable:" << SDL_GetError();
 
 	memset(&fluid, 0, sizeof(fluid));
-	SDL_UnloadObject(so);
+	if (so) SDL_UnloadObject(so);
 	so = 0;
 #endif
 }

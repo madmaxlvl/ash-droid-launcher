@@ -1,0 +1,20 @@
+--- a/signal.c
++++ b/signal.c
+@@ -1582,6 +1582,9 @@
+     install_sighandler(SIGUSR2, sighandler);
+ #endif
+ 
++    /* Ruby 3.1 chains a previous fatal handler using only its address.
++     * Android's handler requires the original siginfo and ucontext. */
++#ifndef __ANDROID__
+     if (!ruby_enable_coredump) {
+ #ifdef SIGBUS
+ 	force_install_sighandler(SIGBUS, (sighandler_t)sigbus, &default_sigbus_handler);
+@@ -1594,6 +1597,7 @@
+ 	force_install_sighandler(SIGSEGV, (sighandler_t)sigsegv, &default_sigsegv_handler);
+ #endif
+     }
++#endif
+ #ifdef SIGPIPE
+     install_sighandler(SIGPIPE, sig_do_nothing);
+ #endif

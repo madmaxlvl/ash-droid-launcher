@@ -39,6 +39,8 @@
 
 #include "sharedstate.h"
 #include "eventthread.h"
+#include "util/startup.h"
+#include <algorithm>
 
 #include <vector>
 
@@ -196,7 +198,9 @@ static void mriBindingInit()
 #endif
 
 #ifndef MKXPZ_NO_HTTP
+	startupStage("HTTP bindings begin");
 	httpBindingInit();
+	startupStage("HTTP bindings ready");
 #endif
 
 	if (rgssVer >= 3) {
@@ -305,6 +309,7 @@ static void mriBindingInit()
 
 static void showMsg(const std::string &msg)
 {
+	startupStage(msg.c_str());
 	shState->eThread().showMessageBox(msg.c_str());
 }
 
@@ -937,8 +942,12 @@ static void runRMXPScripts(BacktraceData &btData) {
     for (long i = 0; i < scriptCount; ++i) {
         VALUE script = rb_ary_entry(scriptArray, i);
         
-        if (!RB_TYPE_P(script, RUBY_T_ARRAY))
-            continue;
+        if (!RB_TYPE_P(script, RUBY_T_ARRAY) || RARRAY_LEN(script) < 3 ||
+            !RB_TYPE_P(rb_ary_entry(script, 1), RUBY_T_STRING) ||
+            !RB_TYPE_P(rb_ary_entry(script, 2), RUBY_T_STRING)) {
+            showMsg("Invalid game script entry at index " + std::to_string(i));
+            return;
+        }
         
         VALUE scriptName = rb_ary_entry(script, 1);
         VALUE scriptString = rb_ary_entry(script, 2);
@@ -948,7 +957,7 @@ static void runRMXPScripts(BacktraceData &btData) {
         
         while (true) {
             unsigned char *bufferPtr = reinterpret_cast<unsigned char *>(
-                                                                         const_cast<char *>(decodeBuffer.c_str()));
+                                                                         &decodeBuffer[0]);
             const unsigned char *sourcePtr =
             reinterpret_cast<const unsigned char *>(RSTRING_PTR(scriptString));
             
@@ -957,11 +966,15 @@ static void runRMXPScripts(BacktraceData &btData) {
             result = uncompress(bufferPtr, &bufferLen, sourcePtr,
                                 RSTRING_LEN(scriptString));
             
-            bufferPtr[bufferLen] = '\0';
+
             
             if (result != Z_BUF_ERROR)
                 break;
             
+            if (decodeBuffer.size() >= 64 * 1024 * 1024) {
+                showMsg("Game script section exceeds 64 MiB");
+                return;
+            }
             decodeBuffer.resize(decodeBuffer.size() * 2);
         }
         
@@ -971,13 +984,13 @@ static void runRMXPScripts(BacktraceData &btData) {
                      RSTRING_PTR(scriptName));
             
             showMsg(buffer);
-            
-            break;
+            return;
         }
         
-        rb_ary_store(script, 3, rb_utf8_str_new_cstr(decodeBuffer.c_str()));
+        rb_ary_store(script, 3, rb_utf8_str_new(decodeBuffer.data(), bufferLen));
     }
     
+    startupStage("game script archive decoded");
     /* Execute preloaded scripts */
     for (std::vector<std::string>::const_iterator i = conf.preloadScripts.begin();
          i != conf.preloadScripts.end(); ++i)
@@ -1004,7 +1017,7 @@ static void runRMXPScripts(BacktraceData &btData) {
             else
                 len = snprintf(buf, sizeof(buf), SCRIPT_SECTION_FMT, i);
             
-            fname = newStringUTF8(buf, len);
+            fname = newStringUTF8(buf, std::min<int>(std::max(len, 0), sizeof(buf)-1));
             btData.scriptNames.insert(buf, scriptName);
             
             
@@ -1048,71 +1061,26 @@ static void runRMXPScripts(BacktraceData &btData) {
 }
 
 static void showExc(VALUE exc, const BacktraceData &btData) {
-    VALUE bt = rb_funcall2(exc, rb_intern("backtrace"), 0, NULL);
-    VALUE msg = rb_funcall2(exc, rb_intern("message"), 0, NULL);
-    VALUE bt0 = rb_ary_entry(bt, 0);
+    VALUE message = rb_funcall(exc, rb_intern("message"), 0);
     VALUE name = rb_class_path(rb_obj_class(exc));
-    
-    VALUE ds = rb_sprintf("%" PRIsVALUE ": %" PRIsVALUE " (%" PRIsVALUE ")",
-#if RAPI_MAJOR >= 2
-                          bt0, exc, name);
-#else
-    // Ruby 1.9's version of this function needs char*
-    RSTRING_PTR(bt0), RSTRING_PTR(exc), RSTRING_PTR(name));
-#endif
-    /* omit "useless" last entry (from ruby:1:in `eval') */
-    for (long i = 1, btlen = RARRAY_LEN(bt) - 1; i < btlen; ++i)
-        rb_str_catf(ds, "\n\tfrom %" PRIsVALUE,
-#if RAPI_MAJOR >= 2
-                    rb_ary_entry(bt, i));
-#else
-    RSTRING_PTR(rb_ary_entry(bt, i)));
-#endif
-    Debug() << StringValueCStr(ds);
-    
-    char *s = RSTRING_PTR(bt0);
-    
-    char line[16];
-    std::string file(512, '\0');
-    
-    char *p = s + strlen(s);
-    char *e;
-    
-    while (p != s)
-        if (*--p == ':')
-            break;
-    
-    e = p;
-    
-    while (p != s)
-        if (*--p == ':')
-            break;
-    
-    /* s         p  e
-     * SectionXXX:YY: in 'blabla' */
-    
-    *e = '\0';
-    strncpy(line, *p ? p + 1 : p, sizeof(line));
-    line[sizeof(line) - 1] = '\0';
-    *e = ':';
-    e = p;
-    
-    /* s         e
-     * SectionXXX:YY: in 'blabla' */
-    
-    *e = '\0';
-    strncpy(&file[0], s, file.size());
-    *e = ':';
-    
-    /* Shrink to fit */
-    file.resize(strlen(file.c_str()));
-    file = btData.scriptNames.value(file, file);
-    
-    std::string ms(640, '\0');
-    snprintf(&ms[0], ms.size(), "Script '%s' line %s: %s occured.\n\n%s",
-             file.c_str(), line, RSTRING_PTR(name), RSTRING_PTR(msg));
-    
-    showMsg(ms);
+    VALUE trace = rb_funcall(exc, rb_intern("backtrace"), 0);
+    std::string display = StringValueCStr(name);
+    display += "\n";
+    display.append(RSTRING_PTR(message), RSTRING_LEN(message));
+    if (RB_TYPE_P(trace, RUBY_T_ARRAY)) {
+        const long lines = std::min<long>(RARRAY_LEN(trace), 16);
+        for (long i = 0; i < lines; ++i) {
+            VALUE line = rb_ary_entry(trace, i);
+            if (!RB_TYPE_P(line, RUBY_T_STRING)) continue;
+            std::string location(RSTRING_PTR(line), RSTRING_LEN(line));
+            const auto colon = location.find(':');
+            std::string file = location.substr(0, colon);
+            display += "\n" + btData.scriptNames.value(file, file);
+            if (colon != std::string::npos) display += location.substr(colon);
+        }
+    }
+    startupStage("Ruby exception");
+    showMsg(display);
 }
 
 static void mriBindingExecute() {
@@ -1122,33 +1090,41 @@ static void mriBindingExecute() {
     /* Normally only a ruby executable would do a sysinit,
      * but not doing it will lead to crashes due to closed
      * stdio streams on some platforms (eg. Windows) */
-    int argc = 0;
-    char **argv = 0;
-    ruby_sysinit(&argc, &argv);
-    
-    RUBY_INIT_STACK;
-    ruby_init();
-    
-    std::vector<const char*> rubyArgsC{"mkxp-z"};
-    rubyArgsC.push_back("-e ");
-    void *node;
+    // MRI retains argv and can modify its strings when the process title changes.
+    std::vector<std::string> words{"mkxp-z"};
     if (conf.jit.enabled) {
-        std::string verboseLevel("--jit-verbose="); verboseLevel += std::to_string(conf.jit.verboseLevel);
-        std::string maxCache("--jit-max-cache="); maxCache += std::to_string(conf.jit.maxCache);
-        std::string minCalls("--jit-min-calls="); minCalls += std::to_string(conf.jit.minCalls);
-        rubyArgsC.push_back("--jit");
-        rubyArgsC.push_back(verboseLevel.c_str());
-        rubyArgsC.push_back(maxCache.c_str());
-        rubyArgsC.push_back(minCalls.c_str());
-        node = ruby_options(rubyArgsC.size(), const_cast<char**>(rubyArgsC.data()));
-    } else {
-        node = ruby_options(rubyArgsC.size(), const_cast<char**>(rubyArgsC.data()));
+        words.emplace_back("--jit");
+        words.emplace_back("--jit-verbose=" + std::to_string(conf.jit.verboseLevel));
+        words.emplace_back("--jit-max-cache=" + std::to_string(conf.jit.maxCache));
+        words.emplace_back("--jit-min-calls=" + std::to_string(conf.jit.minCalls));
     }
-    
-    int state;
+    words.emplace_back("-e");
+    words.emplace_back("nil");
+    std::vector<char *> args;
+    for (auto &word : words) args.push_back(&word[0]);
+    args.push_back(nullptr);
+    int argc = static_cast<int>(words.size());
+    char **argv = args.data();
+    startupStage("ruby_sysinit begin");
+    ruby_sysinit(&argc, &argv);
+    startupStage("ruby_sysinit ready");
+    startupStage("Ruby stack begin");
+    RUBY_INIT_STACK;
+    startupStage("Ruby stack ready");
+    startupStage("ruby_init begin");
+    ruby_init();
+    startupStage("ruby_init ready");
+    startupStage("ruby_options begin");
+    void *node = ruby_options(argc, argv);
+    startupStage("ruby_options ready");
+
+    int state = 0;
     bool valid = ruby_executable_node(node, &state);
-    if (valid)
+    if (valid) {
+        startupStage("Ruby bootstrap begin");
         state = ruby_exec_node(node);
+        if (!state) startupStage("Ruby bootstrap ready");
+    }
     if (state || !valid) {
         // The message is formatted for and automatically spits
         // out to the terminal, so let's leave it that way for now
@@ -1215,14 +1191,22 @@ static void mriBindingExecute() {
     shState->setBindingData(&rbData);
     BacktraceData btData;
     
-    mriBindingInit();
-    
-    std::string &customScript = conf.customScript;
-    if (!customScript.empty())
-        runCustomScript(customScript);
-    else
-        runRMXPScripts(btData);
-    
+    int runtimeStatus = 0;
+    startupStage("native bindings begin");
+    rb_protect([](VALUE) -> VALUE {
+        mriBindingInit();
+        return Qnil;
+    }, Qnil, &runtimeStatus);
+    if (runtimeStatus == 0) {
+        startupStage("native bindings ready");
+        startupStage("game scripts begin");
+        rb_protect([](VALUE data) -> VALUE {
+            std::string &custom = shState->rtData().config.customScript;
+            if (custom.empty()) runRMXPScripts(*reinterpret_cast<BacktraceData *>(data));
+            else runCustomScript(custom);
+            return Qnil;
+        }, reinterpret_cast<VALUE>(&btData), &runtimeStatus);
+    }
 #if RAPI_FULL > 187
     VALUE exc = rb_errinfo();
 #else

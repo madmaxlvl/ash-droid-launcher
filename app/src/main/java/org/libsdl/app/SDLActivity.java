@@ -801,6 +801,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                 }
                 break;
             case COMMAND_TEXTEDIT_HIDE:
+                FusionPanel.hideKeyboard();
+                mScreenKeyboardShown = false;
                 if (mTextEdit != null) {
                     // Note: On some devices setting view to GONE creates a flicker in landscape.
                     // Setting the View's sizes to 0 is similar to GONE but without the flicker.
@@ -1071,6 +1073,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static boolean isScreenKeyboardShown()
     {
+        if (FusionPanel.isKeyboardVisible()) return true;
         if (mTextEdit == null) {
             return false;
         }
@@ -1269,6 +1272,16 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         @Override
         public void run() {
+            if (FusionPanel.showKeyboard(x, y, w, h)) {
+                if (mTextEdit != null) {
+                    mTextEdit.setLayoutParams(new RelativeLayout.LayoutParams(0, 0));
+                    InputMethodManager imm = (InputMethodManager) SDL.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+                    imm.hideSoftInputFromWindow(mTextEdit.getWindowToken(), 0);
+                    if (mSurface != null) mSurface.requestFocus();
+                }
+                mScreenKeyboardShown = true;
+                return;
+            }
             RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(w, h + HEIGHT_PADDING);
             params.leftMargin = x;
             params.topMargin = y;

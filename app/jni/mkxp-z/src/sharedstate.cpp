@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <string>
 #include <chrono>
+#include "util/startup.h"
 
 SharedState *SharedState::instance = 0;
 int SharedState::rgssVersion = 0;
@@ -142,10 +143,12 @@ struct SharedStatePrivate
 		for (size_t i = 0; i < config.rtps.size(); ++i)
 			fileSystem.addPath(config.rtps[i].c_str());
 
+		startupStage("filesystem cache begin");
 		if (config.pathCache)
 			fileSystem.createPathCache();
 
 		fileSystem.initFontSets(fontState);
+		startupStage("filesystem cache ready");
 
 		globalTexW = 128;
 		globalTexH = 64;

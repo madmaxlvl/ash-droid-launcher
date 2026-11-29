@@ -79,12 +79,13 @@ public final class GameInstaller
 
     public static File gameDir(Context ctx)
     {
-        return new File(ctx.getFilesDir(), GAME_DIR);
+        return GameLibrary.activeGame(ctx);
     }
 
     public static boolean isInstalled(Context ctx)
     {
         synchronized (LOCK) {
+            if (GameLibrary.linked(ctx)) return new File(gameDir(ctx), "Data/Scripts.rxdata").isFile();
             recover(ctx);
             return new File(gameDir(ctx), MARKER).isFile();
         }
@@ -100,8 +101,9 @@ public final class GameInstaller
      */
     private static void recover(Context ctx)
     {
+        if (GameLibrary.linked(ctx)) return;
         File game = gameDir(ctx);
-        File old = new File(ctx.getFilesDir(), OLD_DIR);
+        File old = new File(GameLibrary.root(ctx), OLD_DIR);
         if (!old.exists()) {
             restoreUserData(ctx, game);
             return;
@@ -154,10 +156,11 @@ public final class GameInstaller
      */
     public static void importZip(Context ctx, Uri uri, Progress progress, Verifier verifier) throws IOException
     {
+        if (GameLibrary.linked(ctx)) throw new IOException("Detach the linked game before importing a ZIP.");
         ContentResolver cr = ctx.getContentResolver();
         long total = querySize(cr, uri);
 
-        File tmp = new File(ctx.getFilesDir(), TMP_DIR);
+        File tmp = new File(GameLibrary.root(ctx), TMP_DIR);
         Util.deleteRecursive(tmp);
         if (!tmp.mkdirs()) throw new IOException(ctx.getString(R.string.err_tmp_dir));
         String tmpCanonical = tmp.getCanonicalPath() + File.separator;
@@ -217,7 +220,7 @@ public final class GameInstaller
         synchronized (LOCK) {
             recover(ctx);
             File game = gameDir(ctx);
-            File old = new File(ctx.getFilesDir(), OLD_DIR);
+            File old = new File(GameLibrary.root(ctx), OLD_DIR);
             Util.deleteRecursive(old);
             // A zip must not ship its own marker or player data.
             Util.deleteRecursive(new File(root, MARKER));
@@ -252,6 +255,7 @@ public final class GameInstaller
     public static void uninstall(Context ctx)
     {
         synchronized (LOCK) {
+            if (GameLibrary.linked(ctx)) { GameLibrary.unlink(ctx); return; }
             recover(ctx);
             File game = gameDir(ctx);
             stashUserData(ctx, game);
@@ -280,7 +284,7 @@ public final class GameInstaller
     {
         File[] children = from.listFiles();
         if (children == null) return;
-        File user = new File(ctx.getFilesDir(), USER_DIR);
+        File user = new File(GameLibrary.root(ctx), USER_DIR);
         for (File c : children) {
             if (!isUserData(c)) continue;
             //noinspection ResultOfMethodCallIgnored
@@ -292,7 +296,7 @@ public final class GameInstaller
     /** Moves parked player data back into the game root. */
     private static void restoreUserData(Context ctx, File to)
     {
-        File user = new File(ctx.getFilesDir(), USER_DIR);
+        File user = new File(GameLibrary.root(ctx), USER_DIR);
         File[] children = user.listFiles();
         if (children == null || !to.isDirectory()) return;
         for (File c : children) moveMerge(c, new File(to, c.getName()));
@@ -404,7 +408,7 @@ public final class GameInstaller
             try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(
                     new java.io.BufferedOutputStream(raw, 1 << 16))) {
                 java.util.Set<String> seen = new java.util.HashSet<>();
-                for (File base : new File[] { gameDir(ctx), new File(ctx.getFilesDir(), USER_DIR) }) {
+                for (File base : new File[] { gameDir(ctx), new File(GameLibrary.root(ctx), USER_DIR) }) {
                     File[] children = base.listFiles();
                     if (children == null) continue;
                     for (File c : children) {
@@ -450,7 +454,7 @@ public final class GameInstaller
     {
         synchronized (LOCK) {
             recover(ctx);
-            File stage = new File(ctx.getFilesDir(), "saves_import");
+            File stage = new File(GameLibrary.root(ctx), "saves_import");
             Util.deleteRecursive(stage);
             if (!stage.mkdirs()) throw new IOException(ctx.getString(R.string.err_tmp_dir));
             String stageCanonical = stage.getCanonicalPath() + File.separator;
@@ -490,8 +494,8 @@ public final class GameInstaller
                 }
                 if (count == 0) throw new IOException(ctx.getString(R.string.err_no_saves));
                 // Into the game if installed, otherwise parked for the next import.
-                File target = new File(gameDir(ctx), MARKER).isFile()
-                        ? gameDir(ctx) : new File(ctx.getFilesDir(), USER_DIR);
+                File target = isInstalled(ctx)
+                        ? gameDir(ctx) : new File(GameLibrary.root(ctx), USER_DIR);
                 //noinspection ResultOfMethodCallIgnored
                 target.mkdirs();
                 File[] kids = stage.listFiles();

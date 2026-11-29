@@ -28,6 +28,7 @@ import io.github.afsenovilla.ashdroid.gamepad.Gamepad;
 import io.github.afsenovilla.ashdroid.gamepad.GamepadConfig;
 import io.github.afsenovilla.ashdroid.launcher.ButtonMapping;
 import io.github.afsenovilla.ashdroid.launcher.GameInstaller;
+import io.github.afsenovilla.ashdroid.launcher.GameLibrary;
 
 /**
  * Runs the game (native mkxp-z through SDL).
@@ -41,6 +42,7 @@ public class MainActivity extends SDLActivity
     // Read by native mkxp-z through JNI (see jni/mkxp-z/src/main.cpp)
     @SuppressWarnings("unused")
     private static String GAME_PATH = "";
+    private static byte[] GAME_PATH_UTF8;
     private static boolean DEBUG = false;
 
     protected boolean mStarted = false;
@@ -71,8 +73,12 @@ public class MainActivity extends SDLActivity
     @Override
     protected void onCreate(Bundle savedInstanceState)
     {
+        GameLibrary.beginRuntime(this);
         // Must be set before the native thread starts
         GAME_PATH = GameInstaller.gameDir(this).getAbsolutePath();
+        GAME_PATH_UTF8 = GAME_PATH.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this));
+        io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);
         mMapping = ButtonMapping.load(this);
 
         super.onCreate(savedInstanceState);
@@ -144,13 +150,22 @@ public class MainActivity extends SDLActivity
     {
         super.onStart();
         runSDLThread();
+        org.libsdl.app.FusionPanel.attach(this);
+    }
+
+    @Override
+    protected void onStop() {
+        org.libsdl.app.FusionPanel.suspend();
+        super.onStop();
     }
 
     @Override
     protected void onDestroy()
     {
+        org.libsdl.app.FusionPanel.detach();
         super.onDestroy();
         // Ruby VM can't be re-initialized inside the same process
+        GameLibrary.endRuntime();
         System.exit(0);
     }
 
