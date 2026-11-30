@@ -41,7 +41,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
     view = new DsMenuView(c);
     String slot = GameLibrary.active(a);
     view.edition(
-        slot.equals("hoenn") ? "HOENN LINK" : slot.equals("kanto") ? "KANTO LINK" : "POKÉFUSIONDS");
+        slot.equals("hoenn") ? "POKÉFUSIONDS · HOENN" : slot.equals("kanto") ? "POKÉFUSIONDS · KANTO" : "POKÉFUSIONDS");
     view.listener(
         new DsMenuView.Listener() {
           public void command(String op, String arg) {

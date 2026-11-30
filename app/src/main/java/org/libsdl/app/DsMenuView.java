@@ -95,6 +95,10 @@ public final class DsMenuView extends View {
       symbols = false;
       keyboardTab = extraPage = 0;
     }
+    if ((next.mode.equals("menu") || next.mode.equals("choices"))
+        && (!state.context.equals(next.context) || state.number(0,-1) != next.number(0,-1))) {
+      page = Math.max(0, next.number(0,0)) / (next.mode.equals("menu") ? 9 : 6);
+    }
     state = next;
     setContentDescription("PokéFusionDS " + state.mode + " menu");
     invalidate();
@@ -308,7 +312,7 @@ public final class DsMenuView extends View {
         c,
         naming()
             ? "KEYBOARD"
-            : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : "TOUCH",
+            : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
         w - 42,
         24,
         11,
@@ -323,7 +327,7 @@ public final class DsMenuView extends View {
     else if (state.mode.equals("field") || state.mode.equals("menu")) home(c, w, h);
     else {
       ball(c, w / 2, h * .32f, 19);
-      text(c, "GAME LINK", w / 2, h * .48f, 17, BLUE, true);
+      text(c, "YOUR ADVENTURE", w / 2, h * .48f, 17, BLUE, true);
       String[] lines = diagnostic.split("\n");
       for (int i = 0; i < Math.min(3, lines.length); i++)
         text(c, lines[i].length() > 54 ? lines[i].substring(0, 53) + "…" : lines[i], w / 2, h * .48f + 18 + i * 14, 10, INK, true);
@@ -333,7 +337,7 @@ public final class DsMenuView extends View {
     rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
     button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
     button(c, new RectF(w - 105, h - 23, w - 16, h - 5), fitMode == 0 ? "FIT SCREEN" : "STRETCH", "runtime-fit", "", true, -1);
-    text(c, busy ? "CONFIRMING" : naming() ? "TEXT ENTRY" : "LIVE LINK", w / 2, h - 11, 9, 0xff5d728a, true);
+    text(c, busy ? "CONFIRMING" : naming() ? "TEXT ENTRY" : "TOUCH MENU", w / 2, h - 11, 9, 0xff5d728a, true);
     c.restore();
   }
 
@@ -476,20 +480,12 @@ public final class DsMenuView extends View {
       int total = Math.min(8, state.fields.length - 3);
       boolean regular = total == 4 && state.number(2, 0) <= 2;
       float end = state.number(2, 0) == 1 ? h - 60 : h - 34;
-      float divide = 64 + (end - 64) * .55f;
       for (int i = 0; i < total; i++) {
         RectF r;
-        if (regular) {
-          if (i == 0) r = new RectF(19, 64, w - 19, divide);
-          else {
-            float cw = (w - 38) / 3;
-            r = new RectF(19 + (i - 1) * cw, divide + 6, 15 + i * cw, end);
-          }
-        } else {
-          int rows = (total + 1) / 2;
-          float cw = (w - 38) / 2, ch = (end - 64) / rows;
-          r = new RectF(19 + i % 2 * cw, 64 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 60 + (i / 2 + 1) * ch);
-        }
+        int rows = (total + 1) / 2;
+        float cw = (w - 38) / 2, ch = (end - 64) / rows;
+        // Match the game's physical command grid: Fight/Bag above Pokémon/Run.
+        r = new RectF(19 + i % 2 * cw, 64 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 60 + (i / 2 + 1) * ch);
         int n = hits.size();
         hits.add(new Hit(r, "choose", "" + i, !busy));
         frame(c, r, active(n, state.number(0, -1)), true);
