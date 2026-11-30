@@ -27,7 +27,7 @@ module PFDParty025
     PFDScene.warn_once('party', error); PFDScene.idle; nil
   end
   def pbShowCommands(help, commands, index = 0)
-    result = PFDScene.choose_commands(help, commands, index) { update }
+    result = PFDScene.choose_commands(help, commands, index, @sprites['helpwindow']) { update }
     return result unless result.nil?
     super
   end

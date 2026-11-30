@@ -40,6 +40,15 @@ public class PfdRuntimeTest {
     for(int i=0;i<32;i++) assertEquals(String.valueOf(i),new String(Base64.decode(fields[i*2+1],Base64.DEFAULT),StandardCharsets.UTF_8));
     assertEquals("",PfdRuntime.take("123-9"));
   }
+  @Test public void loadingRecoveryDiscardsPendingCommandsOnlyForItsOwnSession() {
+    PfdRuntime.publish(packet(token,"123-1"));
+    assertTrue(PfdRuntime.send(token,"123-1","open","SAVE"));
+    PfdRuntime.discardPending("old-session");
+    assertFalse(PfdRuntime.take("123-1").isEmpty());
+    assertTrue(PfdRuntime.send(token,"123-1","open","SAVE"));
+    PfdRuntime.discardPending(token);
+    assertEquals("",PfdRuntime.take("123-1"));
+  }
   @Test public void closedPresentationCannotAcceptCommands() {
     PfdRuntime.publish(packet(token,"123-1"));
     PfdRuntime.stop(listener);

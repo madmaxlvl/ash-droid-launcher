@@ -53,7 +53,7 @@ module PFDBag025
     PFDScene.warn_once('bag', error); PFDScene.idle; nil
   end
   def pbShowCommands(help, commands, index = 0)
-    result = PFDScene.choose_commands(help, commands, index) { pbUpdate }
+    result = PFDScene.choose_commands(help, commands, index, @sprites['helpwindow']) { pbUpdate }
     return result unless result.nil?
     super
   end

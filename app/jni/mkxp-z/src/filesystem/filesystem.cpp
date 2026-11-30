@@ -20,6 +20,9 @@
 */
 
 #include "filesystem.h"
+#include "pfd-path-cache.h"
+#include "pfd-path-stamps.h"
+#include "util/startup.h"
 
 #include "util/boost-hash.h"
 #include "util/debugwriter.h"
@@ -34,6 +37,11 @@
 #include <physfs.h>
 
 #include <algorithm>
+#include <fstream>
+#include <set>
+#include <sys/stat.h>
+#include <cstdlib>
+#include <chrono>
 #include <stack>
 #include <stdio.h>
 #include <string.h>
@@ -287,7 +295,7 @@ static void initReadOps(PHYSFS_File *handle, SDL_RWops &ops, bool freeOnClose) {
 
 static void strTolower(std::string &str) {
   for (size_t i = 0; i < str.size(); ++i)
-    str[i] = tolower(str[i]);
+    if (str[i] >= 'A' && str[i] <= 'Z') str[i] += 'a' - 'A';
 }
 
 const Uint32 SDL_RWOPS_PHYSFS = SDL_RWOPS_UNKNOWN + 10;
@@ -303,6 +311,7 @@ struct FileSystemPrivate {
   /* This is for compatibility with games that take Windows'
    * case insensitivity for granted */
   bool havePathCache;
+  BoostHash<std::string, std::string> directoryPaths;
 };
 
 static void throwPhysfsError(const char *desc) {
@@ -409,6 +418,7 @@ void FileSystem::mountAPKAssets()
 
 struct CacheEnumData {
   FileSystemPrivate *p;
+  bool complete = true;
   std::stack<std::vector<std::string> *> fileLists;
 
 #ifdef __APPLE__
@@ -452,30 +462,35 @@ struct CacheEnumData {
 static PHYSFS_EnumerateCallbackResult cacheEnumCB(void *d, const char *origdir,
                                                   const char *fname) {
   CacheEnumData &data = *static_cast<CacheEnumData *>(d);
-  char fullPath[512];
-
-  if (!*origdir)
-    snprintf(fullPath, sizeof(fullPath), "%s", fname);
-  else
-    snprintf(fullPath, sizeof(fullPath), "%s/%s", origdir, fname);
+  std::string full = *origdir ? std::string(origdir) + "/" + fname : fname;
+#ifdef __APPLE__
+  // Preserve the existing normalization on Apple's decomposed filenames.
+  char normalized[4097];
+  if (full.size() >= sizeof(normalized)) return PHYSFS_ENUM_OK;
+  strcpy(normalized, full.c_str());
+  data.toNFC(normalized);
+  full = normalized;
+#endif
+  const char *fullPath = full.c_str();
 
   /* Deal with OSX' weird UTF-8 standards */
-  data.toNFC(fullPath);
+  // UTF-8 bytes are preserved on Android.
 
   std::string mixedCase(fullPath);
   std::string lowerCase = mixedCase;
   strTolower(lowerCase);
 
   PHYSFS_Stat stat;
-  PHYSFS_stat(fullPath, &stat);
+  if (!PHYSFS_stat(fullPath, &stat)) { data.complete = false; return PHYSFS_ENUM_OK; }
 
   if (stat.filetype == PHYSFS_FILETYPE_DIRECTORY) {
+    data.p->directoryPaths.insert(lowerCase, mixedCase);
     /* Create a new list for this directory */
     std::vector<std::string> &list = data.p->fileLists[lowerCase];
 
     /* Iterate over its contents */
     data.fileLists.push(&list);
-    PHYSFS_enumerate(fullPath, cacheEnumCB, d);
+    if (!PHYSFS_enumerate(fullPath, cacheEnumCB, d)) data.complete = false;
     data.fileLists.pop();
   } else {
     /* Get the file list for the directory we're currently
@@ -493,20 +508,119 @@ static PHYSFS_EnumerateCallbackResult cacheEnumCB(void *d, const char *origdir,
   return PHYSFS_ENUM_OK;
 }
 
+// Persistent metadata lives in the application's private cache, never in a
+// game/save folder. Directory stamps catch added/removed/renamed resources;
+// archive stamps catch replaced bundles. A miss always falls back to live IO.
+static std::string pathCacheKey(std::vector<std::string> &mounts) {
+  char *cwd = getcwd(nullptr, 0);
+  std::string key = cwd ? cwd : "";
+  free(cwd);
+  char **paths = PHYSFS_getSearchPath();
+  if (!paths) return "";
+  for (char **path = paths; *path; ++path) {
+    mounts.push_back(*path);
+    key += "\n" + std::string(*path) + "\t";
+    const char *mount = PHYSFS_getMountPoint(*path);
+    if (mount) key += mount;
+  }
+  PHYSFS_freeList(paths);
+  return key;
+}
+static bool collectStamps(const std::vector<std::string> &mounts, pfdcache::Snapshot &snapshot) {
+  std::set<std::string> seen;
+  for (const std::string &mount : mounts) {
+    struct stat st;
+    if (::stat(mount.c_str(), &st)) return false;
+    std::vector<std::string> paths(1, mount);
+    if (S_ISDIR(st.st_mode))
+      for (const std::string &dir : snapshot.directories)
+        if (!dir.empty()) paths.push_back(mount + "/" + dir);
+    for (const std::string &path : paths) {
+      if (!seen.insert(path).second) continue;
+      pfdcache::Stamp stamp;
+      if (pfdcache::fingerprint(path, stamp)) snapshot.stamps.push_back(std::move(stamp));
+      else if (path == mount) return false;
+    }
+  }
+  return !snapshot.stamps.empty();
+}
+static bool stampsMatch(const pfdcache::Snapshot &snapshot) {
+  if (snapshot.stamps.empty()) return false;
+  for (const auto &saved : snapshot.stamps)
+    if (!pfdcache::unchanged(saved)) return false;
+  return true;
+}
+static void sortFileLists(FileSystemPrivate *p) {
+  for (auto i = p->fileLists.cbegin(); i != p->fileLists.cend(); ++i) {
+    auto &list = p->fileLists[i->first];
+    std::sort(list.begin(), list.end());
+    list.erase(std::unique(list.begin(), list.end()), list.end());
+  }
+}
 void FileSystem::createPathCache() {
-  CacheEnumData data(p);
-  data.fileLists.push(&p->fileLists[""]);
-  PHYSFS_enumerate("", cacheEnumCB, &data);
-
+  const auto begin = std::chrono::steady_clock::now();
+  const char *cache = getenv("PFD_PATH_CACHE");
+  std::vector<std::string> mounts;
+  const std::string key = cache ? pathCacheKey(mounts) : "";
+  bool restored = false;
+  try {
+    if (cache && !key.empty()) {
+      std::ifstream in(cache, std::ios::binary);
+      pfdcache::Snapshot snapshot;
+      if (in && pfdcache::read(in, key, snapshot) && stampsMatch(snapshot)) {
+        for (const auto &dir : snapshot.directories) {
+          std::string lower = dir; strTolower(lower);
+          p->directoryPaths.insert(lower, dir);
+          p->fileLists[lower];
+        }
+        for (const auto &file : snapshot.files) {
+          p->pathCache.insert(file.first, file.second);
+          size_t slash = file.first.rfind('/');
+          const std::string dir = slash == std::string::npos ? "" : file.first.substr(0, slash);
+          p->fileLists[dir].push_back(file.first.substr(slash == std::string::npos ? 0 : slash + 1));
+        }
+        restored = true;
+      }
+    }
+  } catch (const std::exception &) { restored = false; }
+  if (!restored) {
+    p->fileLists.clear(); p->pathCache.clear(); p->directoryPaths.clear();
+    CacheEnumData data(p);
+    p->directoryPaths.insert("", "");
+    data.fileLists.push(&p->fileLists[""]);
+    const bool complete = PHYSFS_enumerate("", cacheEnumCB, &data) != 0 && data.complete;
+    if (cache && !key.empty() && complete) {
+      const std::string temporary = std::string(cache) + ".tmp";
+      try {
+        pfdcache::Snapshot snapshot; snapshot.key = key;
+        for (auto i = p->directoryPaths.cbegin(); i != p->directoryPaths.cend(); ++i)
+          snapshot.directories.push_back(i->second);
+        if (collectStamps(mounts, snapshot)) {
+          for (auto i = p->pathCache.cbegin(); i != p->pathCache.cend(); ++i)
+            snapshot.files.emplace_back(i->first, i->second);
+          std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+          const bool written = out && pfdcache::write(out, snapshot);
+          out.close();
+          if (written && out) rename(temporary.c_str(), cache);
+        }
+      } catch (const std::exception &) { /* Optional cache failure cannot block play. */ }
+      unlink(temporary.c_str());
+    }
+  }
+  sortFileLists(p);
   p->havePathCache = true;
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+  std::string message = std::string("PFD028: path index ") + (restored ? "restored" : "rebuilt") + " in " + std::to_string(ms) + " ms";
+  startupStage(message.c_str());
 }
 
 void FileSystem::reloadPathCache() {
-    if (!p->havePathCache) return;
-    
-    p->fileLists.clear();
-    p->pathCache.clear();
-    createPathCache();
+  if (!p->havePathCache) return;
+  // Explicit mount/reload requests must observe the filesystem immediately.
+  const char *cache = getenv("PFD_PATH_CACHE");
+  if (cache) unlink(cache);
+  p->fileLists.clear(); p->pathCache.clear(); p->directoryPaths.clear();
+  createPathCache();
 }
 
 struct FontSetsCBData {
@@ -584,6 +698,7 @@ struct OpenReadEnumData {
   /* The filename (without directory) we're looking for */
   const char *filename;
   size_t filenameN;
+  bool caseInsensitive = false;
 
   /* Optional hash to translate full filepaths
    * (used with path cache) */
@@ -608,21 +723,23 @@ struct OpenReadEnumData {
 static PHYSFS_EnumerateCallbackResult
 openReadEnumCB(void *d, const char *dirpath, const char *filename) {
   OpenReadEnumData &data = *static_cast<OpenReadEnumData *>(d);
-  char buffer[512];
+  std::string full;
   const char *fullPath;
 
   if (data.stopSearching)
     return PHYSFS_ENUM_STOP;
 
   /* If there's not even a partial match, continue searching */
-  if (strncmp(filename, data.filename, data.filenameN) != 0)
+  std::string compared = filename;
+  if (data.caseInsensitive) strTolower(compared);
+  if (compared.compare(0, data.filenameN, data.filename) != 0)
     return PHYSFS_ENUM_OK;
 
   if (!*dirpath) {
     fullPath = filename;
   } else {
-    snprintf(buffer, sizeof(buffer), "%s/%s", dirpath, filename);
-    fullPath = buffer;
+    full = std::string(dirpath) + "/" + filename;
+    fullPath = full.c_str();
   }
 
   char last = filename[data.filenameN];
@@ -660,51 +777,34 @@ openReadEnumCB(void *d, const char *dirpath, const char *filename) {
 }
 
 void FileSystem::openRead(OpenHandler &handler, const char *filename) {
-  std::string filename_nm = normalize(filename, false, false);
-  char buffer[512];
-  size_t len = strcpySafe(buffer, filename_nm.c_str(), sizeof(buffer), -1);
-  char *delim;
-
-  if (p->havePathCache)
-    for (size_t i = 0; i < len; ++i)
-      buffer[i] = tolower(buffer[i]);
-
-  /* Find the deliminator separating directory and file name */
-  for (delim = buffer + len; delim > buffer; --delim)
-    if (*delim == '/')
-      break;
-
-  const bool root = (delim == buffer);
-
-  const char *file = buffer;
-  const char *dir = "";
-
-  if (!root) {
-    /* Cut the buffer in half so we can use it
-     * for both filename and directory path */
-    *delim = '\0';
-    file = delim + 1;
-    dir = buffer;
-  }
-  OpenReadEnumData data(handler, file, len + buffer - delim - !root,
-                        p->havePathCache ? &p->pathCache : 0);
-
+  const std::string original = normalize(filename, false, false);
+  std::string normalized = original;
+  if (p->havePathCache) strTolower(normalized);
+  const size_t slash = normalized.rfind('/');
+  const std::string file = normalized.substr(slash == std::string::npos ? 0 : slash + 1);
+  const std::string dir = slash == std::string::npos ? "" : normalized.substr(0, slash);
+  OpenReadEnumData data(handler, file.c_str(), file.size(), p->havePathCache ? &p->pathCache : 0);
   if (p->havePathCache) {
-    /* Get the list of files contained in this directory
-     * and manually iterate over them */
-    const std::vector<std::string> &fileList = p->fileLists[dir];
-
-    for (size_t i = 0; i < fileList.size(); ++i)
-      openReadEnumCB(&data, dir, fileList[i].c_str());
-  } else {
-    PHYSFS_enumerate(dir, openReadEnumCB, &data);
-  }
-
-  if (data.physfsError)
-    throw Exception(Exception::PHYSFSError, "PhysFS: %s", data.physfsError);
-
-  if (data.matchCount == 0)
-    throw Exception(Exception::NoFileError, "%s", filename);
+    const auto &list = p->fileLists[dir];
+    // Search only matching filename prefixes, stop as soon as a decoder accepts.
+    pfdcache::visitMatches(list, file, [&](const std::string &candidate) {
+      openReadEnumCB(&data, dir.c_str(), candidate.c_str());
+      return data.stopSearching;
+    });
+    if (data.matchCount == 0 || data.physfsError) {
+      // Online sprites and repaired/replaced assets can arrive after startup.
+      // A metadata snapshot never prevents live files from being read.
+      std::string liveDir = p->directoryPaths.contains(dir) ? p->directoryPaths[dir] : (slash == std::string::npos ? "" : original.substr(0, slash));
+      OpenReadEnumData live(handler, file.c_str(), file.size(), 0);
+      live.caseInsensitive = true;
+      PHYSFS_enumerate(liveDir.c_str(), openReadEnumCB, &live);
+      if (live.physfsError) throw Exception(Exception::PHYSFSError, "PhysFS: %s", live.physfsError);
+      if (live.matchCount == 0) throw Exception(Exception::NoFileError, "%s", filename);
+      return;
+    }
+  } else PHYSFS_enumerate(dir.c_str(), openReadEnumCB, &data);
+  if (data.physfsError) throw Exception(Exception::PHYSFSError, "PhysFS: %s", data.physfsError);
+  if (data.matchCount == 0) throw Exception(Exception::NoFileError, "%s", filename);
 }
 
 void FileSystem::openReadRaw(SDL_RWops &ops, const char *filename,

@@ -54,6 +54,9 @@ public final class PfdRuntime {
     if (receiver != old) return;
     receiver = null; session = context = ""; commands.clear();
   }
+  static synchronized void discardPending(String token) {
+    if (session.equals(token)) commands.clear();
+  }
   /** Called by JNI. A blank session keeps the original game UI usable. */
   public static synchronized String session() { return nativeReady && receiver != null ? session : ""; }
   public static synchronized boolean publish(String packet) {

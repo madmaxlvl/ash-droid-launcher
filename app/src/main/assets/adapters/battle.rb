@@ -2,7 +2,6 @@
 module PFDBattle026
   def pfd_battle_publish(kind, signature, window, *fields)
     unless PFDScene.ready?
-      window.visible = true if window.respond_to?(:visible=)
       return nil
     end
     if @pfd_battle_key != [kind, signature] || PFDScene.last_context != @pfd_battle_context
@@ -10,7 +9,6 @@ module PFDBattle026
       @pfd_battle_context = PFDScene.context
     end
     ready = PFDScene.publish(kind, @pfd_battle_context, *fields)
-    window.visible = !ready if window.respond_to?(:visible=)
     return nil unless ready
     PFDScene.actions(@pfd_battle_context)
   end

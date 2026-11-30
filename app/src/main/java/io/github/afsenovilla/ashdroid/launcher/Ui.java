@@ -19,13 +19,13 @@ import android.widget.TextView;
 /** Console-style launcher components with one shared controller/touch focus state. */
 final class Ui
 {
-    static final int BG = 0xffedf2f8;
-    static final int FG = 0xff283d54;
+    static final int BG = 0xffe8f2f8;
+    static final int FG = 0xff20354e;
     static final int DIM = 0xff5b7189;
-    static final int ACCENT = 0xff245c9f;
+    static final int ACCENT = 0xff177d9b;
     static final int SURFACE = 0xfffafcfe;
-    static final int GREEN = 0xff245c9f;
-    static final int GREEN_FOCUS = 0xff357ac5;
+    static final int GREEN = 0xff177d9b;
+    static final int GREEN_FOCUS = 0xff209bad;
 
     private final Activity mAct;
 
@@ -53,7 +53,7 @@ final class Ui
         LinearLayout l = new LinearLayout(mAct);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20), dp(16), dp(20), dp(16));
-        l.setBackgroundColor(BG);
+        l.setBackground(new ConsoleBackdrop(false,mAct.getResources().getDisplayMetrics().density));
         return l;
     }
 
@@ -103,21 +103,21 @@ final class Ui
         b.setPadding(dp(20), dp(12), dp(20), dp(12));
 
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(SURFACE);
+        normal.setColors(new int[]{Color.WHITE,0xffedf5fb});
         normal.setCornerRadius(dp(10));
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(SURFACE);
+        focused.setColors(new int[]{0xffedfbff,0xffd9eff8});
         focused.setCornerRadius(dp(10));
         focused.setStroke(dp(3), ACCENT);
         StateListDrawable sl = new StateListDrawable();
         sl.addState(new int[] { android.R.attr.state_focused }, focused);
         sl.addState(new int[] { android.R.attr.state_pressed }, focused);
         sl.addState(new int[] {}, normal);
-        b.setBackground(sl);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),sl,null));
         b.setBackgroundTintList((ColorStateList) null);
         b.setStateListAnimator(null);
         focusStyle(b);
-        b.setTypeface(pixelFont());
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -136,17 +136,17 @@ final class Ui
         b.setPadding(dp(22), dp(15), dp(22), dp(15));
 
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(GREEN);
+        normal.setColors(new int[]{0xff177d9b,0xff1b527e});
         normal.setCornerRadius(dp(14));
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(GREEN_FOCUS);
+        focused.setColors(new int[]{0xff209bad,0xff286f9e});
         focused.setCornerRadius(dp(14));
         focused.setStroke(dp(4), Color.WHITE);
         StateListDrawable sl = new StateListDrawable();
         sl.addState(new int[] { android.R.attr.state_focused }, focused);
         sl.addState(new int[] { android.R.attr.state_pressed }, focused);
         sl.addState(new int[] {}, normal);
-        b.setBackground(sl);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),sl,null));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -180,10 +180,10 @@ final class Ui
         t.addView(b);
 
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(SURFACE);
+        normal.setColors(new int[]{Color.WHITE,0xffedf5fb});
         normal.setCornerRadius(dp(12));
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(SURFACE);
+        focused.setColors(new int[]{0xffedfbff,0xffd9eff8});
         focused.setCornerRadius(dp(12));
         focused.setStroke(dp(3), ACCENT);
         StateListDrawable sl = new StateListDrawable();
@@ -230,6 +230,8 @@ final class Ui
         bg.setColor(LIST_BG);
         bg.setCornerRadius(dp(12));
         g.setBackground(bg);
+        bg.setStroke(dp(1),0xffc4d8e5);
+        g.setElevation(dp(2));
         g.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -313,9 +315,20 @@ final class Ui
         view.setOnHoverListener((v,e)->{if(e.getActionMasked()==android.view.MotionEvent.ACTION_HOVER_ENTER)v.requestFocusFromTouch();return false;});
     }
     View gameCard(String name,String state,int accent,View.OnClickListener listener) {
-        LinearLayout card=new LinearLayout(mAct);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(18),dp(14),dp(18),dp(14));card.setClickable(true);card.setFocusable(true);focusStyle(card);card.setOnClickListener(listener);card.setMinimumHeight(dp(144));
+        LinearLayout card=new LinearLayout(mAct);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(18),dp(14),dp(18),dp(14));card.setClickable(true);card.setFocusable(true);focusStyle(card);card.setOnClickListener(listener);card.setMinimumHeight(dp(156));
         LinearLayout copy=new LinearLayout(mAct);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(text("INFINITE FUSION",11,accent,true));TextView heading=text(name,30,FG,true);heading.setTypeface(pixelFont());copy.addView(heading);copy.addView(text(state,13,DIM,false));copy.addView(text("OPEN LIBRARY  ›",12,accent,true));card.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));card.addView(new LibraryEmblem(mAct,accent),new LinearLayout.LayoutParams(dp(88),dp(100)));
-        StateListDrawable states=new StateListDrawable();for(int key:new int[]{android.R.attr.state_pressed,android.R.attr.state_focused,0}) {GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,key==0?0xffe9f0f9:0xffdcecff});bg.setCornerRadius(dp(12));bg.setStroke(dp(key==0?1:3),key==0?0xff9db3ce:accent);states.addState(key==0?new int[]{}:new int[]{key},bg);}card.setBackground(states);card.setElevation(dp(2));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(7),0,dp(8));card.setLayoutParams(lp);return card;
+        StateListDrawable states=new StateListDrawable();for(int key:new int[]{android.R.attr.state_pressed,android.R.attr.state_focused,0}) {GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,key==0?0xffe7f3fa:0xffd5f2fa});bg.setCornerRadius(dp(20));bg.setStroke(dp(key==0?1:3),key==0?0xff9db3ce:accent);states.addState(key==0?new int[]{}:new int[]{key},bg);}card.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),states,null));card.setElevation(dp(4));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(7),0,dp(8));card.setLayoutParams(lp);return card;
+    }
+
+    View hero(String subtitle) {
+        LinearLayout hero=new LinearLayout(mAct);hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(22),dp(18),dp(22),dp(20));
+        hero.setBackground(new ConsoleBackdrop(true,mAct.getResources().getDisplayMetrics().density));hero.setElevation(dp(4));
+        TextView label=text("THE DUAL-SCREEN ADVENTURE",11,0xffa9e9ef,true);label.setLetterSpacing(.12f);hero.addView(label);
+        TextView title=text("PokéFusionDS",36,Color.WHITE,true);title.setTypeface(pixelFont());hero.addView(title);
+        hero.addView(text(subtitle,14,0xffd9f7fb,true));
+        TextView version=text("AYN THOR  /  v"+io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME,11,0xffa7cbdc,false);hero.addView(version);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,0,0,dp(14));hero.setLayoutParams(lp);return hero;
     }
 
     @SuppressWarnings("deprecation")

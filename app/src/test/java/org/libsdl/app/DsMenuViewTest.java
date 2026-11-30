@@ -160,6 +160,18 @@ public class DsMenuViewTest {
   }
 
   @Test
+  public void physicalNamingUsesTopCursorUnlessTouchPadNavigationIsChosen() {
+    view.update(new DsMenuState("name","123-41",new String[]{"Name","M","1","12","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ","Q"}));
+    Bitmap image=draw(720,480);
+    assertFalse(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
+    assertTrue(commands.isEmpty());
+    tap(360,450);draw(720,480); // Switch PAD: TOP to PAD: TOUCH.
+    assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
+    // First touch-pad control is the ABC tab; physical handling cannot type twice.
+    assertTrue(commands.isEmpty());
+  }
+
+  @Test
   public void battleMoveAndTargetControlsUseActualGameIndices() {
     view.update(new DsMenuState("battle", "123-10", new String[] {"0", "Choose", "0", "Fight", "Bag", "Pokémon", "Run"}));
     draw(720,480); tap(510,160);
@@ -189,18 +201,18 @@ public class DsMenuViewTest {
     MotionEvent hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,140,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap first=draw(720,480);
-    assertEquals(0xffd34e5b,first.getPixel(40,110));
-    assertNotEquals(0xffd34e5b,first.getPixel(258,110));
+    assertEquals(0xffee586b,first.getPixel(40,110));
+    assertNotEquals(0xffee586b,first.getPixel(258,110));
     hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,350,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap second=draw(720,480);
-    assertNotEquals(0xffd34e5b,second.getPixel(40,110));
-    assertEquals(0xffd34e5b,second.getPixel(258,110));
+    assertNotEquals(0xffee586b,second.getPixel(40,110));
+    assertEquals(0xffee586b,second.getPixel(258,110));
     view.update(new DsMenuState("menu","123-2",new String[]{"2","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));
     Bitmap actual=draw(720,480);
-    assertNotEquals(0xffd34e5b,actual.getPixel(40,110));
-    assertNotEquals(0xffd34e5b,actual.getPixel(258,110));
-    assertEquals(0xffd34e5b,actual.getPixel(476,110));
+    assertNotEquals(0xffee586b,actual.getPixel(40,110));
+    assertNotEquals(0xffee586b,actual.getPixel(258,110));
+    assertEquals(0xffee586b,actual.getPixel(476,110));
   }
 
   @Test
@@ -220,7 +232,7 @@ public class DsMenuViewTest {
   public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
     view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
     Bitmap initial = draw(720,480);
-    assertEquals(0xffd34e5b, initial.getPixel(50,210));
+    assertEquals(0xffee586b, initial.getPixel(50,210));
     tap(360,210);
     assertEquals(Collections.singletonList("choose:1"),commands);
     commands.clear();tap(360,395);assertTrue(commands.isEmpty());
@@ -325,23 +337,14 @@ public class DsMenuViewTest {
 
   @Test
   public void launcherCanLayOutOnWideAndCompactScreens() throws Exception {
-    Activity activity =
-        Robolectric.buildActivity(io.github.afsenovilla.ashdroid.launcher.LauncherActivity.class)
-            .create()
-            .get();
-    java.lang.reflect.Method render = activity.getClass().getDeclaredMethod("render");
-    render.setAccessible(true);
-    render.invoke(activity);
-    View root = activity.getWindow().getDecorView();
-    for (int[] size : new int[][] {{1920, 1080}, {1080, 1240}}) {
-      root.measure(
-          View.MeasureSpec.makeMeasureSpec(size[0], View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(size[1], View.MeasureSpec.EXACTLY));
-      root.layout(0, 0, size[0], size[1]);
-      Bitmap image = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
-      root.draw(new Canvas(image));
-      save("launcher-" + size[0] + ".png", image);
+    for (int[] size : new int[][] {{1920,1080},{1080,1240}}) {
+      RuntimeEnvironment.setQualifiers(size[0]>size[1]?"w960dp-h540dp-land":"w540dp-h620dp-port");
+      Activity activity=Robolectric.buildActivity(io.github.afsenovilla.ashdroid.launcher.LauncherActivity.class).create().get();
+      java.lang.reflect.Method render=activity.getClass().getDeclaredMethod("render");render.setAccessible(true);render.invoke(activity);
+      View root=activity.getWindow().getDecorView();
+      root.measure(View.MeasureSpec.makeMeasureSpec(size[0],View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(size[1],View.MeasureSpec.EXACTLY));
+      root.layout(0,0,size[0],size[1]);Bitmap image=Bitmap.createBitmap(size[0],size[1],Bitmap.Config.ARGB_8888);root.draw(new Canvas(image));
+      save("launcher-"+size[0]+".png",image);assertNotNull(root);activity.finish();
     }
-    assertNotNull(root);
   }
 }

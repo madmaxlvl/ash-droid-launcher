@@ -1,3 +1,15 @@
+## 0.2.8 — Companion menus, stable movement and console styling
+
+- Keep the overworld touch-menu context stable across walking steps. Defer a tapped action until a legal stationary frame; cancel it when dialogue, events, battle or game restrictions intervene.
+- Keep original top-screen prompts, Options, pause/battle windows and naming sprites visible alongside bottom-screen controls. Touch choices update the game's own selection. Party/bag contextual choices also create the original native command window.
+- Retain the game's original naming loop and physical cursor. Bottom touch keys use its helper; an optional PAD toggle lets physical controls navigate the bottom keyboard instead.
+- Retain the last bottom-screen snapshot during long game frames, show a loading status, discard pending commands and reject stale taps until the heartbeat resumes. Coalesce queued Android redraws.
+- Add a native, versioned app-private filename index validated against mounted sources and directory timestamps; fall back to live scans on changes, corruption or cache failure. Use indexed filename-prefix searches and stop when a resource decoder accepts. Live misses can read newly downloaded resources.
+- Add original navy/pearl/teal launcher and touch styling, layered panels, edition cards, geometric console artwork and bounded touch/scene feedback. No proprietary DS artwork is bundled.
+- Preserve package, signing identity, original script backups, selected game directories, settings and saves. Add movement, real naming-loop coexistence, retained-loading, redraw and cache-validation regressions.
+
+See [0.2.8 notes and acceptance checklist](docs/DS-0.2.8.md). Hardware flicker, loading gains and visual behavior remain pending Thor testing.
+
 ## 0.2.7 — UnrealTime recovery and bottom-screen game choices
 
 - Replace the early prepended overworld update with a small inline notification. Reproduced 0.2.6's repeating `UnrealTime.rb` / `PFDField026#update` stack overflow before this change; test the actual clock and map scripts together afterward.

@@ -10,6 +10,7 @@ import io.github.afsenovilla.ashdroid.launcher.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Same view for every snapshot. Slow removable-media I/O never blocks Android's UI thread. */
 final class FusionSceneSurface implements PfdRuntime.Receiver {
@@ -27,7 +28,8 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   private final String token = UUID.randomUUID().toString();
   private final Map<String, Bitmap> icons = new LinkedHashMap<>();
   private final Set<String> requested = new HashSet<>();
-  private volatile boolean running, blocked;
+  private volatile boolean running, blocked, stalled;
+  private final AtomicBoolean drawScheduled = new AtomicBoolean();
   private volatile DsMenuState state = DsMenuState.idle();
   private DsMenuState displayed = DsMenuState.idle();
   private volatile long heartbeat;
@@ -98,22 +100,37 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
       DsMenuState next = DsMenuState.parse(fields, token, System.currentTimeMillis());
       if (next == null) return;
       heartbeat = SystemClock.elapsedRealtime();
+      boolean wasStalled = stalled;
+      stalled = false;
       DsMenuState previous = state;
       state = next;
       if (!previous.mode.equals(next.mode) && worker != null) {
         worker.post(() -> StartupReport.mark(activityContext, "PFD026 JNI scene " + next.mode));
       }
-      if (!previous.same(next)) {
+      if (!previous.same(next) || wasStalled) {
         blocked = false;
-        ui.post(() -> { if (running) { displayed = state; view.busy(false); view.update(displayed); } });
+        scheduleDraw();
       }
     } catch (RuntimeException e) { android.util.Log.w("PokeFusionDS", "Invalid native scene message", e); }
+  }
+
+  private void scheduleDraw() {
+    if (!drawScheduled.compareAndSet(false, true)) return;
+    ui.post(() -> {
+      drawScheduled.set(false);
+      if (!running) return;
+      displayed = state;
+      view.busy(blocked);
+      view.loading(stalled);
+      view.update(displayed);
+    });
   }
 
   void stop() {
     running = false;
     PfdRuntime.stop(this);
     blocked = false;
+    stalled = false;
     if (worker != null) {
       worker.removeCallbacksAndMessages(null);
       thread.quitSafely();
@@ -137,9 +154,10 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
 
   private void tick() {
     long now = SystemClock.elapsedRealtime();
-    if (!state.mode.equals("idle") && now - heartbeat > 3000) {
-      state = DsMenuState.idle();
-      ui.post(() -> { if (running) { displayed = DsMenuState.idle(); view.update(displayed); } });
+    if (!state.mode.equals("idle") && now - heartbeat > 3000 && !stalled) {
+      stalled = true;
+      PfdRuntime.discardPending(token);
+      scheduleDraw();
     }
     if (blocked && now - lastCommand > 500) {
       blocked = false;
@@ -149,7 +167,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
 
   private void send(String op, String arg) {
     DsMenuState current = displayed;
-    if (!running || current.context.isEmpty() || !state.context.equals(current.context)) return;
+    if (!running || stalled || current.context.isEmpty() || !state.context.equals(current.context)) return;
     boolean typing = op.equals("char") || op.equals("delete");
     long now = SystemClock.elapsedRealtime();
     if (!typing && (blocked || now - lastCommand < 180)) return;

@@ -100,7 +100,7 @@ reset.call([[['choose','-1'],['choose','9'],['choose','1']]], [[Input::DOWN,Inpu
 result=pbShowCommands(nil,['Easy','Normal','Hard'],0)
 raise 'Prompt index validation or touch/physical precedence failed' unless result==1 && Window_DrawableCommand.last.index==1
 checks+=1
-raise 'Top command window stayed visible or was not disposed' unless !Window_DrawableCommand.last.visible && Window_DrawableCommand.last.disposed?
+raise 'Top command window was hidden or not disposed by the game' unless Window_DrawableCommand.last.visible && Window_DrawableCommand.last.disposed?
 checks+=1
 raise 'Mandatory choices exposed cancel' unless PFDNative.packets.any? { |p| p[2]=='prompt' && p[7]=='0' }
 checks+=1
@@ -157,7 +157,7 @@ raise 'Native option setters did not receive actual values' unless saved=={diffi
 checks+=1
 raise 'Game submenu trigger did not run exactly once' unless opened==1
 checks+=1
-raise 'Settings were shown as a generic top-screen menu' unless PFDNative.packets.any? { |p| p[2]=='settings' && p.any? { |s| s.include?('Difficulty') && s.include?('Normal') } } && !window.visible
+raise 'Settings must remain visible on top and be mirrored as structured bottom options' unless PFDNative.packets.any? { |p| p[2]=='settings' && p.any? { |s| s.include?('Difficulty') && s.include?('Normal') } } && window.visible
 checks+=1
 raise 'Finished settings context remained active' unless PFDNative.packets.last[2]=='idle'
 checks+=1

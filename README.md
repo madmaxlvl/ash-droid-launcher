@@ -1,19 +1,20 @@
-> **0.2.6 Thor test update:** viewport recovery, native game-state transport, real battle/move/target input, a Black/White-inspired keyboard, and speed/fit controls. [Details and hardware checklist](docs/DS-0.2.6.md). Physical testing is required; a successful build does not verify gameplay.
-
 # PokéFusionDS
 
-An Android ARM64 mkxp-z application for Pokémon Infinite Fusion Kanto and Hoenn, targeting the AYN Thor.
+An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.2.4 reached gameplay on an AYN Thor using an existing game folder, as reported by the owner.** Version 0.2.5 adds game-backed DS touch menus and display routing; its new game integration still requires Thor testing. Custom battle, fusion, Pokédex and Pokémon summary pages remain unfinished.
+**0.2.8 is a Thor test release:** stable overworld touch-menu context while walking, original top menus alongside bottom controls, an original navy/pearl visual refresh, and native filename-index caching. [Changes, limitations and checklist](docs/DS-0.2.8.md).
 
 ## Downloads and testing
 
-Use the [GitHub releases](https://github.com/madmaxlvl/ash-droid-launcher/releases) and read the [0.2.5 changes and verification checklist](docs/DS-0.2.5.md). Historical runtime and signing findings are in the [0.2.4 recovery notes](docs/RECOVERY-0.2.4.md).
+[Download PokeFusionDS-0.2.8.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.8/PokeFusionDS-0.2.8.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
-- `PokeFusionDS-0.2.5.apk` retains `com.pokefusionds.player` and the published 0.2.4 recovery signing certificate. Install it over that 0.2.4 build; keep the existing game folder and saves.
-- Enable **DS touch menus** for the game-backed field, pause, party, bag, contextual-choice and naming interfaces. Use **Screen arrangement** for manual display selection.
-- If still using 0.2.3, keep it installed: its old signing key is unavailable. Read the recovery notes before migration; the separate 0.2.4 Recovery Test package can coexist with it.
-- Games and proprietary game assets are not bundled. Existing extracted installations can be linked without downloading them again.
+- Install the published APK over the standard-package 0.2.4–0.2.7 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+- Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
+- The first launch after an app/game/resource change may still need a full filename scan. Later launches can reuse an app-private index. Game scenes are not run or saves advanced before Play.
+- The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. New 0.2.8 behavior still needs physical Thor verification; passing CI does not prove gameplay stability.
+- Custom fusion, complete Pokédex/summary and Pokégear screens remain unfinished. These functions retain their original game interfaces.
+- Games, ROMs and proprietary game assets are not bundled. Existing extracted microSD installations can be used directly.
+- If still on 0.2.3, read the [signing and migration notes](docs/RECOVERY-0.2.4.md) first: its old key differs. Do not uninstall it without a verified backup.
 
 ## Source layout
 

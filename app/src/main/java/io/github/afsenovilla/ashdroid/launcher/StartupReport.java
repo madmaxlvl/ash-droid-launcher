@@ -26,6 +26,14 @@ public final class StartupReport {
 
     public static void begin(Context c, File game) {
         try {
+            try {
+                File indexDir = new File(c.getCacheDir(), "game-path-index");
+                if (!indexDir.isDirectory() && !indexDir.mkdirs()) throw new IOException("Cannot create resource index cache");
+                Os.setenv("PFD_PATH_CACHE", new File(indexDir, GameLibrary.active(c) + ".index").getPath(), true);
+            } catch (Exception cacheFailure) {
+                Os.unsetenv("PFD_PATH_CACHE");
+                Log.w("PokeFusionDS", "Resource index cache unavailable; using live scan", cacheFailure);
+            }
             File current = file(c, false);
             if (current.isFile()) Os.rename(current.getPath(), file(c, true).getPath());
             ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();

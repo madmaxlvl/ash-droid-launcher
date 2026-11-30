@@ -5,7 +5,6 @@ module PFDOptions027
   def self.input(window, options)
     return nil unless defined?(PFDScene)
     available = PFDScene.ready?
-    window.visible = !available
     return nil unless available && window.active
     ctx = window.instance_variable_get(:@pfd_option_context)
     if !ctx || ctx != PFDScene.last_context
@@ -37,7 +36,6 @@ module PFDOptions027
     description = selected < options.length ? options[selected].description : ''
     description = description[window[selected]] if description.is_a?(Array)
     delivered = PFDScene.publish('settings', ctx, selected, 'Options', options.length + 1, offset, PFDScene.label(description), *rows)
-    window.visible = !delivered
     return nil unless delivered
     PFDScene.actions(ctx).each do |op, value|
       if op == 'back'
@@ -63,7 +61,6 @@ module PFDOptions027
     end
     nil
   rescue StandardError => error
-    window.visible = true
     PFDScene.warn_once('options', error)
     nil
   end

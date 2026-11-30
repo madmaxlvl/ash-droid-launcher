@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
 public final class FusionSceneBridge {
-  private static final String MARK = "# PFD_SCENE_027", PREFIX = "# PFD_SCENE_0";
+  private static final String MARK = "# PFD_SCENE_028", PREFIX = "# PFD_SCENE_0";
   private static final String[] PATHS = {
     "Data/Scripts/003_Game processing/002_Scene_Map.rb",
     "Data/Scripts/016_UI/001_UI_PauseMenu.rb",

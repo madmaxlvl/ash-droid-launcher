@@ -256,10 +256,22 @@ public class LauncherActivity extends Activity
     }
 
     private void renderWelcome() {
-        mRoot.addView(mUi.title("PokéFusionDS"));mRoot.addView(mUi.accent("YOUR INFINITE FUSION LIBRARY"));mRoot.addView(mUi.small("Dual-screen player · "+io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME));mRoot.addView(mUi.small("Choose an edition or link a game you already have."));
-        addGameCards(mRoot);mRoot.addView(mUi.button("Import a game ZIP",v->pickZip()));mRoot.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));addFusionLibrary(mRoot);
+        mRoot.addView(mUi.hero("YOUR INFINITE FUSION LIBRARY"));
+        mRoot.addView(mUi.small("Choose an edition or link a game you already have."));
+        if(getResources().getConfiguration().screenWidthDp>=700) {
+            LinearLayout cards=mUi.row();
+            for(GameLibrary.Game game:GameLibrary.Game.values()) {
+                View card=gameCard(game);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+                lp.setMargins(0,mUi.dp(10),game==GameLibrary.Game.KANTO?mUi.dp(14):0,mUi.dp(16));card.setLayoutParams(lp);cards.addView(card);
+            }
+            mRoot.addView(cards);
+        } else addGameCards(mRoot);
+        mRoot.addView(mUi.button("Import a game ZIP",v->pickZip()));mRoot.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));addFusionLibrary(mRoot);
     }
-    private void addGameCards(LinearLayout parent) { for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xff245c9f:0xff287e72,v->showFusionGame(game))); }
+    private View gameCard(GameLibrary.Game game) {
+        return mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xff245c9f:0xff287e72,v->showFusionGame(game));
+    }
+    private void addGameCards(LinearLayout parent) { for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(gameCard(game)); }
 
     private void renderMain()
     {
@@ -273,14 +285,8 @@ public class LauncherActivity extends Activity
         left.setPadding(0,0,wide?mUi.dp(24):0,mUi.dp(12));
         left.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
 
-        TextView title = mUi.title("PokéFusionDS");
         String verified = GameInstaller.verifiedRelease(this);
-        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
-
-        left.addView(title);
-        left.addView(mUi.accent(GameLibrary.active(this).equals("hoenn")?"INFINITE FUSION · HOENN":GameLibrary.active(this).equals("kanto")?"INFINITE FUSION · KANTO":GameInstaller.gameTitle(this)));
-        left.addView(mUi.small(getString(R.string.launcher_title) + "  ·  v"
-                + io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME));
+        left.addView(mUi.hero(GameLibrary.active(this).equals("hoenn")?"INFINITE FUSION · HOENN":GameLibrary.active(this).equals("kanto")?"INFINITE FUSION · KANTO":GameInstaller.gameTitle(this)));
         left.addView(mUi.small(verified != null
                 ? getString(R.string.game_verified, verified) : getString(R.string.game_unverified)));
 

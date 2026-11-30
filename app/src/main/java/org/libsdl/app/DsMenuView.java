@@ -3,6 +3,7 @@ package org.libsdl.app;
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
+import android.os.SystemClock;
 import java.util.*;
 
 /**
@@ -15,15 +16,29 @@ public final class DsMenuView extends View {
     Bitmap icon(String id);
   }
 
-  private static final int INK = 0xff2a3d52, BLUE = 0xff245c9f, RED = 0xffd34e5b, EDGE = 0xff899bac;
+  private static final int INK = 0xff22354e, BLUE = 0xff177d9b, RED = 0xffee586b, EDGE = 0xff9db7c9;
   private final Paint p = new Paint();
+  private final Matrix gradientMatrix = new Matrix();
+  private final LinearGradient pearl = new LinearGradient(0,0,0,1,new int[]{0xffffffff,0xffedf5fc},null,Shader.TileMode.CLAMP);
+  private final LinearGradient selected = new LinearGradient(0,0,0,1,new int[]{0xffe4fbff,0xffcce8f5},null,Shader.TileMode.CLAMP);
+  private final LinearGradient disabled = new LinearGradient(0,0,0,1,new int[]{0xffe5edf3,0xffd8e3ed},null,Shader.TileMode.CLAMP);
+  private final LinearGradient header = new LinearGradient(0,0,1,1,new int[]{0xff172d49,0xff285578},null,Shader.TileMode.CLAMP);
+  private final LinearGradient backdrop = new LinearGradient(0,0,1,1,new int[]{0xffeaf4fb,0xffcddfe9},null,Shader.TileMode.CLAMP);
+  private final LinearGradient[] commandTints = {
+    new LinearGradient(0,0,0,1,new int[]{0xfffff8f8,0xfffce4e9},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xfffffcf2,0xfff8ebce},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xfff5fffc,0xffd8f2e9},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xfff6fbff,0xffdcebf8},null,Shader.TileMode.CLAMP)
+  };
+  private final RectF rippleBounds = new RectF();
+  private long rippleStart = -1000, sceneStart = -1000;
   private final ArrayList<Hit> hits = new ArrayList<>();
   private final Typeface font;
   private Listener listener;
   private DsMenuState state = DsMenuState.idle();
   private float scale = 1;
   private int pressed = -1, hover = -1, pointer = -1, keyFocus, page;
-  private boolean upper = true, symbols, busy;
+  private boolean upper = true, symbols, busy, loading, keyboardController;
   private int keyboardTab, extraPage, speedPercent = 100, fitMode;
   private boolean speedAvailable;
   private String diagnostic = "Start or load a game to connect the menus";
@@ -77,9 +92,11 @@ public final class DsMenuView extends View {
     busy = value;
     invalidate();
   }
+  public void loading(boolean value) { loading = value; invalidate(); }
 
   public void update(DsMenuState next) {
     if (!state.context.equals(next.context) || !state.mode.equals(next.mode)) {
+      sceneStart = SystemClock.uptimeMillis();
       hits.clear();
       pressed = hover = -1;
       pointer = -1;
@@ -107,7 +124,7 @@ public final class DsMenuView extends View {
   private void rect(Canvas c, RectF r, int color, float radius) {
     p.setStyle(Paint.Style.FILL);
     p.setColor(color);
-    p.setAntiAlias(false);
+    p.setAntiAlias(true);
     c.drawRoundRect(r, radius, radius, p);
   }
 
@@ -120,30 +137,52 @@ public final class DsMenuView extends View {
     c.drawText(s, x, y, p);
   }
 
+  private void gradient(Canvas c, RectF r, LinearGradient shader, float radius) {
+    gradientMatrix.setScale(r.width(),r.height());
+    gradientMatrix.postTranslate(r.left,r.top);
+    shader.setLocalMatrix(gradientMatrix);
+    p.setStyle(Paint.Style.FILL); p.setAlpha(255); p.setAntiAlias(true); p.setShader(shader);
+    c.drawRoundRect(r,radius,radius,p); p.setShader(null);
+  }
+
   private void frame(Canvas c, RectF r, boolean active, boolean enabled) {
-    rect(c, new RectF(r.left, r.top + 2, r.right, r.bottom + 2), 0xffa3aebc, 6);
-    rect(c, r, active ? BLUE : EDGE, 6);
-    rect(
-        c,
-        new RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1),
-        enabled ? (active ? 0xffe0efff : 0xfffafcfe) : 0xffdce3ea,
-        5);
-    rect(c, new RectF(r.left + 5, r.top + 2, r.right - 5, r.top + 3), Color.WHITE, 0);
-    rect(c, new RectF(r.left + 5, r.bottom - 4, r.right - 5, r.bottom - 2), 0xffd1dce7, 0);
+    rect(c,new RectF(r.left,r.top+2,r.right,r.bottom+3),0x20708aa6,8);
+    rect(c,r,active ? BLUE : 0xffb3c9d9,8);
+    gradient(c,new RectF(r.left+1,r.top+1,r.right-1,r.bottom-1),enabled ? active ? selected : pearl : disabled,7);
+    rect(c,new RectF(r.left+8,r.top+2,r.right-8,r.top+3),0xccffffff,1);
     if (active) {
-      rect(c, new RectF(r.left + 2, r.top + 6, r.left + 5, r.bottom - 6), RED, 0);
-      rect(c, new RectF(r.right - 5, r.top + 6, r.right - 2, r.bottom - 6), RED, 0);
+      rect(c,new RectF(r.left+2,r.top+6,r.left+5,r.bottom-6),RED,1);
+      rect(c,new RectF(r.right-5,r.top+6,r.right-2,r.bottom-6),RED,1);
+    }
+  }
+
+  private void motion(Canvas c) {
+    long now=SystemClock.uptimeMillis();
+    float age=(now-rippleStart)/220f;
+    if(age>=0 && age<1) {
+      c.save();c.clipRect(rippleBounds);
+      p.setColor(0xff2baec4);p.setAlpha((int)(45*(1-age)));p.setStyle(Paint.Style.FILL);
+      c.drawCircle(rippleBounds.centerX(),rippleBounds.centerY(),rippleBounds.width()*.7f*age,p);
+      p.setAlpha(255);c.restore();postInvalidateOnAnimation();
+    }
+    float scene=(now-sceneStart)/260f;
+    if(scene>=0 && scene<1) {
+      float width=getWidth()/scale;
+      rect(c,new RectF(15,35,15+(width-30)*scene,36),0xff28b8c9,1);
+      postInvalidateOnAnimation();
     }
   }
 
   private boolean active(int index, int actual) {
-    return index == (pressed >= 0 ? pressed : hover >= 0 ? hover : naming() ? keyFocus : actual);
+    return index == (pressed >= 0 ? pressed : hover >= 0 ? hover : naming() && keyboardController ? keyFocus : actual);
   }
 
   private void button(
       Canvas c, RectF r, String label, String op, String arg, boolean enabled, int actual) {
     int i = hits.size();
     hits.add(new Hit(r, op, arg, enabled));
+    if (naming() && !keyboardController && state.fields.length > 5)
+      actual = (op.equals("char") ? arg.equals(state.fields[5]) : op.equals(state.fields[5])) ? i : -1;
     frame(c, r, active(i, actual), enabled || (busy && !op.equals("runtime-speed")));
     float size = Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f);
     text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled || (busy && !op.equals("runtime-speed")) ? INK : 0xff67788b, true);
@@ -213,6 +252,9 @@ public final class DsMenuView extends View {
             new RectF(x - size * .11f, y - size * .3f, x + size * .11f, y - size * .16f),
             0xffeef2f7,
             1);
+        rect(c,new RectF(x-size*.3f,y-size*.22f,x+size*.3f,y+size*.02f),0xffd2a16b,3);
+        rect(c,new RectF(x-size*.18f,y+size*.12f,x+size*.18f,y+size*.32f),0xff9b6e40,2);
+        rect(c,new RectF(x-size*.035f,y-size*.13f,x+size*.035f,y+size*.07f),0xffffe0a9,1);
       } else if (id.equals("POKEDEX")) {
         rect(c, new RectF(x - size * .3f, y - size * .4f, x + size * .3f, y + size * .4f), RED, 3);
         rect(
@@ -220,6 +262,9 @@ public final class DsMenuView extends View {
             new RectF(x - size * .18f, y - size * .2f, x + size * .18f, y + size * .13f),
             0xffc9e0f1,
             1);
+        rect(c,new RectF(x-size*.18f,y+size*.22f,x+size*.04f,y+size*.26f),0xffa3354a,1);
+        p.setColor(0xfff6fcff);c.drawCircle(x-size*.13f,y-size*.30f,size*.055f,p);
+        p.setColor(0xff52bdde);c.drawCircle(x-size*.13f,y-size*.30f,size*.032f,p);
       } else if (id.equals("SAVE")) {
         rect(
             c,
@@ -298,16 +343,23 @@ public final class DsMenuView extends View {
   protected void onDraw(Canvas c) {
     super.onDraw(c);
     hits.clear();
-    c.drawColor(0xffd6e0eb);
+    c.drawColor(0xffd8e8f1);
     scale = Math.max(.01f, Math.min(getWidth() / 360f, getHeight() / 240f));
     c.save();
     c.scale(scale, scale);
     float w = getWidth() / scale, h = getHeight() / scale;
-    for (int y = 0; y < h; y += 8) rect(c, new RectF(0, y, w, y + 1), 0xffcbd5e1, 0);
-    rect(c, new RectF(6, 6, w - 6, h - 6), EDGE, 8);
-    rect(c, new RectF(7, 7, w - 7, h - 7), 0xffedf2f8, 7);
-    ball(c, 24, 21, 9);
-    text(c, edition, 40, 26, 17, BLUE, false);
+    gradient(c,new RectF(0,0,w,h),backdrop,0);
+    p.setColor(0x14658fab);p.setStrokeWidth(.5f);
+    for(float x=-h;x<w;x+=22)c.drawLine(x,0,x+h,h,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x1a699db6);
+    c.drawCircle(w-50,h*.60f,72,p);c.drawCircle(w-50,h*.60f,51,p);p.setStyle(Paint.Style.FILL);
+    rect(c,new RectF(6,7,w-6,h-4),0x1855738b,12);
+    rect(c,new RectF(6,6,w-6,h-6),0xbfeef5fa,11);
+    gradient(c,new RectF(6,6,w-6,35),header,10);
+    rect(c,new RectF(6,25,w-6,35),0xff21435f,0);
+    ball(c,24,21,9);
+    text(c,edition,40,26,17,0xfff4fbff,false);
+    rect(c,new RectF(w-77,12,w-12,30),0xff31617c,8);
     text(
         c,
         naming()
@@ -316,7 +368,7 @@ public final class DsMenuView extends View {
         w - 42,
         24,
         11,
-        BLUE,
+        0xffb8f2f6,
         true);
     rect(c, new RectF(15, 35, w - 15, 36), 0xffbbcbdc, 0);
     if (naming()) keyboard(c, w, h);
@@ -337,7 +389,9 @@ public final class DsMenuView extends View {
     rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
     button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
     button(c, new RectF(w - 105, h - 23, w - 16, h - 5), fitMode == 0 ? "FIT SCREEN" : "STRETCH", "runtime-fit", "", true, -1);
-    text(c, busy ? "CONFIRMING" : naming() ? "TEXT ENTRY" : "TOUCH MENU", w / 2, h - 11, 9, 0xff5d728a, true);
+    if (naming()) button(c, new RectF(110,h-23,w-110,h-5),keyboardController ? "PAD: TOUCH" : "PAD: TOP","keyboard-pad","",true,-1);
+    else text(c, loading ? "GAME LOADING" : busy ? "CONFIRMING" : "TOUCH MENU", w / 2, h - 11, 9, 0xff5d728a, true);
+    motion(c);
     c.restore();
   }
 
@@ -488,13 +542,20 @@ public final class DsMenuView extends View {
         r = new RectF(19 + i % 2 * cw, 64 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 60 + (i / 2 + 1) * ch);
         int n = hits.size();
         hits.add(new Hit(r, "choose", "" + i, !busy));
-        frame(c, r, active(n, state.number(0, -1)), true);
-        int accent = new int[] {RED, 0xffc7a052, 0xff4c9f87, BLUE}[i % 4];
-        float size = Math.min(i == 0 ? 42 : 28, r.height() * .42f);
+        boolean chosen=active(n,state.number(0,-1));
+        frame(c,r,chosen,true);
+        int accent=new int[]{RED,0xffbd903e,0xff319878,BLUE}[i%4];
+        gradient(c,new RectF(r.left+6,r.top+4,r.right-6,r.bottom-7),commandTints[i%4],6);
+        c.save();c.clipRect(r.left+6,r.top+4,r.right-6,r.bottom-7);
+        float ring=Math.min(r.width(),r.height())*.45f;
+        p.setColor((accent&0x00ffffff)|0x18000000);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);
+        c.drawCircle(r.right-8,r.top+8,ring,p);c.drawCircle(r.right-8,r.top+8,ring*.7f,p);
+        p.setStyle(Paint.Style.FILL);c.restore();
+        float size=Math.min(regular?54:32,r.height()*.48f);
         String id = !regular ? "MENU" : i == 0 ? "FIGHT" : i == 1 ? "BAG" : i == 2 ? "POKEMON" : "RUN";
         icon(c, id, r.centerX(), r.centerY() - 10, size, true);
         String label = state.fields[i + 3];
-        text(c, label, r.centerX(), r.bottom - 12, Math.min(i == 0 ? 20 : 14, (r.width() - 12) / Math.max(1, label.length()) * 1.65f), INK, true);
+        text(c, label, r.centerX(), r.bottom - 12, Math.min(18, (r.width() - 12) / Math.max(1, label.length()) * 1.65f), INK, true);
         rect(c, new RectF(r.left + 8, r.bottom - 6, r.right - 8, r.bottom - 4), accent, 0);
       }
       if (state.number(2, 0) == 1) button(c, new RectF(19, h - 52, w - 19, h - 30), "BACK", "back", "", !busy, -1);
@@ -512,7 +573,11 @@ public final class DsMenuView extends View {
         boolean selected = pressed >= 0 || hover >= 0 ? active(n, -1) : state.number(0, -1) == i;
         frame(c, r, selected, usable);
         text(c, move[0].length() > 20 ? move[0].substring(0, 19) + "…" : move[0], r.centerX(), r.top + 21, 14, usable ? INK : EDGE, true);
-        text(c, move[1] + "   PP " + move[2] + "/" + move[3], r.centerX(), r.bottom - 12, 10, usable ? BLUE : EDGE, true);
+        int type=typeColor(move[1]);
+        rect(c,new RectF(r.left+9,r.bottom-24,r.left+Math.min(69,r.width()*.43f),r.bottom-8),usable?type:EDGE,7);
+        text(c,move[1],r.left+Math.min(39,r.width()*.24f),r.bottom-13,8,Color.WHITE,true);
+        String pp="PP "+move[2]+"/"+move[3];
+        text(c,pp,r.right-11-pp.length()*5,r.bottom-13,10,usable?BLUE:EDGE,false);
       }
       float bw = (w - 38) / 3;
       button(c, new RectF(19, h - 54, 15 + bw, h - 30), "BACK", "back", "", !busy, -1);
@@ -704,6 +769,20 @@ public final class DsMenuView extends View {
     text(c, label, r.centerX(), r.centerY() + 4, 12, enabled ? BLUE : EDGE, true);
   }
 
+  private int typeColor(String type) {
+    switch(type.toUpperCase(Locale.ROOT)) {
+      case "FIRE":return 0xffd76d45;case "WATER":return 0xff4b8fc6;
+      case "GRASS":return 0xff6b9d54;case "ELECTRIC":return 0xffb99a32;
+      case "ICE":return 0xff57a7ae;case "FIGHTING":return 0xffb75a53;
+      case "POISON":return 0xff9660a2;case "GROUND":return 0xffaa8d55;
+      case "FLYING":return 0xff8b83ba;case "PSYCHIC":return 0xffd06789;
+      case "BUG":return 0xff8e9d42;case "ROCK":return 0xff9b8c57;
+      case "GHOST":return 0xff776590;case "DRAGON":return 0xff7461bc;
+      case "DARK":return 0xff6f655e;case "STEEL":return 0xff7f929f;
+      case "FAIRY":return 0xffbb7fa7;default:return 0xff8896a4;
+    }
+  }
+
   private int parse(String s, int fallback) {
     try {
       return Integer.parseInt(s);
@@ -721,7 +800,9 @@ public final class DsMenuView extends View {
   private void activate(int i) {
     if (i < 0 || i >= hits.size() || !hits.get(i).enabled) return;
     Hit h = hits.get(i);
+    rippleBounds.set(h.r); rippleStart=SystemClock.uptimeMillis();
     if (h.op.equals("keytab")) { keyboardTab = parse(h.arg, 0); extraPage = 0; hover = pressed = -1; hits.clear(); }
+    else if (h.op.equals("keyboard-pad")) keyboardController = !keyboardController;
     else if (h.op.equals("extra")) { extraPage++; hover = pressed = -1; hits.clear(); }
     else if (h.op.equals("case")) upper = !upper;
     else if (h.op.equals("symbols")) symbols = !symbols;
@@ -784,7 +865,7 @@ public final class DsMenuView extends View {
   }
 
   public boolean controller(int key, int repeat) {
-    if (!naming()) return false;
+    if (!naming() || !keyboardController) return false;
     if (key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_RIGHT) {
       if (!hits.isEmpty()) {
         int from = Math.min(keyFocus, hits.size() - 1), best = from;

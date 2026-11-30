@@ -23,7 +23,7 @@ module PFDScene
       return false unless token.match?(/\A[0-9a-f-]{36}\z/)
       if @session != token
         @session = token
-        @last = @field = @pending = nil
+        @last = @field = @pending = @field_request = nil
       end
       @available = true
     rescue StandardError
@@ -33,7 +33,7 @@ module PFDScene
       @warnings ||= {}
       return if @warnings[stage]
       @warnings[stage] = true
-      message = "PFD027 adapter #{stage}: #{error.class}: #{error.message}\n"
+      message = "PFD028 adapter #{stage}: #{error.class}: #{error.message}\n"
       message += Array(error.backtrace).first(12).join("\n") + "\n"
       warn message
       path = ENV['PFD_SESSION_LOG']
@@ -74,7 +74,6 @@ module PFDScene
     def command_input(window, commands, cancel = 0, help = '')
       return nil unless window && commands.is_a?(Array) && !commands.empty?
       available = ready?
-      window.visible = !available
       return nil unless available
       ctx = window.instance_variable_get(:@pfd_command_context)
       if !ctx || ctx != @last_context
@@ -83,7 +82,6 @@ module PFDScene
       end
       allowed_cancel = cancel.is_a?(Numeric) && cancel != 0
       delivered = publish('prompt', ctx, window.index, label(help), allowed_cancel ? '1' : '0', *commands.map { |s| label(s) })
-      window.visible = !delivered
       return nil unless delivered
       actions(ctx).each do |op, value|
         if op == 'back' && allowed_cancel
@@ -95,7 +93,6 @@ module PFDScene
       end
       nil
     rescue StandardError => error
-      window.visible = true if window
       warn_once('choice prompt', error)
       nil
     end
@@ -124,8 +121,12 @@ module PFDScene
     end
     def field(scene)
       return unless ready?
-      return if $game_temp && $game_temp.respond_to?(:in_battle) && $game_temp.in_battle
-      unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_player.moving? && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
+      if $game_temp && $game_temp.respond_to?(:in_battle) && $game_temp.in_battle
+        @field_request = @field = nil
+        return
+      end
+      unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
+        @field_request = nil
         if @field; @field = nil; idle; end
         return
       end
@@ -142,10 +143,17 @@ module PFDScene
       publish('field', @field, *items)
       actions(@field).each do |op, value|
         next unless op == 'open' && items.any? { |item| item.split('|', 2)[0] == value }
-        @pending = value == 'MENU' ? nil : value
-        @field = nil
-        $game_temp.menu_calling = $game_temp.menu_beep = true
+        @field_request ||= value
         break
+      end
+      # A touch during a step waits for a legal stationary frame. Walking never
+      # clears the visible grid or changes its context. Events cancel the request.
+      if @field_request && !$game_player.moving?
+        if items.any? { |item| item.split('|', 2)[0] == @field_request }
+          @pending = @field_request == 'MENU' ? nil : @field_request
+          $game_temp.menu_calling = $game_temp.menu_beep = true
+        end
+        @field_request = @field = nil
       end
     rescue StandardError => error
       warn_once('field', error)
@@ -153,27 +161,39 @@ module PFDScene
     def menu_fields(commands)
       commands.map { |cmd| text = cmd.to_s; "#{text[/<icon=menuIcons\/([A-Z]+)>/, 1] || 'MENU'}|#{text.gsub(/<[^>]*>/, '').strip}" }
     end
-    def choose_commands(help, commands, selected = 0)
+    def choose_commands(help, commands, selected = 0, helpwindow = nil)
       return nil unless ready? && !commands.empty? && commands.all? { |cmd| cmd.is_a?(String) }
       ctx = context
       selected = [[selected, 0].max, commands.length - 1].min
+      window_class = defined?(Window_CommandPokemonColor) ? Window_CommandPokemonColor : Window_CommandPokemon
+      window = window_class.new(commands)
+      window.index = selected
+      window.z = 99999
+      pbBottomRight(window)
+      if helpwindow
+        helpwindow.visible = true
+        helpwindow.resizeHeightToFit(help, Graphics.width - window.width)
+        helpwindow.text = help
+        pbBottomLeft(helpwindow)
+      end
       loop do
-        Graphics.update; Input.update; yield
-        return nil unless publish('choices', ctx, selected, safe(help), *commands.map { |cmd| safe(cmd.gsub(/<[^>]*>/, '')) })
+        Graphics.update; Input.update; window.update; yield
+        return nil unless publish('choices', ctx, window.index, safe(help), *commands.map { |cmd| safe(cmd.gsub(/<[^>]*>/, '')) })
         actions(ctx).each do |op, value|
           return -1 if op == 'back'
-          return value.to_i if op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
+          if op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
+            window.index = value.to_i
+            return window.index
+          end
         end
         return -1 if Input.trigger?(Input::BACK)
-        if Input.repeat?(Input::UP); selected = (selected - 1) % commands.length; pbPlayCursorSE
-        elsif Input.repeat?(Input::DOWN); selected = (selected + 1) % commands.length; pbPlayCursorSE
-        elsif Input.trigger?(Input::USE); pbPlayDecisionSE; return selected
-        end
+        if Input.trigger?(Input::USE); pbPlayDecisionSE; return window.index; end
       end
     rescue StandardError => error
       warn_once('commands', error)
       nil
     ensure
+      window.dispose if window && !window.disposed?
       idle
     end
   end
@@ -187,7 +207,7 @@ module PFDPause025
     window.index = $PokemonTemp.menuLastChoice
     window.top_row = 0
     ctx = PFDScene.context
-    window.visible = false
+    window.visible = true
     items = PFDScene.menu_fields(commands)
     pending = PFDScene.pending
     PFDScene.pending = nil
@@ -196,14 +216,14 @@ module PFDPause025
       return found
     end
     loop do
-      window.update; Graphics.update; Input.update; pbUpdateSceneMap
+      Graphics.update; Input.update; window.update; pbUpdateSceneMap
       ready = PFDScene.publish('menu', ctx, window.index, *items)
-      window.visible = !ready
       if ready
         PFDScene.actions(ctx).each do |op, value|
           return -1 if op == 'back'
           next unless op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
           $PokemonTemp.menuLastChoice = value.to_i
+          window.index = value.to_i
           return value.to_i
         end
       end
@@ -214,7 +234,6 @@ module PFDPause025
       end
     end
   ensure
-    window.visible = !PFDScene.ready? if window && !window.disposed?
     PFDScene.idle
   end
 end

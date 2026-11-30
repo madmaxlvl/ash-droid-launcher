@@ -9,6 +9,7 @@ end
 class PokemonParty_Scene; end
 class PokemonBag_Scene; end
 class PokemonEntryScene2
+  OK=-1; BACK=-2
   @@Characters = [[%w[A B a b] + [' '], 'Letters']]
   def pbEntry; :native; end
   def pbUpdate; end
@@ -32,6 +33,15 @@ def pbPlayCursorSE; end
 def pbPlayCancelSE; end
 def pbSEPlay(_name); end
 def pbUpdateSceneMap; end
+def pbBottomRight(_window); end
+def pbBottomLeft(_window); end
+class Window_CommandPokemonColor
+  attr_accessor :index, :z, :visible
+  def initialize(_commands); @index=0; @visible=true; end
+  def update; end
+  def disposed?; !!@disposed; end
+  def dispose; @disposed=true; end
+end
 module GameData
   module Species
     def self.icon_filename_from_pokemon(_pokemon); raise 'Optional icon unavailable'; end
@@ -96,7 +106,7 @@ Dir.mktmpdir('pfd-adapter-test') do |root|
     queue << [['choose', '-1'], ['choose', '9'], ['choose', '0x'], ['choose', '1']]
     check(scene.pbShowCommands(['First', 'Second']) == 1, 'Pause command index was not validated')
     check($PokemonTemp.menuLastChoice == 1, 'Pause choice not returned to game state')
-    check(window.visible == false, 'Native pause menu duplicates the active touch menu')
+    check(window.visible && window.index == 1, 'Top pause menu must stay visible and match the touch selection')
     queue << [['choose', '4'], ['choose', '1']]
     check(PFDScene.choose_commands('Fixture', ['Use', 'Cancel']) {} == 1, 'Context choices bypassed index bounds')
     queue << [['back', '']]
@@ -166,7 +176,7 @@ Dir.mktmpdir('pfd-adapter-test') do |root|
     naming.instance_variable_set(:@maxlength, 2)
     naming.instance_variable_set(:@helptext, 'Fixture name')
     queue << [['char', 'BAD'], ['char', 'Z'], ['done', ''], ['char', 'A'], ['char', 'b'], ['char', 'A'], ['done', '']]
-    check(naming.pbEntry == 'Ab', 'Naming ignored character/min/max constraints')
+    check(PFDNaming028.input(naming) == [:done, 'Ab'], 'Naming ignored character/min/max constraints')
   end
 end
 puts "#{$assertions} Ruby adapter assertions passed"

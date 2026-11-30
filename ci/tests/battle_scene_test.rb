@@ -55,6 +55,8 @@ Dir.mktmpdir('pfd-full-battle') do |temp|
       queue.replace([[['choose','2']]])
       raise 'Touch/physical conflict changed chosen battle command' unless scene.pbCommandMenuEx(0, ['Prompt','Fight','Bag','Pokémon','Run'], 0) == 2
       checks += 1
+      raise 'Bottom battle controls hid the original top window' unless window.visible
+      checks += 1
       Input.physical=[]
       queue.replace([[['back','']], [['choose','9'],['choose','1']]])
       raise 'First action incorrectly accepted cancel or bad index' unless scene.pbCommandMenuEx(0, ['Prompt','Fight','Bag','Pokémon','Run'], 0) == 1

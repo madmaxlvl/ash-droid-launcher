@@ -29,11 +29,18 @@ public final class GameScriptHooks {
     s = s.replace("\r\n", "\n").replace("\r", "\n");
     if (!s.contains("class PokemonEntryScene2\n"))
       throw new IOException("Unsupported naming scene");
-    return once(
+    s = once(
         s,
         "  if ($PokemonSystem.textinput==1 rescue false)   # Keyboard",
         "  if ($PokemonSystem.textinput==1 rescue false) && !(defined?(PFDScene) &&"
             + " PFDScene.ready?)   # Keyboard");
+    int begin = s.indexOf("class PokemonEntryScene2\n");
+    return s.substring(0, begin) + method(s.substring(begin), "  def pbEntry\n", "  def pbEndScene\n", new String[][] {
+      {"      pbUpdate\n", "      pbUpdate\n      pfd_entry = PFDNaming028.input(self)\n"
+          + "      if pfd_entry && pfd_entry[0] == :done\n        ret = pfd_entry[1]\n        break\n      end\n"
+          + "      next if pfd_entry\n"},
+      {"    return ret\n", "    PFDScene.idle if defined?(PFDScene)\n    return ret\n"}
+    });
   }
 
   public static String party(String s) throws IOException {
