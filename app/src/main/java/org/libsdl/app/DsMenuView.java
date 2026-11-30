@@ -95,7 +95,7 @@ public final class DsMenuView extends View {
       symbols = false;
       keyboardTab = extraPage = 0;
     }
-    if ((next.mode.equals("menu") || next.mode.equals("choices"))
+    if ((next.mode.equals("menu") || next.mode.equals("choices") || next.mode.equals("prompt"))
         && (!state.context.equals(next.context) || state.number(0,-1) != next.number(0,-1))) {
       page = Math.max(0, next.number(0,0)) / (next.mode.equals("menu") ? 9 : 6);
     }
@@ -312,7 +312,7 @@ public final class DsMenuView extends View {
         c,
         naming()
             ? "KEYBOARD"
-            : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
+            : state.mode.equals("settings") ? "OPTIONS" : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
         w - 42,
         24,
         11,
@@ -322,7 +322,8 @@ public final class DsMenuView extends View {
     if (naming()) keyboard(c, w, h);
     else if (state.mode.equals("party")) party(c, w, h);
     else if (state.mode.equals("bag")) bag(c, w, h);
-    else if (state.mode.equals("choices")) choices(c, w, h);
+    else if (state.mode.equals("choices") || state.mode.equals("prompt")) choices(c, w, h);
+    else if (state.mode.equals("settings")) settings(c, w, h);
     else if (state.mode.equals("battle") || state.mode.equals("moves") || state.mode.equals("targets") || state.mode.equals("battle_wait")) battle(c, w, h);
     else if (state.mode.equals("field") || state.mode.equals("menu")) home(c, w, h);
     else {
@@ -331,8 +332,7 @@ public final class DsMenuView extends View {
       String[] lines = diagnostic.split("\n");
       for (int i = 0; i < Math.min(3, lines.length); i++)
         text(c, lines[i].length() > 54 ? lines[i].substring(0, 53) + "…" : lines[i], w / 2, h * .48f + 18 + i * 14, 10, INK, true);
-      button(c, new RectF(20, h - 62, w / 2 - 4, h - 30), "CONFIRM", "input", "confirm", true, -1);
-      button(c, new RectF(w / 2 + 4, h - 62, w - 20, h - 30), "GAME MENU", "input", "back", true, -1);
+      button(c, new RectF(20, h - 62, w - 20, h - 30), "CONTINUE", "input", "confirm", true, -1);
     }
     rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
     button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
@@ -637,10 +637,12 @@ public final class DsMenuView extends View {
   }
 
   private void choices(Canvas c, float w, float h) {
-    if (state.fields.length < 2) return;
+    int fields = state.mode.equals("prompt") ? 3 : 2;
+    if (state.fields.length < fields) return;
+    boolean cancel = fields == 2 || state.fields[2].equals("1");
     String help = state.fields[1];
     text(c, help.length() > 44 ? help.substring(0, 43) + "…" : help, w / 2, 52, 12, BLUE, true);
-    int total = state.fields.length - 2,
+    int total = state.fields.length - fields,
         start = Math.min(page * 6, Math.max(0, (total - 1) / 6 * 6)),
         count = Math.min(6, total - start);
     float rh = Math.min(32, (h - 119) / Math.max(1, count));
@@ -648,14 +650,14 @@ public final class DsMenuView extends View {
       button(
           c,
           new RectF(23, 63 + i * rh, w - 23, 60 + (i + 1) * rh),
-          state.fields[2 + start + i],
+          state.fields[fields + start + i],
           "choose",
           "" + (start + i),
           !busy,
           state.number(0, -1) - start);
     if (total > 6) {
       button(c, new RectF(23, h - 54, 85, h - 30), "PREV", "localpage", "previous", page > 0, -1);
-      button(c, new RectF(91, h - 54, w - 91, h - 30), "BACK", "back", "", !busy, -1);
+      button(c, new RectF(91, h - 54, w - 91, h - 30), "BACK", "back", "", cancel && !busy, -1);
       button(
           c,
           new RectF(w - 85, h - 54, w - 23, h - 30),
@@ -664,7 +666,42 @@ public final class DsMenuView extends View {
           "next",
           start + 6 < total,
           -1);
-    } else button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", !busy, -1);
+    } else button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", cancel && !busy, -1);
+  }
+
+  private void settings(Canvas c, float w, float h) {
+    if (state.fields.length < 5) return;
+    text(c, state.fields[1], w / 2, 51, 14, BLUE, true);
+    int rows = Math.min(4, state.fields.length - 5);
+    float rh = Math.min(31, (h - 132) / Math.max(1, rows));
+    for (int i = 0; i < rows; i++) {
+      String[] a = state.fields[i + 5].split("\t", -1);
+      if (a.length < 6) continue;
+      int index = parse(a[0], -1), hit = hits.size();
+      boolean value = a[3].equals("value"), enabled = !a[3].equals("locked");
+      RectF r = new RectF(20, 60 + i * rh, w - (value ? 82 : 20), 57 + (i + 1) * rh);
+      hits.add(new Hit(r, value ? "option-select" : "option-open", a[0], enabled && !busy));
+      frame(c, r, active(hit, state.number(0, -1) == index ? hit : -1), enabled);
+      text(c, a[1], r.left + 8, r.centerY() + 4, Math.min(12, 195f / Math.max(1, a[1].length())), INK, false);
+      if (value) {
+        text(c, a[2], r.right - 40, r.centerY() + 4, Math.min(12, 100f / Math.max(1, a[2].length())), BLUE, true);
+        optionArrow(c, new RectF(w - 78, r.top, w - 51, r.bottom), "‹", "option-left", a[0], a[4].equals("1"));
+        optionArrow(c, new RectF(w - 47, r.top, w - 20, r.bottom), "›", "option-right", a[0], a[5].equals("1"));
+      }
+    }
+    String description = state.fields[4];
+    text(c, description.length() > 58 ? description.substring(0, 57) + "…" : description, w / 2, h - 63, 10, INK, true);
+    int offset = state.number(3, 0), total = state.number(2, 0);
+    optionArrow(c, new RectF(20, h - 54, 86, h - 30), "PREV", "option-page", "previous", offset > 0);
+    optionArrow(c, new RectF(92, h - 54, w - 92, h - 30), "BACK", "back", "", true);
+    optionArrow(c, new RectF(w - 86, h - 54, w - 20, h - 30), "NEXT", "option-page", "next", offset + 4 < total);
+  }
+
+  private void optionArrow(Canvas c, RectF r, String label, String op, String arg, boolean enabled) {
+    int i = hits.size();
+    hits.add(new Hit(r, op, arg, enabled && !busy));
+    frame(c, r, active(i, -1), enabled);
+    text(c, label, r.centerX(), r.centerY() + 4, 12, enabled ? BLUE : EDGE, true);
   }
 
   private int parse(String s, int fallback) {

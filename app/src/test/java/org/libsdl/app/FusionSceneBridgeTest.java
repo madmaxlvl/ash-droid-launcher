@@ -64,7 +64,7 @@ public class FusionSceneBridgeTest {
     String[] once = new String[paths.length];
     for (int i = 0; i < paths.length; i++) {
       once[i] = read(script(i));
-      assertTrue(once[i].contains("# PFD_SCENE_026"));
+      assertTrue(once[i].contains("# PFD_SCENE_027"));
       assertEquals(originals[i], read(root.resolve(".pfd-original/" + i + ".txt")));
     }
     FusionSceneBridge.prepare(context);
@@ -90,7 +90,7 @@ public class FusionSceneBridgeTest {
     Files.write(script(3), "# Unsupported party revision\n".getBytes("UTF-8"));
     FusionSceneBridge.prepare(context);
     assertEquals("# Unsupported party revision\n", read(script(3)));
-    assertTrue(read(script(1)).contains("# PFD_SCENE_026"));
+    assertTrue(read(script(1)).contains("# PFD_SCENE_027"));
     assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Party: native UI"));
   }
   @Test
@@ -101,7 +101,7 @@ public class FusionSceneBridgeTest {
       Files.write(script(i), expected[i]);
     }
     FusionSceneBridge.prepare(context);
-    for (int i = 0; i < paths.length; i++) assertTrue(read(script(i)).contains("# PFD_SCENE_026"));
+    for (int i = 0; i < paths.length; i++) assertTrue(read(script(i)).contains("# PFD_SCENE_027"));
     FusionSceneBridge.setEnabled(context, false);
     FusionSceneBridge.prepare(context);
     for (int i = 0; i < paths.length; i++) assertArrayEquals(expected[i], Files.readAllBytes(script(i)));
@@ -111,10 +111,32 @@ public class FusionSceneBridgeTest {
   public void unsupportedKeyboardDoesNotDisableOverworldAndBag() throws Exception {
     Files.write(script(2), "# Unsupported naming version".getBytes("UTF-8"));
     FusionSceneBridge.prepare(context);
-    assertTrue(read(script(0)).contains("# PFD_SCENE_026"));
-    assertTrue(read(script(4)).contains("# PFD_SCENE_026"));
+    assertTrue(read(script(0)).contains("# PFD_SCENE_027"));
+    assertTrue(read(script(4)).contains("# PFD_SCENE_027"));
     assertEquals("# Unsupported naming version", read(script(2)));
     assertTrue(FusionSceneBridge.status(context).contains("Keyboard: native UI"));
+  }
+
+  @Test
+  public void upgradeReplaces026HooksFromOriginalBackupsAndRetainsSaves() throws Exception {
+    Path copies = root.resolve(".pfd-original");
+    Files.createDirectories(copies);
+    for (int i = 0; i < paths.length; i++) {
+      Files.write(copies.resolve(i + ".txt"), originals[i].getBytes("UTF-8"));
+      Files.write(script(i), (originals[i] + "\n# PFD_SCENE_026\n# PFDField026 legacy hook\n").getBytes("UTF-8"));
+    }
+    FusionSceneBridge.prepare(context);
+    assertFalse(read(script(0)).contains("PFDField026"));
+    assertFalse(read(script(0)).contains("prepend"));
+    assertTrue(read(script(0)).contains("PFD map notification"));
+    for (int i = 0; i < paths.length; i++) {
+      assertTrue(read(script(i)).contains("# PFD_SCENE_027"));
+      assertEquals(originals[i], read(copies.resolve(i + ".txt")));
+    }
+    assertArrayEquals(new byte[]{1,2,3,4}, Files.readAllBytes(root.resolve("FixtureSave.rxdata")));
+    FusionSceneBridge.setEnabled(context, false);
+    FusionSceneBridge.prepare(context);
+    for (int i = 0; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
   }
 
 }

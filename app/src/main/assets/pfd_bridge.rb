@@ -33,7 +33,8 @@ module PFDScene
       @warnings ||= {}
       return if @warnings[stage]
       @warnings[stage] = true
-      message = "PFD026 adapter #{stage}: #{error.class}: #{error.message}\n"
+      message = "PFD027 adapter #{stage}: #{error.class}: #{error.message}\n"
+      message += Array(error.backtrace).first(12).join("\n") + "\n"
       warn message
       path = ENV['PFD_SESSION_LOG']
       File.open(path, 'ab') { |file| file.write(message) } if path
@@ -67,6 +68,37 @@ module PFDScene
       publish(battle ? 'battle_wait' : 'idle', context)
     end
     def safe(value); value.to_s.gsub(/[\t\r\n]/, ' '); end
+    def label(value); safe(value.to_s.gsub(/<[^>]*>/, '').gsub(/\\[cC]\[[^\]]*\]/, '')); end
+    # Shared by the game's message choices (including language/difficulty) and
+    # load menu. The native window still handles physical input and owns index.
+    def command_input(window, commands, cancel = 0, help = '')
+      return nil unless window && commands.is_a?(Array) && !commands.empty?
+      available = ready?
+      window.visible = !available
+      return nil unless available
+      ctx = window.instance_variable_get(:@pfd_command_context)
+      if !ctx || ctx != @last_context
+        ctx = context
+        window.instance_variable_set(:@pfd_command_context, ctx)
+      end
+      allowed_cancel = cancel.is_a?(Numeric) && cancel != 0
+      delivered = publish('prompt', ctx, window.index, label(help), allowed_cancel ? '1' : '0', *commands.map { |s| label(s) })
+      window.visible = !delivered
+      return nil unless delivered
+      actions(ctx).each do |op, value|
+        if op == 'back' && allowed_cancel
+          return [cancel > 0 ? cancel - 1 : cancel]
+        end
+        next unless op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
+        window.index = value.to_i
+        return [window.index]
+      end
+      nil
+    rescue StandardError => error
+      window.visible = true if window
+      warn_once('choice prompt', error)
+      nil
+    end
     def actions(ctx)
       return [] unless ready?
       now = clock
@@ -188,17 +220,6 @@ module PFDPause025
 end
 PokemonPauseMenu_Scene.prepend(PFDPause025)
 
-# Keep the active native cursor solid while the DS link is available. Selection
-# still comes from the game's index; inactive windows retain their own styling.
-module PFDSteadyCursor026
-  def update(*args)
-    if @active && @cursoropacity.is_a?(Numeric) && PFDScene.ready?
-      @cursorblink = 1
-      @cursoropacity = 247 # The original update adds 8, reaching full opacity.
-    end
-    super
-  end
-end
-[defined?(Window) ? Window : nil, defined?(SpriteWindow) ? SpriteWindow : nil].compact.each do |klass|
-  klass.prepend(PFDSteadyCursor026) if klass.instance_methods.include?(:update)
-end
+# The game's native Window/SpriteWindow update methods remain untouched. Their
+# later alias chains must not capture a prepended cursor wrapper. The touch
+# menu draws its own steady selection from the game's current index.

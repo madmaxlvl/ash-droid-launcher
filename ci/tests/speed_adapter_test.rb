@@ -31,4 +31,24 @@ Graphics.legacy_calls=0
 Graphics.update
 raise 'Original 1x wrapper was not restored' unless Graphics.legacy_calls==1 && $GameSpeed==0
 checks += 1
+module Graphics
+  class << self
+    alias pfd_test_late_update update
+    def update
+      @late_calls = (@late_calls || 0) + 1
+      pfd_test_late_update
+    end
+    attr_reader :late_calls
+  end
+end
+Graphics.renders=0
+40.times { Graphics.update }
+raise 'Late plugin alias recursed or bypassed its frame hook at 1x' unless Graphics.late_calls==40 && Graphics.renders==40
+checks += 1
+$CanToggle=true
+PFDNative.speed=200
+Graphics.renders=0
+40.times { Graphics.update }
+raise 'Late plugin alias recursed or bypassed speed control' unless Graphics.late_calls==80 && Graphics.renders==20
+checks += 1
 puts "#{checks} game speed/stacking/cutscene-lock checks passed"

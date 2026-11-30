@@ -1,3 +1,15 @@
+## 0.2.7 — UnrealTime recovery and bottom-screen game choices
+
+- Replace the early prepended overworld update with a small inline notification. Reproduced 0.2.6's repeating `UnrealTime.rb` / `PFDField026#update` stack overflow before this change; test the actual clock and map scripts together afterward.
+- Remove the global native cursor update wrapper and make speed wrapping safe for later game aliases.
+- Show actual dialogue/difficulty/language choices and the load menu on the bottom display, keeping the original window's index and cancellation rules.
+- Add real options rows, current values, bounded left/right changes and native submenu triggers; original game setters apply every change.
+- Remove the fallback Game Menu shortcut. Unsupported adapters retain native gameplay with diagnostics.
+- Upgrade reversible script patches from 0.2.6 originals without changing saves or installation paths; keep the existing package and release signer.
+- Add Kanto/Hoenn map/UnrealTime and choice/options integration regressions, plus Android touch and patch-upgrade checks. Physical Thor results remain pending for this release.
+
+See [0.2.7 recovery notes](docs/DS-0.2.7.md).
+
 ## 0.2.6 — Thor display and live battle candidate
 
 - Use actual EGL surface dimensions; keep desktop window scaling separate from Android fullscreen and game resolution.

@@ -216,6 +216,43 @@ public class DsMenuViewTest {
     assertEquals(Collections.singletonList("choose:0"),commands);
   }
 
+  @Test
+  public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
+    view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
+    Bitmap initial = draw(720,480);
+    assertEquals(0xffd34e5b, initial.getPixel(50,210));
+    tap(360,210);
+    assertEquals(Collections.singletonList("choose:1"),commands);
+    commands.clear();tap(360,395);assertTrue(commands.isEmpty());
+    view.update(new DsMenuState("prompt","123-31",new String[]{"2","Difficulty","1","Easy","Normal","Hard"}));
+    draw(720,480);tap(360,270);
+    assertEquals(Collections.singletonList("choose:2"),commands);
+    commands.clear();tap(360,395);assertEquals(Collections.singletonList("back:"),commands);
+  }
+
+  @Test
+  public void actualOptionRowsAdjustValuesOpenSubmenusAndKeepBoundsDisabled() {
+    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","3","0","Choose difficulty","0\tDifficulty\tNormal\tvalue\t1\t1","1\tSystem & Audio\t\tbutton\t0\t0","2\tConfirm\t\tdone\t0\t0"}));
+    draw(720,480);tap(650,145);
+    assertEquals(Collections.singletonList("option-right:0"),commands);commands.clear();
+    tap(300,210);assertEquals(Collections.singletonList("option-open:1"),commands);commands.clear();
+    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","2","0","Lower bound","0\tDifficulty\tEasy\tvalue\t0\t1","1\tConfirm\t\tdone\t0\t0"}));
+    Bitmap before=draw(720,480);tap(590,145);assertTrue(commands.isEmpty());
+    view.busy(true);Bitmap pending=draw(720,480);
+    assertEquals(before.getPixel(45,145),pending.getPixel(45,145));
+    view.busy(false);draw(720,480);tap(300,210);
+    assertEquals(Collections.singletonList("option-open:1"),commands);
+  }
+
+  @Test
+  public void optionPagesRetainActualIndicesAndIdleHasNoGameMenuShortcut() {
+    view.update(new DsMenuState("settings","123-33",new String[]{"9","Options","11","8","Value from the game","8\tOption eight\tOne\tvalue\t0\t1","9\tOption nine\tTwo\tvalue\t1\t1","10\tConfirm\t\tdone\t0\t0"}));
+    draw(720,480);tap(650,210);
+    assertEquals(Collections.singletonList("option-right:9"),commands);commands.clear();
+    view.update(DsMenuState.idle());draw(720,480);tap(600,395);
+    assertEquals(Collections.singletonList("input:confirm"),commands);
+  }
+
   private void save(String name, Bitmap image) throws IOException {
     File dir = new File("build/reports/ds-ui");
     dir.mkdirs();
@@ -278,6 +315,12 @@ public class DsMenuViewTest {
     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "1", "0", "Ember\tFIRE\t0\t25\t0", "Water Gun\tWATER\t12\t25\t1", "Growl\tNORMAL\t18\t40\t1", "Tackle\tNORMAL\t15\t35\t1"}));
     save("moves-square.png", draw(1080, 1240));
     save("moves-landscape.png", draw(1080, 720));
+    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","5","0","Choose the game's difficulty","0\tDifficulty\tNormal\tvalue\t1\t1","1\tVolume\t70\tvalue\t1\t1","2\tSystem & Audio\t\tbutton\t0\t0","3\tGameplay\t\tbutton\t0\t0"}));
+    save("settings-square.png",draw(1080,1240));
+    save("settings-landscape.png",draw(1080,720));
+    view.update(new DsMenuState("prompt","123-34",new String[]{"1","Choose language","0","English","Français","Español"}));
+    save("language-square.png",draw(1080,1240));
+    save("language-landscape.png",draw(1080,720));
   }
 
   @Test

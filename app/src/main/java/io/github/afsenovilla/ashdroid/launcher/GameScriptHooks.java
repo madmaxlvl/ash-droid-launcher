@@ -18,9 +18,11 @@ public final class GameScriptHooks {
     if (!s.matches("(?s).*class\\s+Scene_Map\\b.*") || !s.matches("(?s).*def\\s+update\\b.*"))
       throw new IOException("Unsupported map scene");
     if (s.indexOf("class Scene_Map") != s.lastIndexOf("class Scene_Map")) throw new IOException("Ambiguous map scene");
-    return s + "\nmodule PFDField026\n  def update(*args)\n    result = super\n"
-        + "    PFDScene.field(self) if defined?(PFDScene)\n    result\n  end\nend\n"
-        + "Scene_Map.prepend(PFDField026)\n";
+    // Later scripts (including UnrealTime) alias this method. Prepending here
+    // makes their saved alias point back through the wrapper and recurse.
+    // Keep the original method owner and insert only the bridge notification.
+    return once(s, "  def update\n", "  def update\n"
+        + "    PFDScene.field(self) if defined?(PFDScene) # PFD map notification\n");
   }
 
   public static String naming(String s) throws IOException {
@@ -70,6 +72,46 @@ public final class GameScriptHooks {
         "          elsif Input.trigger?(Input::RIGHT)\n            newpocket = itemwindow.pocket",
         "          elsif Input.trigger?(Input::RIGHT) || pfd_pocket == 'right'\n"
             + "            newpocket = itemwindow.pocket");
+  }
+
+  public static String messages(String s) throws IOException {
+    s = method(s, "def pbShowCommands(", "def pbShowCommandsWithHelp(", new String[][] {
+      {"    yield if block_given?\n", "    yield if block_given?\n"
+          + "    pfd_choice = PFDScene.command_input(cmdwindow, commands, cmdIfCancel, msgwindow ? msgwindow.text : '') if defined?(PFDScene)\n"
+          + "    if pfd_choice\n      command = pfd_choice[0]\n      break\n    end\n"},
+      {"  cmdwindow.dispose\n", "  cmdwindow.dispose\n  PFDScene.idle if defined?(PFDScene)\n"}
+    });
+    return method(s, "def pbShowCommandsWithHelp(", "def pbMessageWaitForInput(", new String[][] {
+      {"      yield if block_given?\n", "      yield if block_given?\n"
+          + "      pfd_choice = PFDScene.command_input(cmdwindow, commands, cmdIfCancel, help[cmdwindow.index]) if defined?(PFDScene)\n"
+          + "      if pfd_choice\n        command = pfd_choice[0]\n        break\n      end\n"},
+      {"    cmdwindow.dispose\n", "    cmdwindow.dispose\n    PFDScene.idle if defined?(PFDScene)\n"}
+    });
+  }
+
+  public static String options(String s) throws IOException {
+    s = once(s, "    if self.active && self.index < @options.length\n",
+        "    pfd_action = PFDOptions027.input(self, @options)\n"
+        + "    if pfd_action\n      @selected_position = self[self.index]\n"
+        + "      @mustUpdateDescription = true\n    end\n"
+        + "    if self.active && self.index < @options.length\n");
+    s = once(s, "        if Input.trigger?(Input::USE) || Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT)\n",
+        "        if (!pfd_action && (Input.trigger?(Input::USE) || Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT))) || pfd_action == :open\n");
+    s = once(s, "        if Input.repeat?(Input::LEFT)\n", "        if (!pfd_action && Input.repeat?(Input::LEFT)) || pfd_action == :left\n");
+    s = once(s, "        if Input.repeat?(Input::RIGHT)\n", "        if (!pfd_action && Input.repeat?(Input::RIGHT)) || pfd_action == :right\n");
+    return method(s, "  def pbOptions\n", "  def isConfirmedOnKeyPress\n", new String[][] {
+      {"        if Input.trigger?(Input::BACK)\n", "        if Input.trigger?(Input::BACK) || PFDOptions027.close?(@sprites[\"option\"])\n"},
+      {"    }\n  end\n", "    }\n    PFDScene.idle if defined?(PFDScene)\n    Input.update\n  end\n"}
+    });
+  }
+
+  public static String loadMenu(String s) throws IOException {
+    return method(s, "  def pbChoose(commands)\n", "  def pbEndScene\n", new String[][] {
+      {"      pbUpdate\n", "      pbUpdate\n"
+          + "      pfd_choice = PFDScene.command_input(@sprites[\"cmdwindow\"], commands, 0, _INTL(\"Your adventure\")) if defined?(PFDScene)\n"
+          + "      if pfd_choice\n        PFDScene.idle\n        return pfd_choice[0]\n      end\n"},
+      {"        return @sprites[\"cmdwindow\"].index\n", "        PFDScene.idle if defined?(PFDScene)\n        return @sprites[\"cmdwindow\"].index\n"}
+    });
   }
   private static String method(String source, String signature, String next, String[][] edits) throws IOException {
     source = source.replace("\r\n", "\n").replace("\r", "\n");

@@ -27,7 +27,7 @@ public class DsBridgeTest {
         "Ties use primary display");
     String session = "test-session";
     long time = 100000;
-    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "battle", "moves", "targets", "battle_wait"))
+    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "prompt", "settings", "battle", "moves", "targets", "battle_wait"))
       check(
           DsMenuState.parse(
                   new String[] {session, "2", mode, "123-1", "100000", "0"}, session, time)

@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
 public final class FusionSceneBridge {
-  private static final String MARK = "# PFD_SCENE_026", PREFIX = "# PFD_SCENE_0";
+  private static final String MARK = "# PFD_SCENE_027", PREFIX = "# PFD_SCENE_0";
   private static final String[] PATHS = {
     "Data/Scripts/003_Game processing/002_Scene_Map.rb",
     "Data/Scripts/016_UI/001_UI_PauseMenu.rb",
@@ -17,9 +17,12 @@ public final class FusionSceneBridge {
     "Data/Scripts/016_UI/005_UI_Party.rb",
     "Data/Scripts/016_UI/007_UI_Bag.rb",
     "Data/Scripts/011_Battle/005_Battle scene/008_Scene_Commands.rb",
-    "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb"
+    "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb",
+    "Data/Scripts/007_Objects and windows/011_Messages.rb",
+    "Data/Scripts/016_UI/015_UI_Options.rb",
+    "Data/Scripts/016_UI/013_UI_Load.rb"
   };
-  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed"};
+  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed", "Choices", "Options", "Load menu"};
   private FusionSceneBridge() {}
   public static boolean enabled(Context c) { return !new File(GameInstaller.gameDir(c), ".pfd-disable").exists(); }
   public static void setEnabled(Context c, boolean enabled) throws IOException {
@@ -74,7 +77,7 @@ public final class FusionSceneBridge {
     String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
     String slot = GameLibrary.active(c);
     if (!title.contains("infinitefusion") && !slot.equals("kanto") && !slot.equals("hoenn")) return;
-    StringBuilder report = new StringBuilder("PFD026 ").append(slot).append(" · JNI scene bridge\n");
+    StringBuilder report = new StringBuilder("PFD027 ").append(slot).append(" · JNI scene bridge\n");
     File[] files = new File[PATHS.length];
     String[] current = new String[PATHS.length], original = new String[PATHS.length];
     for (int i = 0; i < PATHS.length; i++) {
@@ -111,11 +114,14 @@ public final class FusionSceneBridge {
             case 3: script = GameScriptHooks.party(original[i]); adapter = "party"; break;
             case 4: script = GameScriptHooks.bag(original[i]); adapter = "bag"; break;
             case 5: script = GameScriptHooks.battle(original[i]); adapter = "battle"; break;
+            case 7: script = GameScriptHooks.messages(original[i]); adapter = null; break;
+            case 8: script = GameScriptHooks.options(original[i]); adapter = "options"; break;
+            case 9: script = GameScriptHooks.loadMenu(original[i]); adapter = null; break;
             default:
               if (!original[i].contains("alias fast_forward_update update") || !original[i].contains("$CanToggle")) throw new IOException("Unsupported game speed adapter");
               script = original[i]; adapter = "speed"; break;
           }
-          next[i] = script + "\n" + asset(c, "adapters/" + adapter + ".rb");
+          next[i] = script + (adapter == null ? "" : "\n" + asset(c, "adapters/" + adapter + ".rb"));
           report.append(LABELS[i]).append(": installed\n");
         } catch (IOException e) { report.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n'); }
       }

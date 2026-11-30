@@ -6,7 +6,7 @@ sdk_tools=$2
 output_dir=$(dirname "$apk")
 "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" > "$output_dir/signature.txt"
 "$sdk_tools/aapt" dump badging "$apk" > "$output_dir/manifest.txt"
-grep -F "package: name='com.pokefusionds.player' versionCode='8' versionName='0.2.6'" "$output_dir/manifest.txt"
+grep -F "package: name='com.pokefusionds.player' versionCode='9' versionName='0.2.7'" "$output_dir/manifest.txt"
 grep -Fx "native-code: 'arm64-v8a'" "$output_dir/manifest.txt"
 python3 - "$apk" <<'PY'
 import struct, sys, zipfile
@@ -19,9 +19,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             head = lib.read(20)
         assert entry.startswith('lib/arm64-v8a/') and head[:6] == b'\x7fELF\x02\x01' and struct.unpack_from('<H', head, 18)[0] == 183, entry
     runtime = z.read('lib/arm64-v8a/libmkxp-z.so')
-    assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing 0.2.6 JNI runtime'
+    assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing native scene bridge'
     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
+    assert 'assets/adapters/options.rb' in z.namelist()
+    assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')
     assert z.testzip() is None
 PY
 signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$output_dir/signature.txt")

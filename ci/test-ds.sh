@@ -16,4 +16,8 @@ if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
   java -cp "$work" GameReferenceTest "$PFD_REFERENCE_ROOT" "$work/patched"
   for source in "$work"/patched/*/*.rb; do ruby -c "$source"; done
   ruby ci/tests/battle_scene_test.rb "$work/patched"
+  for edition in kanto hoenn; do
+    ruby ci/tests/unreal_time_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
+    ruby ci/tests/menu_scene_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
+  done
 fi
