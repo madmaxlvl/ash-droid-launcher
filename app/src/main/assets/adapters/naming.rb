@@ -17,6 +17,8 @@ module PFDNaming025
           @helper.insert(value); pbPlayCursorSE; pbUpdateOverlay
         elsif op == 'delete'
           @helper.delete; pbPlayCancelSE; pbUpdateOverlay
+        elsif op == 'cancel' && @minlength == 0
+          pbPlayCancelSE; return ''
         elsif op == 'done' && @helper.length >= @minlength
           pbSEPlay('GUI naming confirm'); return @helper.text
         end

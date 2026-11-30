@@ -1,3 +1,13 @@
+## 0.2.6 — Thor display and live battle candidate
+
+- Use actual EGL surface dimensions; keep desktop window scaling separate from Android fullscreen and game resolution.
+- Replace removable-storage UI traffic with a bounded, session/context-checked JNI state and command bridge.
+- Support CRLF/BOM script installations, independent optional adapters, exact restore and visible compatibility diagnostics.
+- Add real battle commands, move PP/type/eligibility, target selection and validated special actions through original game loops.
+- Add a Black/White-inspired, game-constrained keyboard and persistent speed/fit controls; respect cutscene speed locks.
+- Keep pending/active selection feedback stable. Preserve existing installation and save paths.
+- Build, signing and hardware status are recorded in the release report. Full custom fusion/Pokédex/summary/Pokégear pages remain unfinished.
+
 # PokéFusionDS changelog
 
 ## [0.2.5] - 2026-11-29

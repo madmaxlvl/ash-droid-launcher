@@ -89,6 +89,7 @@ public class MainActivity extends SDLActivity
         mMapping = ButtonMapping.load(this);
 
         super.onCreate(savedInstanceState);
+        org.libsdl.app.PfdRuntime.begin(this);
 
         mMainHandler = new Handler(getMainLooper());
         mVibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);

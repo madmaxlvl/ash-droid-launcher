@@ -1,10 +1,11 @@
 # Game-owned state and validated commands. No eval, synthetic HTTP or parallel gameplay database.
 module PFDScene
-  DIR = File.expand_path('.pfd-ui', Dir.pwd)
+  DIR = File.expand_path(ENV['PFD_UI_DIR'] || '.pfd-ui', Dir.pwd)
   @counter = 0
   @checked = @scanned = @sent = 0
   class << self
     attr_accessor :pending
+    attr_reader :last_context
     def clock; Process.clock_gettime(Process::CLOCK_MONOTONIC); end
     def context; @counter += 1; "#{Process.pid}-#{@counter}"; end
     def ready?
@@ -12,9 +13,13 @@ module PFDScene
       return @available if now - @checked < 0.15
       @checked = now
       @available = false
-      file = File.join(DIR, 'ready')
-      return false unless File.file?(file) && (Time.now - File.mtime(file)).abs < 4
-      token = File.read(file, 128).strip
+      if defined?(PFDNative)
+        token = PFDNative.session.to_s
+      else
+        file = File.join(DIR, 'ready')
+        return false unless File.file?(file) && (Time.now - File.mtime(file)).abs < 4
+        token = File.read(file, 128).strip
+      end
       return false unless token.match?(/\A[0-9a-f-]{36}\z/)
       if @session != token
         @session = token
@@ -28,7 +33,7 @@ module PFDScene
       @warnings ||= {}
       return if @warnings[stage]
       @warnings[stage] = true
-      message = "PFD025 adapter #{stage}: #{error.class}: #{error.message}\n"
+      message = "PFD026 adapter #{stage}: #{error.class}: #{error.message}\n"
       warn message
       path = ENV['PFD_SESSION_LOG']
       File.open(path, 'ab') { |file| file.write(message) } if path
@@ -42,24 +47,36 @@ module PFDScene
       if signature != @last || now - @sent >= 0.6
         values = [@session, '2', kind, ctx, (Time.now.to_f * 1000).to_i, *fields]
         data = values.map { |v| [v.to_s.encode('UTF-8')].pack('m0') }.join("\n") + "\n"
-        temp = File.join(DIR, 'state.tmp')
-        File.open(temp, 'wb') { |file| file.write(data) }
-        File.rename(temp, File.join(DIR, 'state'))
+        return false if defined?(PFDNative) && !PFDNative.publish(data)
+        unless defined?(PFDNative)
+          temp = File.join(DIR, 'state.tmp')
+          File.open(temp, 'wb') { |file| file.write(data) }
+          File.rename(temp, File.join(DIR, 'state'))
+        end
         @last = signature
         @sent = now
+        @last_context = ctx
       end
       true
     rescue StandardError => error
       warn_once('publish', error)
       false
     end
-    def idle; publish('idle', context); end
+    def idle
+      battle = $game_temp && $game_temp.respond_to?(:in_battle) && $game_temp.in_battle
+      publish(battle ? 'battle_wait' : 'idle', context)
+    end
     def safe(value); value.to_s.gsub(/[\t\r\n]/, ' '); end
     def actions(ctx)
       return [] unless ready?
       now = clock
       return [] if now - @scanned < 0.045
       @scanned = now
+      if defined?(PFDNative)
+        return PFDNative.take(ctx).to_s.split("\n", -1).each_slice(2).filter_map do |op, value|
+          [op.unpack1('m0').force_encoding('UTF-8'), value.unpack1('m0').force_encoding('UTF-8')] if op && value && !op.empty?
+        end
+      end
       Dir.glob(File.join(DIR, '*.cmd')).sort.first(32).filter_map do |file|
         begin
           values = File.binread(file, 4096).split("\n").map { |v| v.unpack1('m0').force_encoding('UTF-8') }
@@ -75,6 +92,7 @@ module PFDScene
     end
     def field(scene)
       return unless ready?
+      return if $game_temp && $game_temp.respond_to?(:in_battle) && $game_temp.in_battle
       unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_player.moving? && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
         if @field; @field = nil; idle; end
         return
@@ -169,3 +187,18 @@ module PFDPause025
   end
 end
 PokemonPauseMenu_Scene.prepend(PFDPause025)
+
+# Keep the active native cursor solid while the DS link is available. Selection
+# still comes from the game's index; inactive windows retain their own styling.
+module PFDSteadyCursor026
+  def update(*args)
+    if @active && @cursoropacity.is_a?(Numeric) && PFDScene.ready?
+      @cursorblink = 1
+      @cursoropacity = 247 # The original update adds 8, reaching full opacity.
+    end
+    super
+  end
+end
+[defined?(Window) ? Window : nil, defined?(SpriteWindow) ? SpriteWindow : nil].compact.each do |klass|
+  klass.prepend(PFDSteadyCursor026) if klass.instance_methods.include?(:update)
+end

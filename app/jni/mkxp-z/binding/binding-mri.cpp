@@ -101,6 +101,7 @@ void fileIntBindingInit();
 
 #ifdef MKXPZ_BUILD_ANDROID
 void androidBindingInit();
+void pfdBindingInit();
 #endif
 
 #ifdef MKXPZ_MINIFFI
@@ -187,6 +188,8 @@ static void mriBindingInit()
 
 #ifdef MKXPZ_BUILD_ANDROID
 	androidBindingInit();
+	pfdBindingInit();
+	startupStage("PFD026 game-state JNI binding ready");
 #endif
 
 #ifdef MKXPZ_MINIFFI

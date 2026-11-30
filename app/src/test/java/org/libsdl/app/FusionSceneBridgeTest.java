@@ -24,7 +24,7 @@ public class FusionSceneBridgeTest {
     "016_UI/007_UI_Bag.rb"
   };
   private final String[] originals = {
-    "    return if $game_temp.message_window_showing\n    if !pbMapInterpreterRunning?\n",
+    "class Scene_Map\n  def update\n  end\nend\n",
     "class PokemonPauseMenu_Scene\n  def pbShowCommands(commands)\n  end\nend\n",
     "class PokemonEntryScene2\nend\n  if ($PokemonSystem.textinput==1 rescue false)   # Keyboard\n",
     "      self.update\n      oldsel = @activecmd\n",
@@ -64,7 +64,7 @@ public class FusionSceneBridgeTest {
     String[] once = new String[paths.length];
     for (int i = 0; i < paths.length; i++) {
       once[i] = read(script(i));
-      assertTrue(once[i].contains("# PFD_SCENE_025"));
+      assertTrue(once[i].contains("# PFD_SCENE_026"));
       assertEquals(originals[i], read(root.resolve(".pfd-original/" + i + ".txt")));
     }
     FusionSceneBridge.prepare(context);
@@ -82,7 +82,7 @@ public class FusionSceneBridgeTest {
     FusionSceneBridge.prepare(context);
     assertEquals("# Unsupported map revision\n", read(script(0)));
     for (int i = 1; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
-    assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Original scripts active"));
+    assertTrue(read(root.resolve(".pfd-adapter-status")).contains("DS core unavailable"));
   }
 
   @Test
@@ -90,7 +90,31 @@ public class FusionSceneBridgeTest {
     Files.write(script(3), "# Unsupported party revision\n".getBytes("UTF-8"));
     FusionSceneBridge.prepare(context);
     assertEquals("# Unsupported party revision\n", read(script(3)));
-    assertTrue(read(script(1)).contains("# PFD_SCENE_025"));
+    assertTrue(read(script(1)).contains("# PFD_SCENE_026"));
     assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Party: native UI"));
   }
+  @Test
+  public void windowsLineEndingsAndBomRestoreByteForByte() throws Exception {
+    byte[][] expected = new byte[paths.length][];
+    for (int i = 0; i < paths.length; i++) {
+      expected[i] = ("\ufeff" + originals[i].replace("\n", "\r\n")).getBytes("UTF-8");
+      Files.write(script(i), expected[i]);
+    }
+    FusionSceneBridge.prepare(context);
+    for (int i = 0; i < paths.length; i++) assertTrue(read(script(i)).contains("# PFD_SCENE_026"));
+    FusionSceneBridge.setEnabled(context, false);
+    FusionSceneBridge.prepare(context);
+    for (int i = 0; i < paths.length; i++) assertArrayEquals(expected[i], Files.readAllBytes(script(i)));
+  }
+
+  @Test
+  public void unsupportedKeyboardDoesNotDisableOverworldAndBag() throws Exception {
+    Files.write(script(2), "# Unsupported naming version".getBytes("UTF-8"));
+    FusionSceneBridge.prepare(context);
+    assertTrue(read(script(0)).contains("# PFD_SCENE_026"));
+    assertTrue(read(script(4)).contains("# PFD_SCENE_026"));
+    assertEquals("# Unsupported naming version", read(script(2)));
+    assertTrue(FusionSceneBridge.status(context).contains("Keyboard: native UI"));
+  }
+
 }

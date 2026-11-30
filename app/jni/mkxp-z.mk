@@ -103,6 +103,7 @@ LOCAL_SRC_FILES := \
 	$(LOCAL_PATH)/binding/window-binding.cpp \
 	$(LOCAL_PATH)/binding/windowvx-binding.cpp \
 	$(LOCAL_PATH)/binding/android-binding.cpp \
+	$(LOCAL_PATH)/binding/pfd-binding.cpp \
 	$(LOCAL_PATH)/binding/cusl-binding.cpp \
 	$(LOCAL_PATH)/binding/http-binding.cpp \
 	$(LOCAL_PATH)/binding/miniffi.cpp \
@@ -113,6 +114,6 @@ LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf SDL2_image SDL2_sound openal ruby
 
 LOCAL_STATIC_LIBRARIES := libogg libvorbis libtheora physfs pixman uchardet libiconv openssl
 
-LOCAL_LDLIBS := -lz -llog -ldl -lm -lOpenSLES
+LOCAL_LDLIBS := -lz -llog -ldl -lm -lOpenSLES -lEGL
 
 include $(BUILD_SHARED_LIBRARY)

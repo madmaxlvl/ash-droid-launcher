@@ -24,6 +24,9 @@ public final class DsMenuView extends View {
   private float scale = 1;
   private int pressed = -1, hover = -1, pointer = -1, keyFocus, page;
   private boolean upper = true, symbols, busy;
+  private int keyboardTab, extraPage, speedPercent = 100, fitMode;
+  private boolean speedAvailable;
+  private String diagnostic = "Start or load a game to connect the menus";
   private String edition = "POKÉFUSIONDS";
 
   private static final class Hit {
@@ -65,6 +68,11 @@ public final class DsMenuView extends View {
     return state.mode.equals("name");
   }
 
+  public void diagnostics(String value) { diagnostic = value; invalidate(); }
+  public void runtimeSettings(int speed, int fit, boolean available) {
+    speedPercent = speed; fitMode = fit; speedAvailable = available; invalidate();
+  }
+
   public void busy(boolean value) {
     busy = value;
     invalidate();
@@ -85,6 +93,7 @@ public final class DsMenuView extends View {
     if (!naming() && next.mode.equals("name")) {
       upper = true;
       symbols = false;
+      keyboardTab = extraPage = 0;
     }
     state = next;
     setContentDescription("PokéFusionDS " + state.mode + " menu");
@@ -131,9 +140,9 @@ public final class DsMenuView extends View {
       Canvas c, RectF r, String label, String op, String arg, boolean enabled, int actual) {
     int i = hits.size();
     hits.add(new Hit(r, op, arg, enabled));
-    frame(c, r, active(i, actual), enabled);
+    frame(c, r, active(i, actual), enabled || (busy && !op.equals("runtime-speed")));
     float size = Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f);
-    text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled ? INK : 0xff67788b, true);
+    text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled || (busy && !op.equals("runtime-speed")) ? INK : 0xff67788b, true);
   }
 
   private void ball(Canvas c, float x, float y, float r) {
@@ -164,7 +173,26 @@ public final class DsMenuView extends View {
     } else {
       p.setAlpha(255);
       int color = enabled ? BLUE : EDGE;
-      if (id.equals("POKEMON")) ball(c, x, y, size * .4f);
+      if (id.equals("FIGHT")) {
+        p.setColor(RED);
+        Path slash = new Path();
+        slash.moveTo(x - size * .42f, y + size * .3f);
+        slash.lineTo(x + size * .25f, y - size * .42f);
+        slash.lineTo(x + size * .05f, y + size * .03f);
+        slash.lineTo(x + size * .42f, y - size * .2f);
+        slash.lineTo(x - size * .12f, y + size * .43f);
+        slash.close(); c.drawPath(slash, p);
+      } else if (id.equals("RUN")) {
+        p.setColor(BLUE); Path arrow = new Path();
+        arrow.moveTo(x - size * .4f, y - size * .13f);
+        arrow.lineTo(x + size * .1f, y - size * .13f);
+        arrow.lineTo(x + size * .1f, y - size * .38f);
+        arrow.lineTo(x + size * .43f, y);
+        arrow.lineTo(x + size * .1f, y + size * .38f);
+        arrow.lineTo(x + size * .1f, y + size * .13f);
+        arrow.lineTo(x - size * .4f, y + size * .13f);
+        arrow.close(); c.drawPath(arrow, p);
+      } else if (id.equals("POKEMON")) ball(c, x, y, size * .4f);
       else if (id.equals("BAG")) {
         rect(
             c,
@@ -291,32 +319,21 @@ public final class DsMenuView extends View {
     else if (state.mode.equals("party")) party(c, w, h);
     else if (state.mode.equals("bag")) bag(c, w, h);
     else if (state.mode.equals("choices")) choices(c, w, h);
+    else if (state.mode.equals("battle") || state.mode.equals("moves") || state.mode.equals("targets") || state.mode.equals("battle_wait")) battle(c, w, h);
     else if (state.mode.equals("field") || state.mode.equals("menu")) home(c, w, h);
     else {
-      ball(c, w / 2, h * .38f, 24);
-      text(c, "YOUR ADVENTURE AWAITS", w / 2, h * .58f, 17, BLUE, true);
-      text(c, "Touch menus follow the game", w / 2, h * .58f + 20, 12, EDGE, true);
+      ball(c, w / 2, h * .32f, 19);
+      text(c, "GAME LINK", w / 2, h * .48f, 17, BLUE, true);
+      String[] lines = diagnostic.split("\n");
+      for (int i = 0; i < Math.min(3, lines.length); i++)
+        text(c, lines[i].length() > 54 ? lines[i].substring(0, 53) + "…" : lines[i], w / 2, h * .48f + 18 + i * 14, 10, INK, true);
       button(c, new RectF(20, h - 62, w / 2 - 4, h - 30), "CONFIRM", "input", "confirm", true, -1);
-      button(
-          c,
-          new RectF(w / 2 + 4, h - 62, w - 20, h - 30),
-          "BACK / MENU",
-          "input",
-          "back",
-          true,
-          -1);
+      button(c, new RectF(w / 2 + 4, h - 62, w - 20, h - 30), "GAME MENU", "input", "back", true, -1);
     }
-    rect(c, new RectF(15, h - 24, w - 15, h - 23), 0xffbbcbdc, 0);
-    text(
-        c,
-        busy
-            ? "OPENING..."
-            : naming() ? "TOUCH A KEY · START TO CONFIRM" : "POKÉMON INFINITE FUSION",
-        w / 2,
-        h - 12,
-        10,
-        0xff5d728a,
-        true);
+    rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
+    button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
+    button(c, new RectF(w - 105, h - 23, w - 16, h - 5), fitMode == 0 ? "FIT SCREEN" : "STRETCH", "runtime-fit", "", true, -1);
+    text(c, busy ? "CONFIRMING" : naming() ? "TEXT ENTRY" : "LIVE LINK", w / 2, h - 11, 9, 0xff5d728a, true);
     c.restore();
   }
 
@@ -402,46 +419,120 @@ public final class DsMenuView extends View {
 
   private void keyboard(Canvas c, float w, float h) {
     if (state.fields.length < 4) return;
-    String value = state.fields[1];
-    int len = value.codePointCount(0, value.length()),
-        max = state.number(3, 12),
-        min = state.number(2, 0);
-    frame(c, new RectF(18, 42, w - 18, 72), false, true);
-    text(c, value.isEmpty() ? "..." : value, 26, 63, 19, INK, false);
-    text(c, len + "/" + max, w - 42, 61, 12, BLUE, true);
-    String[] rows =
-        symbols
-            ? new String[] {"1234567890", ".,!?'\":;()", "@#&$%+-/"}
-            : new String[] {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
-    float kh = (h - 113) / 4;
+    String value = state.fields[1], allowed = state.fields.length > 4 ? state.fields[4] : "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 !?.";
+    int len = value.codePointCount(0, value.length()), max = state.number(3, 12), min = state.number(2, 0);
+    String help = state.fields[0];
+    text(c, help.length() > 48 ? help.substring(0, 47) + "…" : help, w / 2, 48, 11, INK, true);
+    rect(c, new RectF(18, 54, w - 18, 89), 0xffbac7d2, 2);
+    rect(c, new RectF(19, 55, w - 19, 88), Color.WHITE, 1);
+    text(c, value.isEmpty() ? "Enter a name" : value, 26, 76, 18, value.isEmpty() ? EDGE : INK, false);
+    text(c, len + "/" + max, w - 41, 79, 10, BLUE, true);
+    float tabW = (w - 36) / 5;
+    String[] tabs = {"ABC", "abc", "123", "?!", "+"};
+    for (int i = 0; i < tabs.length; i++)
+      button(c, new RectF(18 + i * tabW, 95, 15 + (i + 1) * tabW, 115), tabs[i], "keytab", "" + i, true, keyboardTab);
+    String[] rows;
+    if (keyboardTab < 2) {
+      rows = new String[] {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+      if (keyboardTab == 1) for (int i = 0; i < rows.length; i++) rows[i] = rows[i].toLowerCase(Locale.ROOT);
+    } else if (keyboardTab == 2) rows = new String[] {"1234567890", "+-=/()[]", ".,:;!?"};
+    else if (keyboardTab == 3) rows = new String[] {".,!?'\":;()", "@#&$%+-/", "★☆♪♥♂♀"};
+    else {
+      String standard = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,!?'\":;()@#&$%+-/=[] ★☆♪♥♂♀";
+      StringBuilder extra = new StringBuilder();
+      allowed.codePoints().distinct().filter(cp -> standard.indexOf(cp) < 0 && !Character.isISOControl(cp)).forEach(cp -> extra.appendCodePoint(cp));
+      int[] chars = extra.toString().codePoints().toArray();
+      int pages = Math.max(1, (chars.length + 29) / 30);
+      extraPage %= pages;
+      rows = new String[] {"", "", ""};
+      for (int i = extraPage * 30; i < Math.min(chars.length, extraPage * 30 + 30); i++) rows[(i % 30) / 10] += new String(Character.toChars(chars[i]));
+    }
+    float kh = (h - 163) / 3, kw = (w - 110) / 10;
     for (int row = 0; row < 3; row++) {
-      String chars = upper || symbols ? rows[row] : rows[row].toLowerCase(Locale.ROOT);
-      float kw = (w - 36) / 10, left = (w - kw * chars.length()) / 2;
-      for (int col = 0; col < chars.length(); col++) {
-        String ch = chars.substring(col, col + 1);
-        boolean allowed = state.fields.length < 5 || state.fields[4].contains(ch);
-        button(
-            c,
-            new RectF(
-                left + col * kw, 79 + row * kh, left + (col + 1) * kw - 3, 76 + (row + 1) * kh),
-            ch,
-            "char",
-            ch,
-            allowed && len < max,
-            -1);
+      int[] chars = rows[row].codePoints().toArray();
+      float left = 18 + (10 - chars.length) * kw / 2;
+      for (int col = 0; col < chars.length; col++) {
+        String ch = new String(Character.toChars(chars[col]));
+        button(c, new RectF(left + col * kw, 121 + row * kh, left + (col + 1) * kw - 2, 119 + (row + 1) * kh), ch, "char", ch, allowed.contains(ch) && len < max, -1);
       }
     }
-    String[] names = {upper ? "abc" : "ABC", symbols ? "ABC" : "123", "SPACE", "DEL", "OK"},
-        ops = {"case", "symbols", "char", "delete", "done"};
-    for (int i = 0; i < 5; i++)
-      button(
-          c,
-          new RectF(18 + i * (w - 36) / 5, h - 60, 15 + (i + 1) * (w - 36) / 5, h - 30),
-          names[i],
-          ops[i],
-          i == 2 ? " " : "",
-          i != 4 || len >= min,
-          -1);
+    button(c, new RectF(w - 82, 121, w - 18, 120 + kh * 1.5f), "DELETE", "delete", "", len > 0, -1);
+    button(c, new RectF(w - 82, 123 + kh * 1.5f, w - 18, h - 43), "OK", "done", "", len >= min, -1);
+    button(c, new RectF(18, h - 40, 82, h - 29), "CANCEL", "cancel", "", min == 0, -1);
+    button(c, new RectF(88, h - 40, w - 89, h - 29), "SPACE", "char", " ", allowed.contains(" ") && len < max, -1);
+    button(c, new RectF(w - 82, h - 40, w - 18, h - 29), keyboardTab == 4 ? "NEXT" : "SHIFT", keyboardTab == 4 ? "extra" : "keytab", keyboardTab == 0 ? "1" : "0", true, -1);
+  }
+
+  private void battle(Canvas c, float w, float h) {
+    if (state.mode.equals("battle_wait")) {
+      text(c, "BATTLE IN PROGRESS", w / 2, 55, 16, BLUE, true);
+      text(c, "Follow the action on the top screen", w / 2, 74, 11, INK, true);
+      String[] commands = {"Fight", "Bag", "Pokémon", "Run"};
+      float cw = (w - 38) / 2, ch = (h - 127) / 2;
+      for (int i = 0; i < 4; i++) button(c, new RectF(19 + i % 2 * cw, 86 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 82 + (i / 2 + 1) * ch), commands[i], "choose", "" + i, false, -1);
+    } else if (state.mode.equals("battle") && state.fields.length >= 4) {
+      String prompt = state.fields[1].replace('\n', ' ');
+      text(c, prompt.length() > 44 ? prompt.substring(0, 43) + "…" : prompt, w / 2, 53, 14, INK, true);
+      int total = Math.min(8, state.fields.length - 3);
+      boolean regular = total == 4 && state.number(2, 0) <= 2;
+      float end = state.number(2, 0) == 1 ? h - 60 : h - 34;
+      float divide = 64 + (end - 64) * .55f;
+      for (int i = 0; i < total; i++) {
+        RectF r;
+        if (regular) {
+          if (i == 0) r = new RectF(19, 64, w - 19, divide);
+          else {
+            float cw = (w - 38) / 3;
+            r = new RectF(19 + (i - 1) * cw, divide + 6, 15 + i * cw, end);
+          }
+        } else {
+          int rows = (total + 1) / 2;
+          float cw = (w - 38) / 2, ch = (end - 64) / rows;
+          r = new RectF(19 + i % 2 * cw, 64 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 60 + (i / 2 + 1) * ch);
+        }
+        int n = hits.size();
+        hits.add(new Hit(r, "choose", "" + i, !busy));
+        frame(c, r, active(n, state.number(0, -1)), true);
+        int accent = new int[] {RED, 0xffc7a052, 0xff4c9f87, BLUE}[i % 4];
+        float size = Math.min(i == 0 ? 42 : 28, r.height() * .42f);
+        String id = !regular ? "MENU" : i == 0 ? "FIGHT" : i == 1 ? "BAG" : i == 2 ? "POKEMON" : "RUN";
+        icon(c, id, r.centerX(), r.centerY() - 10, size, true);
+        String label = state.fields[i + 3];
+        text(c, label, r.centerX(), r.bottom - 12, Math.min(i == 0 ? 20 : 14, (r.width() - 12) / Math.max(1, label.length()) * 1.65f), INK, true);
+        rect(c, new RectF(r.left + 8, r.bottom - 6, r.right - 8, r.bottom - 4), accent, 0);
+      }
+      if (state.number(2, 0) == 1) button(c, new RectF(19, h - 52, w - 19, h - 30), "BACK", "back", "", !busy, -1);
+    } else if (state.mode.equals("moves") && state.fields.length >= 4) {
+      text(c, state.fields[1] + " · SELECT A MOVE", w / 2, 53, 13, INK, true);
+      float cw = (w - 38) / 2, ch = (h - 124) / 2;
+      for (int i = 0; i < 4; i++) {
+        String[] move = i + 4 < state.fields.length ? state.fields[i + 4].split("\t", -1) : new String[0];
+        if (move.length < 5) continue;
+        RectF r = new RectF(19 + i % 2 * cw, 65 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 61 + (i / 2 + 1) * ch);
+        int n = hits.size();
+        boolean usable = move[4].equals("1");
+        hits.add(new Hit(r, "choose", "" + i, usable && !busy));
+        // Missing move slots must not shift the game's selected move index.
+        boolean selected = pressed >= 0 || hover >= 0 ? active(n, -1) : state.number(0, -1) == i;
+        frame(c, r, selected, usable);
+        text(c, move[0].length() > 20 ? move[0].substring(0, 19) + "…" : move[0], r.centerX(), r.top + 21, 14, usable ? INK : EDGE, true);
+        text(c, move[1] + "   PP " + move[2] + "/" + move[3], r.centerX(), r.bottom - 12, 10, usable ? BLUE : EDGE, true);
+      }
+      float bw = (w - 38) / 3;
+      button(c, new RectF(19, h - 54, 15 + bw, h - 30), "BACK", "back", "", !busy, -1);
+      button(c, new RectF(19 + bw, h - 54, 15 + 2 * bw, h - 30), state.number(2, 0) == 2 ? "MEGA ON" : "MEGA", "mega", "", !busy && state.number(2, 0) > 0, -1);
+      button(c, new RectF(19 + 2 * bw, h - 54, w - 19, h - 30), "SHIFT", "shift", "", !busy && state.number(3, 0) == 1, -1);
+    } else if (state.mode.equals("targets") && state.fields.length >= 2) {
+      text(c, state.number(1, 0) == 0 ? "CHOOSE A TARGET" : "CONFIRM TARGETS", w / 2, 54, 14, INK, true);
+      float rh = Math.min(38, (h - 119) / Math.max(1, state.fields.length - 2));
+      for (int i = 2; i < state.fields.length; i++) {
+        String[] a = state.fields[i].split("\t", 2);
+        if (a.length < 2) continue;
+        boolean allowed = state.number(1, 0) == 0 || parse(a[0], -2) == state.number(0, -1);
+        button(c, new RectF(23, 66 + (i - 2) * rh, w - 23, 63 + (i - 1) * rh), a[1], "choose", a[0], allowed && !busy, parse(a[0], -2) == state.number(0, -1) ? hits.size() : -1);
+      }
+      button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", !busy, -1);
+    }
   }
 
   private void party(Canvas c, float w, float h) {
@@ -597,7 +688,9 @@ public final class DsMenuView extends View {
   private void activate(int i) {
     if (i < 0 || i >= hits.size() || !hits.get(i).enabled) return;
     Hit h = hits.get(i);
-    if (h.op.equals("case")) upper = !upper;
+    if (h.op.equals("keytab")) { keyboardTab = parse(h.arg, 0); extraPage = 0; hover = pressed = -1; hits.clear(); }
+    else if (h.op.equals("extra")) { extraPage++; hover = pressed = -1; hits.clear(); }
+    else if (h.op.equals("case")) upper = !upper;
     else if (h.op.equals("symbols")) symbols = !symbols;
     else if (h.op.equals("localpage")) {
       page = Math.max(0, page + (h.arg.equals("next") ? 1 : -1));
@@ -692,7 +785,7 @@ public final class DsMenuView extends View {
     } else if (key == KeyEvent.KEYCODE_BUTTON_START) {
       if (repeat == 0 && listener != null) listener.command("done", "");
     } else if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
-      if (repeat == 0) upper = !upper;
+      if (repeat == 0) keyboardTab = keyboardTab == 0 ? 1 : 0;
     } else return false;
     invalidate();
     return true;

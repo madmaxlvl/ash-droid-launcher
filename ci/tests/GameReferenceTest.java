@@ -12,7 +12,9 @@ public final class GameReferenceTest {
       "001_UI_PauseMenu.rb",
       "024_UI_TextEntry.rb",
       "005_UI_Party.rb",
-      "007_UI_Bag.rb"
+      "007_UI_Bag.rb",
+      "008_Scene_Commands.rb",
+      "Spped Up.rb"
     };
     for (String edition : new String[] {"kanto", "hoenn"}) {
       Files.createDirectories(output.resolve(edition));
@@ -39,15 +41,21 @@ public final class GameReferenceTest {
                 GameScriptHooks.party(source)
                     + Files.readString(Paths.get("app/src/main/assets/adapters/party.rb"));
             break;
-          default:
+          case 4:
             next =
                 GameScriptHooks.bag(source)
                     + Files.readString(Paths.get("app/src/main/assets/adapters/bag.rb"));
+            break;
+          case 5:
+            next = GameScriptHooks.battle(source) + Files.readString(Paths.get("app/src/main/assets/adapters/battle.rb"));
+            break;
+          default:
+            next = source + Files.readString(Paths.get("app/src/main/assets/adapters/speed.rb"));
             break;
         }
         Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
       }
     }
-    System.out.println("10 pinned Kanto/Hoenn script transformations passed");
+    System.out.println("14 pinned Kanto/Hoenn script transformations passed");
   }
 }

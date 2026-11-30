@@ -1,3 +1,5 @@
+> **0.2.6 Thor test update:** viewport recovery, native game-state transport, real battle/move/target input, a Black/White-inspired keyboard, and speed/fit controls. [Details and hardware checklist](docs/DS-0.2.6.md). Physical testing is required; a successful build does not verify gameplay.
+
 # PokéFusionDS
 
 An Android ARM64 mkxp-z application for Pokémon Infinite Fusion Kanto and Hoenn, targeting the AYN Thor.

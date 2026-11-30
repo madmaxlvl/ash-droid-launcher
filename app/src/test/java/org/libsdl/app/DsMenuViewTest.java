@@ -145,18 +145,62 @@ public class DsMenuViewTest {
     String allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ";
     view.update(new DsMenuState("name", "123-5", new String[] {"Name", "M", "1", "3", allowed}));
     draw(720, 480);
-    tap(68, 180);
+    tap(61, 265);
     assertEquals("char:Q", commands.get(0));
-    tap(90, 390);
+    tap(230, 208);
     draw(720, 480);
-    tap(68, 180);
+    tap(61, 265);
     assertEquals("char:q", commands.get(1));
     view.update(new DsMenuState("name", "123-5", new String[] {"Name", "Max", "1", "3", allowed}));
     draw(720, 480);
-    tap(68, 180);
+    tap(61, 265);
     assertEquals(2, commands.size());
-    tap(615, 390);
+    tap(620, 365);
     assertEquals("done:", commands.get(2));
+  }
+
+  @Test
+  public void battleMoveAndTargetControlsUseActualGameIndices() {
+    view.update(new DsMenuState("battle", "123-10", new String[] {"0", "Choose", "0", "Fight", "Bag", "Pokémon", "Run"}));
+    draw(720,480); tap(120,340);
+    assertEquals("choose:1",commands.get(0)); commands.clear();
+    view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "0", "0", "Empty\tFIRE\t0\t10\t0", "Ready\tWATER\t2\t15\t1"}));
+    draw(720,480); tap(150,160); assertTrue(commands.isEmpty());
+    tap(510,160); assertEquals("choose:1",commands.get(0));commands.clear();
+    tap(360,395); assertTrue(commands.isEmpty()); // Mega locked by the game.
+    view.update(new DsMenuState("targets", "123-12", new String[] {"1", "0", "1\tEnemy A", "3\tEnemy B"}));
+    draw(720,480); tap(360,225);assertEquals("choose:3",commands.get(0));
+  }
+
+  @Test
+  public void pendingActionKeepsTheSelectionColorAndRuntimeControlsWork() {
+    field();
+    view.runtimeSettings(100,0,true);draw(720,480);
+    tap(110,450);assertEquals("runtime-speed:",commands.get(0));commands.clear();
+    tap(620,450);assertEquals("runtime-fit:",commands.get(0));commands.clear();
+    view.busy(true);draw(720,480);tap(140,138);assertTrue(commands.isEmpty());
+    view.busy(false);draw(720,480);tap(140,138);assertEquals("open:POKEMON",commands.get(0));
+  }
+
+  @Test
+  public void onlyOneHoveredOrGameSelectedFrameIsHighlighted() {
+    field();
+    long time=SystemClock.uptimeMillis();
+    MotionEvent hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,140,138,0);
+    view.onHoverEvent(hover);hover.recycle();
+    Bitmap first=draw(720,480);
+    assertEquals(0xffd34e5b,first.getPixel(40,110));
+    assertNotEquals(0xffd34e5b,first.getPixel(258,110));
+    hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,350,138,0);
+    view.onHoverEvent(hover);hover.recycle();
+    Bitmap second=draw(720,480);
+    assertNotEquals(0xffd34e5b,second.getPixel(40,110));
+    assertEquals(0xffd34e5b,second.getPixel(258,110));
+    view.update(new DsMenuState("menu","123-2",new String[]{"2","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));
+    Bitmap actual=draw(720,480);
+    assertNotEquals(0xffd34e5b,actual.getPixel(40,110));
+    assertNotEquals(0xffd34e5b,actual.getPixel(258,110));
+    assertEquals(0xffd34e5b,actual.getPixel(476,110));
   }
 
   private void save(String name, Bitmap image) throws IOException {
@@ -214,6 +258,13 @@ public class DsMenuViewTest {
               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 "
             }));
     save("keyboard-square.png", draw(1080, 1240));
+    save("keyboard-landscape.png", draw(1080, 720));
+    view.update(new DsMenuState("battle", "123-10", new String[] {"0", "What will TEST do?", "0", "Fight", "Bag", "Pokémon", "Run"}));
+    save("battle-square.png", draw(1080, 1240));
+    save("battle-landscape.png", draw(1080, 720));
+    view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "1", "0", "Ember\tFIRE\t0\t25\t0", "Water Gun\tWATER\t12\t25\t1", "Growl\tNORMAL\t18\t40\t1", "Tackle\tNORMAL\t15\t35\t1"}));
+    save("moves-square.png", draw(1080, 1240));
+    save("moves-landscape.png", draw(1080, 720));
   }
 
   @Test

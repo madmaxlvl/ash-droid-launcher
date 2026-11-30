@@ -43,7 +43,8 @@ public final class StartupReport {
                 .append("\nUnassigned legacy saves ").append(GameInstaller.hasUnassignedSaves(c))
                 .append("\nAccess read=").append(game.canRead()).append(" write=").append(game.canWrite())
                 .append(" all-files=").append(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
-                .append("\nDS mode ").append(FusionSceneBridge.enabled(c) ? "on" : "off");
+                .append("\nDS mode ").append(FusionSceneBridge.enabled(c) ? "on" : "off")
+                .append("\n").append(FusionSceneBridge.status(c));
             for (GameLibrary.Game profile : GameLibrary.Game.values()) {
                 if (profile.id.equals(GameLibrary.active(c))) report.append("\nRevision ").append(GameLibrary.revision(c, profile));
             }

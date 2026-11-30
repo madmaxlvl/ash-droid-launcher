@@ -30,7 +30,7 @@ public final class DsMenuState {
       return null;
     }
     if (Math.abs(now - time) > 3000
-        || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices")
+        || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "battle", "moves", "targets", "battle_wait")
             .contains(lines[2])) return null;
     return new DsMenuState(lines[2], lines[3], Arrays.copyOfRange(lines, 5, lines.length));
   }

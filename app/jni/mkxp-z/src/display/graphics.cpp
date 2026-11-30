@@ -20,6 +20,7 @@
  */
 
 #include "graphics.h"
+#include "pfd-display.h"
 
 #include "alstream.h"
 #include "audio.h"
@@ -51,6 +52,10 @@
 #include <SDL_video.h>
 #include <SDL_mutex.h>
 #include <SDL_thread.h>
+#ifdef MKXPZ_BUILD_ANDROID
+#include <EGL/egl.h>
+#include "pfd-runtime.h"
+#endif
 
 #ifdef MKXPZ_STEAM
 #include "steamshim_child.h"
@@ -62,6 +67,8 @@
 #include <unistd.h>
 #include <time.h>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 
 #define DEF_SCREEN_W (rgssVer == 1 ? 640 : 544)
@@ -793,6 +800,10 @@ struct GraphicsPrivate {
     SDL_GLContext glCtx;
     
     int frameRate;
+#ifdef MKXPZ_BUILD_ANDROID
+    int playbackPercent = 100;
+    int displayFit = -1;
+#endif
     int frameCount;
     int brightness;
     
@@ -841,11 +852,11 @@ struct GraphicsPrivate {
         glResourceLock = SDL_CreateMutex();
         
         if (integerScaleActive) {
-            integerScaleFactor = Vec2i(0, 0);
+            findHighestIntegerScale();
             rebuildIntegerScaleBuffer();
         }
         
-        recalculateScreenSize(rtData);
+        recalculateScreenSize(rtData->config.fixedAspectRatio);
         updateScreenResoRatio(rtData);
         
         TEXFBO::init(frozenScene);
@@ -877,7 +888,7 @@ struct GraphicsPrivate {
     void recalculateScreenSize(bool fixedAspectRatio) {
         scSize = winSize;
         
-        if (!fixedAspectRatio && integerLastMileScaling) {
+        if (!fixedAspectRatio && !integerScaleActive) {
             scOffset = Vec2i(0, 0);
             return;
         }
@@ -890,16 +901,9 @@ struct GraphicsPrivate {
             return;
         }
         
-        float resRatio = (float)scRes.x / scRes.y;
-        float winRatio = (float)winSize.x / winSize.y;
-        
-        if (resRatio > winRatio)
-            scSize.y = scSize.x / resRatio;
-        else if (resRatio < winRatio)
-            scSize.x = scSize.y * resRatio;
-        
-        scOffset.x = (winSize.x - scSize.x) / 2.f;
-        scOffset.y = (winSize.y - scSize.y) / 2.f;
+        PfdViewport output = pfdViewport(scRes.x, scRes.y, winSize.x, winSize.y, fixedAspectRatio);
+        scSize = Vec2i(output.width, output.height);
+        scOffset = Vec2i(output.x, output.y);
     }
     
     static int findHighestFittingScale(int base, int target) {
@@ -951,29 +955,69 @@ struct GraphicsPrivate {
     }
     
     void checkResize(bool skipIntScaleBuffer = false) {
-        if (threadData->windowSizeMsg.poll(winSize)) {
-            /* Query the actual size in pixels, not units */
-            Vec2i drawableSize(winSize);
-            threadData->drawableSizeMsg.poll(drawableSize);
-            
-            backingScaleFactor = drawableSize.x / winSize.x;
-            winSize = drawableSize;
-            
-            /* Make sure integer buffers are rebuilt before screen offsets are
-             * calculated so we have the final allocated buffer size ready */
-            if (integerScaleActive && findHighestIntegerScale() && !skipIntScaleBuffer)
-                rebuildIntegerScaleBuffer();
-            
-            /* some GL drivers change the viewport on window resize */
-            glState.viewport.refresh();
-            recalculateScreenSize(threadData);
+        Vec2i logical = winSize, drawable = winSize;
+        bool changed = threadData->windowSizeMsg.poll(logical);
+        if (changed) {
+            drawable = logical;
+            threadData->drawableSizeMsg.poll(drawable);
+        }
+#ifdef MKXPZ_BUILD_ANDROID
+        // Desktop resize requests can change SDL's cached size without changing
+        // Android's Surface. EGL's current draw surface is the authoritative size.
+        EGLDisplay display = eglGetCurrentDisplay();
+        EGLSurface surface = eglGetCurrentSurface(EGL_DRAW);
+        EGLint width = 0, height = 0;
+        if (display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE &&
+            eglQuerySurface(display, surface, EGL_WIDTH, &width) &&
+            eglQuerySurface(display, surface, EGL_HEIGHT, &height) && width > 0 && height > 0) {
+            drawable = Vec2i(width, height);
+            logical = drawable;
+            changed = changed || drawable != winSize;
+        }
+#endif
+        if (!changed || logical.x <= 0 || logical.y <= 0 || drawable.x <= 0 || drawable.y <= 0) return;
+        backingScaleFactor = static_cast<float>(drawable.x) / logical.x;
+        winSize = drawable;
+        if (integerScaleActive && findHighestIntegerScale() && !skipIntScaleBuffer)
+            rebuildIntegerScaleBuffer();
+        glState.viewport.refresh();
+        recalculateScreenSize(threadData->config.fixedAspectRatio);
+        updateScreenResoRatio(threadData);
+        SDL_Rect screen = {scOffset.x, scOffset.y, scSize.x, scSize.y};
+        threadData->ethread->notifyGameScreenChange(screen);
+#ifdef MKXPZ_BUILD_ANDROID
+        if (const char *journal = getenv("PFD_SESSION_LOG")) {
+            if (FILE *file = fopen(journal, "a")) {
+                fprintf(file, "PFD026 viewport: EGL %dx%d game %dx%d output %dx%d at %d,%d\n",
+                        winSize.x, winSize.y, scRes.x, scRes.y, scSize.x, scSize.y, scOffset.x, scOffset.y);
+                fclose(file);
+            }
+        }
+        Debug() << "PFD026 viewport drawable" << winSize.x << winSize.y
+                << "game" << scRes.x << scRes.y << "output" << scSize.x << scSize.y;
+#endif
+    }
+#ifdef MKXPZ_BUILD_ANDROID
+    void applyAndroidSettings() {
+        int requested = pfdSpeedPercent();
+        if (requested != playbackPercent) {
+            playbackPercent = requested;
+            fpsLimiter.setDesiredFPS(frameRate * playbackPercent / 100.0);
+            fpsLimiter.resetFrameAdjust();
+            // OpenAL pitch and sample rate are not changed by fast-forward.
+            SDL_GL_SetSwapInterval(playbackPercent == 100 && threadData->config.vsync ? 1 : 0);
+        }
+        int fit = pfdFitMode();
+        if (fit != displayFit) {
+            displayFit = fit;
+            threadData->config.fixedAspectRatio = fit == 0;
+            integerScaleActive = false;
+            recalculateScreenSize(threadData->config.fixedAspectRatio);
             updateScreenResoRatio(threadData);
-            
-            SDL_Rect screen = {scOffset.x, scOffset.y, scSize.x, scSize.y};
-            threadData->ethread->notifyGameScreenChange(screen);
         }
     }
-    
+#endif
+
     void checkShutDownReset() {
         shState->checkShutdown();
         shState->checkReset();
@@ -1022,6 +1066,10 @@ struct GraphicsPrivate {
     }
     
     void redrawScreen() {
+#ifdef MKXPZ_BUILD_ANDROID
+        applyAndroidSettings();
+        checkResize();
+#endif
         screen.composite();
         
         // maybe unspaghetti this later
@@ -1311,7 +1359,11 @@ void Graphics::setFrameRate(int value) {
     if (p->threadData->config.fixedFramerate > 0)
         return;
     
+#ifdef MKXPZ_BUILD_ANDROID
+    p->fpsLimiter.setDesiredFPS(p->frameRate * pfdSpeedPercent() / 100.0);
+#else
     p->fpsLimiter.setDesiredFPS(p->frameRate);
+#endif
     shState->input().recalcRepeat((unsigned int)p->frameRate);
 }
 
@@ -1413,10 +1465,23 @@ void Graphics::resizeScreen(int width, int height) {
     
     glState.scissorBox.set(IntRect(0, 0, p->scRes.x, p->scRes.y));
     
+#ifdef MKXPZ_BUILD_ANDROID
+    if (p->integerScaleActive) {
+        p->findHighestIntegerScale();
+        p->rebuildIntegerScaleBuffer();
+    }
+    p->recalculateScreenSize(p->threadData->config.fixedAspectRatio);
+    p->updateScreenResoRatio(p->threadData);
+#else
     shState->eThread().requestWindowResize(width, height);
+#endif
 }
 
 void Graphics::resizeWindow(int width, int height, bool center) {
+#ifdef MKXPZ_BUILD_ANDROID
+    p->checkResize();
+    return;
+#endif
     p->threadData->rqWindowAdjust.wait();
     p->checkResize();
     
@@ -1514,10 +1579,16 @@ void Graphics::center() {
 }
 
 bool Graphics::getFullscreen() const {
+#ifdef MKXPZ_BUILD_ANDROID
+    return true;
+#endif
     return p->threadData->ethread->getFullscreen();
 }
 
 void Graphics::setFullscreen(bool value) {
+#ifdef MKXPZ_BUILD_ANDROID
+    return;
+#endif
     p->threadData->ethread->requestFullscreenMode(value);
 }
 
@@ -1539,7 +1610,7 @@ bool Graphics::getFixedAspectRatio() const
 void Graphics::setFixedAspectRatio(bool value)
 {
     shState->config().fixedAspectRatio = value;
-    p->recalculateScreenSize(p->threadData);
+    p->recalculateScreenSize(p->threadData->config.fixedAspectRatio);
     p->findHighestIntegerScale();
     p->recalculateScreenSize(p->threadData->config.fixedAspectRatio);
     p->updateScreenResoRatio(p->threadData);
@@ -1600,6 +1671,10 @@ double Graphics::getScale() const {
 }
 
 void Graphics::setScale(double factor) {
+#ifdef MKXPZ_BUILD_ANDROID
+    p->checkResize();
+    return;
+#endif
     p->threadData->rqWindowAdjust.wait();
     factor = clamp(factor, 0.5, 4.0);
     

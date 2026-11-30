@@ -27,7 +27,7 @@ public class DsBridgeTest {
         "Ties use primary display");
     String session = "test-session";
     long time = 100000;
-    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices"))
+    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "battle", "moves", "targets", "battle_wait"))
       check(
           DsMenuState.parse(
                   new String[] {session, "2", mode, "123-1", "100000", "0"}, session, time)
@@ -85,8 +85,9 @@ public class DsBridgeTest {
     values[0] = "changed";
     check(immutable.fields[0].equals("original"), "Snapshot owns its payload");
     String map =
-        "    return if $game_temp.message_window_showing\n    if !pbMapInterpreterRunning?";
+        "class Scene_Map\n  def update\n  end\nend\n";
     check(GameScriptHooks.map(map).contains("PFDScene.field(self)"), "Map hook applied");
+    check(GameScriptHooks.map(map.replace("\n", "\r\n")).contains("PFDScene.field(self)"), "CRLF map hook applied");
     boolean failed = false;
     try {
       GameScriptHooks.map(map + map);
