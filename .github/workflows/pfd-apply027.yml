@@ -1,0 +1,31 @@
+name: Apply PokéFusionDS 0.2.7 recovery source
+on:
+  push:
+    branches: [main]
+    paths: ['pfd-027-source.patch', '.github/workflows/pfd-apply027.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Apply verified recovery source and remove transfer files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(sha256sum pfd-027-source.patch | cut -d ' ' -f 1)" = '610dea7f19319dd6f8b9defe42ce4a28129ce644f1d9b00fc3595c8f67050c26'
+          git apply --check pfd-027-source.patch
+          git apply pfd-027-source.patch
+          rm pfd-027-source.patch .github/workflows/pfd-apply027.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Fix UnrealTime recursion and expose real bottom-screen game choices'
+          git push origin HEAD:main
+          gh workflow run pokefusionds-build.yml --ref main
