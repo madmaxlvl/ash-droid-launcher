@@ -6,6 +6,26 @@ set -euo pipefail
 
 GIT_ARGS="-q -c advice.detachedHead=false --single-branch --depth 1"
 
+# Verified source archives, bounded network waits and atomic replacement. Keep
+# TLS validation enabled and never extract an incomplete retry download.
+fetch_archive() {
+  local archive=$1 expected=$2 source
+  shift 2
+  for source in "$@"; do
+    echo "Fetching $archive from $source"
+    if timeout 70s wget -4 --https-only --timeout=30 --tries=1 --no-verbose -O "$archive.part" "$source"; then
+      if printf '%s  %s\n' "$expected" "$archive.part" | sha256sum --check --status; then
+        mv -f "$archive.part" "$archive"
+        return 0
+      fi
+      echo "SHA-256 mismatch for $archive from $source" >&2
+    fi
+  done
+  rm -f "$archive.part"
+  echo "All verified sources failed for $archive" >&2
+  return 1
+}
+
 # Xiph libogg
 if [[ ! -d "libogg" ]]; then
   echo "Downloading libogg..."
@@ -21,7 +41,9 @@ fi
 # Xiph libtheora
 if [[ ! -d "libtheora" ]]; then
   echo "Downloading libtheora..."
-  wget -q https://ftp.osuosl.org/pub/xiph/releases/theora/libtheora-1.1.1.tar.gz
+  fetch_archive libtheora-1.1.1.tar.gz 40952956c47811928d1e7922cda3bc1f427eb75680c3c37249c91e949054916b \
+    https://downloads.xiph.org/releases/theora/libtheora-1.1.1.tar.gz \
+    https://ftp.osuosl.org/pub/xiph/releases/theora/libtheora-1.1.1.tar.gz
   tar -xzf libtheora-1.1.1.tar.gz
   mv libtheora-1.1.1 libtheora
   rm -f libtheora-1.1.1.tar.gz
@@ -30,7 +52,9 @@ fi
 # GNU libiconv
 if [[ ! -d "libiconv" ]]; then
   echo "Downloading libiconv..."
-  wget -q https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz
+  fetch_archive libiconv-1.17.tar.gz 8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313 \
+    https://ftp.gnu.org/gnu/libiconv/libiconv-1.17.tar.gz \
+    https://mirrors.kernel.org/gnu/libiconv/libiconv-1.17.tar.gz
   tar -xzf libiconv-1.17.tar.gz
   mv libiconv-1.17 libiconv
   rm -f libiconv-1.17.tar.gz
