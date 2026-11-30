@@ -1,0 +1,778 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index b553e9b..0745b51 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,14 @@
++## 0.2.9 — Native menu rendering recovery
++
++- Fix bitmap clears inheriting scene clipping, which can retain old arrows and labels; restore clipping after bitmap operations.
++- Correct partial-clear alpha-region subtraction and negative-rectangle tracking so transparent blits preserve untouched pixels.
++- Fix use of an uninitialized bitmap format in packed-RGBA construction; initialize animation reset state.
++- Use shader copies and a text-only upload workaround on Adreno, preserving the huge-tileset path. This compatibility measure still requires Thor confirmation.
++- Add an actual GPU pixel check at game startup with diagnostic results and a fallback retry.
++- Add native GLES pixel regressions to CI alongside game-script, save and Android interaction checks. Keep original game menus and bottom controls.
++
++See [0.2.9 evidence and acceptance checklist](docs/DS-0.2.9.md). Full game compatibility and the user's affected Thor screens remain unverified.
++
+ ## 0.2.8 — Companion menus, stable movement and console styling
+ 
+ - Keep the overworld touch-menu context stable across walking steps. Defer a tapped action until a legal stationary frame; cancel it when dialogue, events, battle or game restrictions intervene.
+diff --git a/README.md b/README.md
+index a96e1ff..7a4837f 100644
+--- a/README.md
++++ b/README.md
+@@ -2,16 +2,16 @@
+ 
+ An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
+ 
+-**0.2.8 is a Thor test release:** stable overworld touch-menu context while walking, original top menus alongside bottom controls, an original navy/pearl visual refresh, and native filename-index caching. [Changes, limitations and checklist](docs/DS-0.2.8.md).
++**0.2.9 is a rendering recovery test release:** correct native bitmap clears/alpha tracking, isolate bitmap drawing from scene clipping, use Thor/Adreno texture compatibility paths and record a real-GPU startup check. [Changes, evidence and checklist](docs/DS-0.2.9.md).
+ 
+ ## Downloads and testing
+ 
+-[Download PokeFusionDS-0.2.8.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.8/PokeFusionDS-0.2.8.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
++[Download PokeFusionDS-0.2.9.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.9/PokeFusionDS-0.2.9.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+ 
+ - Install the published APK over the standard-package 0.2.4–0.2.7 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+ - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
+ - The first launch after an app/game/resource change may still need a full filename scan. Later launches can reuse an app-private index. Game scenes are not run or saves advanced before Play.
+-- The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. New 0.2.8 behavior still needs physical Thor verification; passing CI does not prove gameplay stability.
++- The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. The owner reports native menu/visual corruption in 0.2.8. Pixel tests reproduce two runtime defects corrected in 0.2.9; the affected Thor screens still require verification. Passing CI does not prove gameplay stability.
+ - Custom fusion, complete Pokédex/summary and Pokégear screens remain unfinished. These functions retain their original game interfaces.
+ - Games, ROMs and proprietary game assets are not bundled. Existing extracted microSD installations can be used directly.
+ - If still on 0.2.3, read the [signing and migration notes](docs/RECOVERY-0.2.4.md) first: its old key differs. Do not uninstall it without a verified backup.
+diff --git a/app/build.gradle b/app/build.gradle
+index 419f57e..57d61fa 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId "com.pokefusionds.player"
+         minSdk 24
+         targetSdk 36
+-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "10")
+-        versionName System.getenv("VERSION_NAME") ?: "0.2.8"
++        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "11")
++        versionName System.getenv("VERSION_NAME") ?: "0.2.9"
+         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
+         archivesBaseName = "pokefusionds-$versionName"
+         ndk {
+diff --git a/app/jni/mkxp-z/src/config.cpp b/app/jni/mkxp-z/src/config.cpp
+index 1abf626..14d3cdc 100644
+--- a/app/jni/mkxp-z/src/config.cpp
++++ b/app/jni/mkxp-z/src/config.cpp
+@@ -148,6 +148,7 @@ void Config::read(int argc, char *argv[]) {
+         {"preferMetalRenderer", false},
+ #endif
+         {"subImageFix", false},
++        {"textUploadFix", false},
+ #ifdef __WIN32__
+         {"enableBlitting", false},
+ #else
+@@ -273,6 +274,7 @@ try { exp } catch (...) {}
+     SET_OPT(preferMetalRenderer, boolean);
+ #endif
+     SET_OPT(subImageFix, boolean);
++    SET_OPT(textUploadFix, boolean);
+     SET_OPT(enableBlitting, boolean);
+     SET_OPT_CUSTOMKEY(integerScaling.active, integerScalingActive, boolean);
+     SET_OPT_CUSTOMKEY(integerScaling.lastMileScaling, integerScalingLastMile, boolean);
+diff --git a/app/jni/mkxp-z/src/config.h b/app/jni/mkxp-z/src/config.h
+index d7769e2..035ac72 100644
+--- a/app/jni/mkxp-z/src/config.h
++++ b/app/jni/mkxp-z/src/config.h
+@@ -56,6 +56,7 @@ struct Config {
+     bool solidFonts;
+     
+     bool subImageFix;
++    bool textUploadFix; // Text-only workaround; does not affect mega tilesets.
+     bool enableBlitting;
+     int maxTextureSize;
+     
+diff --git a/app/jni/mkxp-z/src/display/bitmap.cpp b/app/jni/mkxp-z/src/display/bitmap.cpp
+index 2948f6f..c2d6f57 100644
+--- a/app/jni/mkxp-z/src/display/bitmap.cpp
++++ b/app/jni/mkxp-z/src/display/bitmap.cpp
+@@ -52,6 +52,7 @@
+ #include "sigslot/signal.hpp"
+ 
+ #include <math.h>
++#include <climits>
+ #include <algorithm>
+ 
+ extern "C" {
+@@ -103,6 +104,19 @@ static IntRect normalizedRect(const IntRect &rect)
+ }
+ 
+ 
++// Bitmap operations draw to their own FBO, not the current scene viewport.
++// A frame callback may run while that viewport has a scissor active. Inheriting
++// it leaves old cursor/text pixels outside the box (including on pooled textures).
++// Restore the scene state even if allocation or rendering throws.
++struct BitmapScissorScope
++{
++    BitmapScissorScope() { glState.scissorTest.pushSet(false); }
++    ~BitmapScissorScope() { glState.scissorTest.pop(); }
++    BitmapScissorScope(const BitmapScissorScope &) = delete;
++    BitmapScissorScope &operator=(const BitmapScissorScope &) = delete;
++};
++
++
+ // libnsgif loading callbacks, taken pretty much straight from their tests
+ 
+ static void *gif_bitmap_create(int width, int height)
+@@ -250,6 +264,7 @@ struct BitmapPrivate
+         animation.height = 0;
+         animation.enabled = false;
+         animation.playing = false;
++        animation.needsReset = false;
+         animation.loop = true;
+         animation.playTime = 0;
+         animation.startTime = 0;
+@@ -305,21 +320,25 @@ struct BitmapPrivate
+         if (!touchesTaintedArea(rect))
+             return;
+         
++        IntRect norm = normalizedRect(rect);
+         pixman_region16_t m_reg;
+-        pixman_region_init_rect(&m_reg, rect.x, rect.y, rect.w, rect.h);
+-        
+-        pixman_region_subtract(&tainted, &m_reg, &tainted);
++        pixman_region_init_rect(&m_reg, norm.x, norm.y, norm.w, norm.h);
++
++        // Keep the untouched area tainted; the old order did clear - tainted,
++        // losing the rest of the destination and selecting an invalid fast blit.
++        pixman_region_subtract(&tainted, &tainted, &m_reg);
+         
+         pixman_region_fini(&m_reg);
+     }
+     
+     bool touchesTaintedArea(const IntRect &rect)
+     {
++        const IntRect norm = normalizedRect(rect);
+         pixman_box16_t box;
+-        box.x1 = rect.x;
+-        box.y1 = rect.y;
+-        box.x2 = rect.x + rect.w;
+-        box.y2 = rect.y + rect.h;
++        box.x1 = norm.x;
++        box.y1 = norm.y;
++        box.x2 = norm.x + norm.w;
++        box.y2 = norm.y + norm.h;
+         
+         pixman_region_overlap_t result =
+         pixman_region_contains_rectangle(&tainted, &box);
+@@ -629,17 +648,21 @@ Bitmap::Bitmap(int width, int height)
+ 
+ Bitmap::Bitmap(void *pixeldata, int width, int height)
+ {
+-    SDL_Surface *surface = SDL_CreateRGBSurface(0, width, height, p->format->BitsPerPixel,
+-                                                p->format->Rmask,
+-                                                p->format->Gmask,
+-                                                p->format->Bmask,
+-                                                p->format->Amask);
++    // p does not exist yet. Pixel data is packed RGBA, matching getRaw().
++    if (!pixeldata || width <= 0 || height <= 0 || width > INT_MAX / 4)
++        throw Exception(Exception::ArgumentError, "Invalid bitmap pixel buffer");
++
++    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(
++        0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
+     
+     if (!surface)
+         throw Exception(Exception::SDLError, "Error creating Bitmap: %s",
+                         SDL_GetError());
+     
+-    memcpy(surface->pixels, pixeldata, width*height*(p->format->BitsPerPixel/8));
++    for (int y = 0; y < height; ++y)
++        memcpy(static_cast<uint8_t *>(surface->pixels) + size_t(y) * surface->pitch,
++               static_cast<uint8_t *>(pixeldata) + size_t(y) * width * 4,
++               size_t(width) * 4);
+     
+     if (surface->w > glState.caps.maxTexSize || surface->h > glState.caps.maxTexSize)
+     {
+@@ -676,6 +699,7 @@ Bitmap::Bitmap(void *pixeldata, int width, int height)
+ // frame is -2 for "any and all", -1 for "current", anything else for a specific frame
+ Bitmap::Bitmap(const Bitmap &other, int frame)
+ {
++    BitmapScissorScope bitmapScissor;
+     other.guardDisposed();
+     other.ensureNonMega();
+     if (frame > -2) other.ensureAnimated();
+@@ -809,6 +833,7 @@ void Bitmap::stretchBlt(const IntRect &destRect,
+                         const Bitmap &source, const IntRect &sourceRect,
+                         int opacity)
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     // Don't need this, right? This function is fine with megasurfaces it seems
+@@ -988,6 +1013,7 @@ void Bitmap::gradientFillRect(const IntRect &rect,
+                               const Vec4 &color1, const Vec4 &color2,
+                               bool vertical)
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1035,18 +1061,12 @@ void Bitmap::clearRect(int x, int y, int width, int height)
+ 
+ void Bitmap::clearRect(const IntRect &rect)
+ {
+-    guardDisposed();
+-    
+-    GUARD_MEGA;
+-    GUARD_ANIMATED;
+-    
+-    p->fillRect(rect, Vec4());
+-    
+-    p->onModified();
++    fillRect(rect, Vec4());
+ }
+ 
+ void Bitmap::blur()
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1093,6 +1113,7 @@ void Bitmap::blur()
+ 
+ void Bitmap::radialBlur(int angle, int divisions)
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1189,6 +1210,7 @@ void Bitmap::radialBlur(int angle, int divisions)
+ 
+ void Bitmap::clear()
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1207,6 +1229,40 @@ void Bitmap::clear()
+     p->onModified();
+ }
+ 
++
++// A tiny real-GPU check once per game launch. This does not read the installation
++// or change game state; diagnostics distinguish a driver failure from Ruby/UI.
++bool Bitmap::checkRenderer()
++{
++    BitmapScissorScope bitmapScissor;
++    GLint previousFbo = 0;
++    gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
++    bool correct = false;
++    {
++        Bitmap destination(32, 32), source(32, 32);
++        destination.fillRect(0, 0, 32, 32, Vec4(0, 0, 1, 1));
++        glState.scissorTest.pushSet(true);
++        glState.scissorBox.pushSet(IntRect(0, 0, 2, 2));
++        destination.clear();
++        glState.scissorBox.pop();
++        glState.scissorTest.pop();
++        const Color cleared = destination.getPixel(24, 24);
++        destination.fillRect(0, 0, 32, 32, Vec4(0, 0, 1, 1));
++        destination.clearRect(0, 0, 2, 2);
++        source.fillRect(0, 0, 32, 32, Vec4(1, 0, 0, 0.5));
++        destination.blt(0, 0, source, source.rect());
++        const Color mixed = destination.getPixel(24, 24);
++        destination.drawText(IntRect(0, 0, 32, 32), "Menu");
++        destination.clear();
++        const Color textCleared = destination.getPixel(16, 16);
++        correct = cleared.alpha == 0 && textCleared.alpha == 0 &&
++                  std::abs(mixed.red - 128) < 3 &&
++                  std::abs(mixed.blue - 127) < 3 && mixed.alpha == 255;
++    }
++    FBO::bind(FBO::ID(previousFbo));
++    return correct;
++}
++
+ static uint32_t &getPixelAt(SDL_Surface *surf, SDL_PixelFormat *form, int x, int y)
+ {
+     size_t offset = x*form->BytesPerPixel + y*surf->pitch;
+@@ -1373,6 +1429,7 @@ void Bitmap::saveToFile(const char *filename)
+ 
+ void Bitmap::hueChange(int hue)
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1521,6 +1578,7 @@ static void applyShadow(SDL_Surface *&in, const SDL_PixelFormat &fm, const SDL_C
+ 
+ void Bitmap::drawText(const IntRect &rect, const char *str, int align)
+ {
++    BitmapScissorScope bitmapScissor;
+     guardDisposed();
+     
+     GUARD_MEGA;
+@@ -1619,7 +1677,7 @@ void Bitmap::drawText(const IntRect &rect, const char *str, int align)
+     
+     if (fastBlit)
+     {
+-        if (squeeze == 1.0f && !shState->config().subImageFix)
++        if (squeeze == 1.0f && !shState->config().subImageFix && !shState->config().textUploadFix)
+         {
+             /* Even faster: upload directly to bitmap texture.
+              * We have to make sure the posRect lies within the texture
+diff --git a/app/jni/mkxp-z/src/display/bitmap.h b/app/jni/mkxp-z/src/display/bitmap.h
+index 8d51d77..ca87b55 100644
+--- a/app/jni/mkxp-z/src/display/bitmap.h
++++ b/app/jni/mkxp-z/src/display/bitmap.h
+@@ -116,6 +116,7 @@ public:
+ 	void setInitFont(Font *value);
+ 
+ 	/* <internal> */
++    static bool checkRenderer();
+ 	TEXFBO &getGLTypes() const;
+     SDL_Surface *surface() const;
+ 	SDL_Surface *megaSurface() const;
+diff --git a/app/jni/mkxp-z/src/main.cpp b/app/jni/mkxp-z/src/main.cpp
+index 3f5b0dd..4429a92 100644
+--- a/app/jni/mkxp-z/src/main.cpp
++++ b/app/jni/mkxp-z/src/main.cpp
+@@ -37,6 +37,7 @@
+ 
+ #include "binding.h"
+ #include "sharedstate.h"
++#include "display/bitmap.h"
+ #include "eventthread.h"
+ #include "util/debugwriter.h"
+ #include "util/exception.h"
+@@ -172,6 +173,22 @@ int rgssThreadFun(void *userdata)
+ 
+     // Start script execution
+     try {
++        try {
++            startupStage("PFD029 bitmap rendering check begin");
++            if (!Bitmap::checkRenderer()) {
++                startupStage("PFD029 bitmap rendering check retry with safe texture copies");
++                gl.BlitFramebuffer = nullptr;
++                threadData->config.textUploadFix = true;
++                startupStage(Bitmap::checkRenderer()
++                    ? "PFD029 bitmap rendering check passed with fallback"
++                    : "PFD029 bitmap rendering check FAILED; export diagnostics");
++            } else {
++                startupStage("PFD029 bitmap rendering check passed");
++            }
++        } catch (const Exception &error) {
++            startupStage("PFD029 bitmap rendering check inconclusive");
++            Debug() << "Renderer probe:" << error.msg;
++        }
+         scriptBinding->execute();
+     } catch (const Exception &error) {
+         threadData->rgssErrorMsg = error.msg;
+@@ -641,6 +658,9 @@ static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threa
+ 	SDL_GL_SwapWindow(win);
+ 
+ 	printGLInfo();
++    Debug() << "PFD029 renderer: bitmap scissor isolation and corrected clear regions; nativeBlit="
++            << bool(gl.BlitFramebuffer) << "textUploadFix=" << conf.textUploadFix
++            << "subImageFix=" << conf.subImageFix;
+ 
+ 	bool vsync = conf.vsync || conf.syncToRefreshrate;
+ 	SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/ConfigWriter.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/ConfigWriter.java
+index 0b66f61..fb348bf 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/ConfigWriter.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/ConfigWriter.java
+@@ -112,6 +112,11 @@ public final class ConfigWriter
+             // game's huge tilesets (Outside is 256x20032) through a shared scratch texture, and
+             // Mali drivers draw the map as black with vertical stripes. Off, like on the H700.
+             o.put("subImageFix", false);
++            String renderer = GpuInfo.renderer(ctx);
++            o.put("enableBlitting", RenderPolicy.nativeBlitting(
++                    renderer, o.optBoolean("enableBlitting", true)));
++            o.put("textUploadFix", RenderPolicy.textUploadFix(
++                    renderer, o.optBoolean("textUploadFix", false)));
+             // Mali: keep every texture at 4096 or less. Tilesets taller than that are split
+             // into columns by the game itself (TileWrap), which works at 4096 for all of them.
+             if (GpuInfo.isMali(ctx)) {
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java
+new file mode 100644
+index 0000000..53efade
+--- /dev/null
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java
+@@ -0,0 +1,20 @@
++package io.github.afsenovilla.ashdroid.launcher;
++
++import java.util.Locale;
++
++/** Select renderer paths without changing the game's resolution or timing. */
++public final class RenderPolicy {
++    private RenderPolicy() {}
++    public static boolean isAdreno(String renderer) {
++        return renderer != null && renderer.toLowerCase(Locale.ROOT).contains("adreno");
++    }
++    public static boolean nativeBlitting(String renderer, boolean requested) {
++        // Shader copies avoid the driver's framebuffer-blit path for Thor/Adreno.
++        return requested && !isAdreno(renderer);
++    }
++    public static boolean textUploadFix(String renderer, boolean requested) {
++        // Only text uses this switch. Huge software tilesets retain their existing
++        // upload path instead of being sent through an oversized scratch texture.
++        return requested || isAdreno(renderer);
++    }
++}
+diff --git a/ci/test-ds.sh b/ci/test-ds.sh
+index 925279c..81e95a1 100644
+--- a/ci/test-ds.sh
++++ b/ci/test-ds.sh
+@@ -9,6 +9,8 @@ c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/path_cache_test.cpp -o "$work/path
+ "$work/path-cache-test"
+ javac -d "$work" app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
+ java -cp "$work" org.libsdl.app.DsBridgeTest
++javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
++java -cp "$work" RenderPolicyTest
+ ruby -c app/src/main/assets/pfd_bridge.rb
+ for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
+ if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi
+diff --git a/ci/test-render.sh b/ci/test-render.sh
+new file mode 100755
+index 0000000..7aec395
+--- /dev/null
++++ b/ci/test-render.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++set -euo pipefail
++cd "$(dirname "$0")/.."
++: "${PFD_RENDER_PREFIX:?Set PFD_RENDER_PREFIX to installed SDL2, SDL2_image, SDL2_ttf, pixman libraries}"
++work=${PFD_RENDER_WORK:-$(mktemp -d)}
++mkdir -p "$work"
++root=app/jni/mkxp-z
++# Generate the same xxd include format without requiring a system xxd binary.
++python3 - "$root" <<'PYGEN'
++import pathlib, re, sys
++root = pathlib.Path(sys.argv[1])
++for folder in ('shader', 'assets'):
++    dest = root / 'xxd' / folder
++    dest.mkdir(parents=True, exist_ok=True)
++    for source in (root / folder).iterdir():
++        if not source.is_file(): continue
++        data = source.read_bytes()
++        name = re.sub('[^a-zA-Z0-9_]', '_', folder + '/' + source.name)
++        (dest / (source.name + '.xxd')).write_text('unsigned char ' + name + '[] = {' + ','.join(str(b) for b in data) + '};\nunsigned int ' + name + '_len = ' + str(len(data)) + ';\n')
++PYGEN
++includes=(-I "$PFD_RENDER_PREFIX/include" -I "$PFD_RENDER_PREFIX/include/SDL2" -I "$PFD_RENDER_PREFIX/include/pixman-1" -I "$root/src" -I "$root/xxd/shader")
++while IFS= read -r dir; do includes+=(-I "$dir"); done < <(find "$root/src" -type d)
++for source in libnsgif lzw; do
++  cc -O0 -g -ffunction-sections -fdata-sections -I "$root/src/display/libnsgif" -c "$root/src/display/libnsgif/$source.c" -o "$work/$source.o"
++done
++c++ -std=c++14 -O0 -g -DGLES2_HEADER -D_TTF_Font=TTF_Font -ffunction-sections -fdata-sections "${includes[@]}" \
++  ci/tests/render/bitmap_pixels.cpp "$root/src/display/bitmap.cpp" \
++  "$root/src/display/gl/vertex.cpp" "$root/src/display/gl/gl-fun.cpp" \
++  "$root/src/display/gl/gl-meta.cpp" "$root/src/display/gl/glstate.cpp" \
++  "$root/src/display/gl/texpool.cpp" "$root/src/display/gl/shader.cpp" "$root/src/etc/etc.cpp" \
++  "$work/libnsgif.o" "$work/lzw.o" \
++  -L "$PFD_RENDER_PREFIX/lib" -Wl,-rpath,"$PFD_RENDER_PREFIX/lib" -Wl,--gc-sections \
++  -lSDL2 -lSDL2_image -lSDL2_ttf -lpixman-1 -l:libEGL.so.1 -o "$work/bitmap-pixels"
++"$work/bitmap-pixels" "$PWD/app/src/main/assets/fonts/PixelifySans.ttf"
+diff --git a/ci/tests/RenderPolicyTest.java b/ci/tests/RenderPolicyTest.java
+new file mode 100644
+index 0000000..9bfd491
+--- /dev/null
++++ b/ci/tests/RenderPolicyTest.java
+@@ -0,0 +1,16 @@
++import io.github.afsenovilla.ashdroid.launcher.RenderPolicy;
++public final class RenderPolicyTest {
++    static int checks;
++    static void check(boolean condition) { if (!condition) throw new AssertionError(); checks++; }
++    public static void main(String[] args) {
++        check(!RenderPolicy.nativeBlitting("Adreno (TM) 740", true));
++        check(RenderPolicy.textUploadFix("Adreno (TM) 740", false));
++        check(RenderPolicy.nativeBlitting("Mali-G68", true));
++        check(!RenderPolicy.textUploadFix("Mali-G68", false));
++        check(!RenderPolicy.nativeBlitting("llvmpipe", false));
++        check(RenderPolicy.textUploadFix("llvmpipe", true));
++        check(RenderPolicy.nativeBlitting(null, true));
++        check(!RenderPolicy.textUploadFix(null, false));
++        System.out.println("Render policy: " + checks + " checks passed");
++    }
++}
+diff --git a/ci/tests/render/bitmap_pixels.cpp b/ci/tests/render/bitmap_pixels.cpp
+new file mode 100644
+index 0000000..684e8a1
+--- /dev/null
++++ b/ci/tests/render/bitmap_pixels.cpp
+@@ -0,0 +1,210 @@
++// Real production Bitmap/GL pixel tests. SDL font selection and engine lifetime
++// services are fixtures; bitmap, shaders, texture pool and OpenGL are not mocked.
++#include <SDL.h>
++#include <SDL_ttf.h>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include "bitmap.h"
++#include "font.h"
++#include "graphics.h"
++#include "config.h"
++#include "eventthread.h"
++#include "gl-fun.h"
++#include "glstate.h"
++#include "texpool.h"
++#include "shader.h"
++#include "global-ibo.h"
++#include "quad.h"
++#include "gl-meta.h"
++
++extern "C" {
++void *eglGetProcAddress(const char *);
++unsigned int eglInitialize(void *, int *, int *);
++unsigned int eglBindAPI(unsigned int);
++unsigned int eglChooseConfig(void *, const int *, void **, int, int *);
++void *eglCreatePbufferSurface(void *, void *, const int *);
++void *eglCreateContext(void *, void *, void *, const int *);
++unsigned int eglMakeCurrent(void *, void *, void *, void *);
++void *SDL_GL_GetProcAddress(const char *name) { return eglGetProcAddress(name); }
++}
++static const char *fontPath;
++Config::Config():defScreenW(256),defScreenH(256),solidFonts(false),subImageFix(false),textUploadFix(false),maxTextureSize(0){}
++SyncPoint::Util::Util():mut(SDL_CreateMutex()),cond(SDL_CreateCond()){}
++SyncPoint::Util::~Util(){SDL_DestroyCond(cond);SDL_DestroyMutex(mut);}
++
++struct FontPrivate {
++    TTF_Font *font;
++    Color color{255,255,255,255}, outline{0,0,0,255};
++};
++Font::Font(const std::vector<std::string> *, int size):p(new FontPrivate) {
++    p->font=TTF_OpenFont(fontPath,size ? size : 20);
++    if(!p->font) { fprintf(stderr,"font: %s\n",TTF_GetError()); exit(2); }
++}
++Font::~Font(){ TTF_CloseFont(p->font); delete p; }
++_TTF_Font *Font::getSdlFont(){return p->font;}
++Color &Font::getColor() const{return p->color;}
++Color &Font::getOutColor() const{return p->outline;}
++bool Font::getShadow() const{return false;}
++bool Font::getOutline() const{return false;}
++bool Font::getItalic() const{return false;}
++Graphics::Graphics(RGSSThreadData *):p(nullptr){}
++Graphics::~Graphics(){}
++void Graphics::addDisposable(Disposable *){}
++void Graphics::remDisposable(Disposable *){}
++void Graphics::lock(bool){}
++void Graphics::unlock(bool){}
++struct SharedStatePrivate {
++    Config conf{};
++    RGSSThreadData data{nullptr,"pixel-test",nullptr,nullptr,60,1,conf,nullptr};
++    std::unique_ptr<GLState> state;
++    std::unique_ptr<GlobalIBO> ibo;
++    std::unique_ptr<ShaderSet> shaders;
++    std::unique_ptr<Quad> quad;
++    std::unique_ptr<TexPool> pool;
++    Graphics *graphics=nullptr;
++    std::unique_ptr<Font> font;
++    TEX::ID upload;
++    TEXFBO scratch;
++    int uploadW=128,uploadH=64;
++    bool uploadDirty=false;
++    void init() {
++        conf.defScreenW=256; conf.defScreenH=256;
++        state.reset(new GLState(conf));
++        state->viewport.init(IntRect(0,0,256,256));
++        ibo.reset(new GlobalIBO); ibo->ensureSize(1);
++        pool.reset(new TexPool(16*1024*1024));
++        shaders.reset(new ShaderSet);
++        quad.reset(new Quad);
++        graphics=new Graphics(&data);
++        font.reset(new Font);
++        upload=TEX::gen(); TEX::bind(upload); TEX::allocEmpty(uploadW,uploadH);
++        TEXFBO::init(scratch); TEXFBO::allocEmpty(scratch,128,64); TEXFBO::linkFBO(scratch);
++    }
++    ~SharedStatePrivate() {
++        font.reset(); delete graphics; quad.reset(); shaders.reset(); pool.reset();
++        ibo.reset(); TEXFBO::fini(scratch); TEX::del(upload); state.reset();
++    }
++};
++SharedState *SharedState::instance=nullptr;
++int SharedState::rgssVersion=1;
++SharedState::SharedState(RGSSThreadData *):p(new SharedStatePrivate){}
++SharedState::~SharedState(){delete p;}
++void SharedState::initInstance(RGSSThreadData *d){instance=new SharedState(d); instance->p->init();}
++void SharedState::finiInstance(){delete instance;instance=nullptr;}
++Config &SharedState::config()const{return p->conf;}
++GLState &SharedState::_glState()const{return *p->state;}
++GlobalIBO &SharedState::globalIBO(){return *p->ibo;}
++void SharedState::ensureQuadIBO(size_t count){p->ibo->ensureSize(count);}
++TexPool &SharedState::texPool()const{return *p->pool;}
++ShaderSet &SharedState::shaders()const{return *p->shaders;}
++Quad &SharedState::gpQuad()const{return *p->quad;}
++Font &SharedState::defaultFont()const{return *p->font;}
++Graphics &SharedState::graphics()const{return *p->graphics;}
++RGSSThreadData &SharedState::rtData()const{return p->data;}
++unsigned long long SharedState::runTime(){return SDL_GetTicks64()*1000;}
++void SharedState::ensureTexSize(int w,int h,Vec2i &out){
++    if(w>p->uploadW){p->uploadW=findNextPow2(w);p->uploadDirty=true;}
++    if(h>p->uploadH){p->uploadH=findNextPow2(h);p->uploadDirty=true;}
++    out=Vec2i(p->uploadW,p->uploadH);
++}
++void SharedState::bindTex(){TEX::bind(p->upload);if(p->uploadDirty){TEX::allocEmpty(p->uploadW,p->uploadH);p->uploadDirty=false;}}
++TEXFBO &SharedState::gpTexFBO(int w,int h){
++    if(w>p->scratch.width||h>p->scratch.height){
++        p->scratch.width=std::max(p->scratch.width,findNextPow2(w));
++        p->scratch.height=std::max(p->scratch.height,findNextPow2(h));
++        TEX::bind(p->scratch.tex);TEX::allocEmpty(p->scratch.width,p->scratch.height);
++    }return p->scratch;
++}
++static int passed=0,failed=0;
++static void expect(bool ok,const char *name){printf("%s %s\n",ok?"PASS":"FAIL",name);ok?++passed:++failed;}
++static bool pixel(Bitmap &b,int x,int y,int r,int g,int blue,int a){
++    Color c=b.getPixel(x,y);
++    return abs((int)c.red-r)<=2 && abs((int)c.green-g)<=2 && abs((int)c.blue-blue)<=2 && abs((int)c.alpha-a)<=2;
++}
++static void tests(){
++    expect(Bitmap::checkRenderer(),"startup probe verifies clear, alpha and text on current backend");
++    Bitmap b(128,96); b.fillRect(0,0,128,96,Vec4(1,0,0,1)); b.clear();
++    expect(pixel(b,100,70,0,0,0,0),"full clear removes old pixels");
++    b.fillRect(0,0,128,96,Vec4(1,0,0,1));
++    glState.scissorTest.set(true);glState.scissorBox.set(IntRect(0,0,8,8));
++    b.clear();
++    expect(pixel(b,100,70,0,0,0,0),"bitmap clear ignores inherited scene scissor");
++    expect(glState.scissorTest.get() && glState.scissorBox.get()==IntRect(0,0,8,8),"bitmap clear restores scene clipping");
++    glState.scissorTest.set(false);
++    Bitmap src(128,96);src.fillRect(0,0,128,96,Vec4(1,0,0,0.5));
++    b.fillRect(0,0,128,96,Vec4(0,0,1,1));
++    b.fillRect(0,0,8,8,Vec4());
++    b.blt(0,0,src,IntRect(0,0,128,96));
++    expect(pixel(b,100,70,128,0,127,255),"partial transparent fill preserves other tainted regions for alpha blit");
++    for(int mode=0;mode<2;++mode){
++        shState->config().subImageFix=mode;
++        for(int i=0;i<20;++i){
++            b.clear(); b.drawText(IntRect(0,0,120,32),"MENU",Bitmap::Left);
++            b.fillRect(0,(i%4)*16,4,12,Vec4(1,1,1,1));
++            b.clear(); b.drawText(IntRect(0,48,90,32),"New",Bitmap::Left);
++        }
++        expect(pixel(b,2,2,0,0,0,0),mode?"compat texture path clears old cursor/text":"direct texture path clears old cursor/text");
++    }
++    b.fillRect(0,0,128,96,Vec4(0,0,1,1));
++    b.clearRect(IntRect(8,8,-8,-8));
++    b.blt(0,0,src,IntRect(0,0,128,96));
++    expect(pixel(b,100,70,128,0,127,255),"negative-size clear_rect keeps untouched pixels marked");
++    expect(pixel(b,2,2,255,0,0,128),"negative-size clear_rect clears its normalized rectangle");
++    b.clear(); glState.scissorTest.set(true);glState.scissorBox.set(IntRect(0,0,8,8));
++    b.blt(0,0,src,src.rect());
++    expect(pixel(b,100,70,255,0,0,128),"blit ignores scene clip");
++    Bitmap copy(b);
++    expect(pixel(copy,100,70,255,0,0,128),"clone ignores scene clip");
++    expect(glState.scissorTest.get(),"blit and clone restore scene clip");
++    glState.scissorTest.set(false);
++    const unsigned char rgba[]={255,0,0,255, 0,255,0,128, 0,0,255,255, 255,255,255,0};
++    Bitmap raw((void *)rgba,2,2);
++    expect(pixel(raw,1,0,0,255,0,128) && pixel(raw,0,1,0,0,255,255),"packed RGBA constructor initializes format before upload");
++    bool rejected=false;try{Bitmap invalid(nullptr,2,2);}catch(const Exception &){rejected=true;}
++    expect(rejected,"null pixel buffer is rejected");
++    bool stable=true;
++    for(int mode=0;mode<2;++mode){
++        shState->config().subImageFix=false;
++        shState->config().textUploadFix=mode;
++        for(int selection=0;selection<6;++selection){
++            Bitmap menu(128,96), baseline(128,96);
++            // A viewport clip is deliberately active, as it can be during callbacks.
++            glState.scissorTest.set(true);glState.scissorBox.set(IntRect(0,0,8,8));
++            menu.drawText(IntRect(4,0,120,28),"OLD MENU");
++            menu.fillRect(0,selection*12,3,8,Vec4(1,1,1,1));
++            menu.clear(); menu.drawText(IntRect(8,48,110,24),"New");
++            glState.scissorTest.set(false);
++            baseline.drawText(IntRect(8,48,110,24),"New");
++            std::vector<unsigned char> actual(128*96*4),expected(actual.size());
++            menu.getRaw(actual.data(),actual.size()); baseline.getRaw(expected.data(),expected.size());
++            stable &= actual==expected;
++        }
++    }
++    expect(stable,"12 clipped menu redraws match clean pixel reference with both text paths");
++    expect(gl.GetError()==GL_NO_ERROR,"render operations have no GL errors");
++}
++int main(int argc,char **argv){
++    if(argc<2)return 2;fontPath=argv[1];
++    auto getDisplay=reinterpret_cast<void *(*)(unsigned,void *,const int *)>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
++    void *display=getDisplay(0x31DD,nullptr,nullptr);int major=0,minor=0;
++    if(!eglInitialize(display,&major,&minor)||!eglBindAPI(0x30A0))return 2;
++    int attrs[]={0x3033,1,0x3040,0x40,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3038};
++    void *cfg=nullptr;int count=0;if(!eglChooseConfig(display,attrs,&cfg,1,&count)||!count)return 2;
++    int sz[]={0x3057,256,0x3056,256,0x3038},ctxattrs[]={0x3098,3,0x3038};
++    void *surface=eglCreatePbufferSurface(display,cfg,sz),*context=eglCreateContext(display,cfg,nullptr,ctxattrs);
++    if(!eglMakeCurrent(display,surface,surface,context))return 2;
++    SDL_Init(SDL_INIT_TIMER);TTF_Init();initGLFunctions();
++    printf("Renderer: %s; %s\n",gl.GetString(GL_RENDERER),gl.GetString(GL_VERSION));
++    try{SharedState::initInstance(nullptr);
++        auto nativeBlit=gl.BlitFramebuffer;
++        puts("Backend: native framebuffer blits"); tests();
++        gl.BlitFramebuffer=nullptr;
++        puts("Backend: shader copies (Thor compatibility)"); tests();
++        gl.BlitFramebuffer=nativeBlit;
++        SharedState::finiInstance();}
++    catch(const Exception&e){fprintf(stderr,"native exception: %s\n",e.msg.c_str());return 2;}
++    printf("Native bitmap pixels: %d passed, %d failed\n",passed,failed);
++    TTF_Quit();SDL_Quit();return failed?1:0;
++}
+diff --git a/ci/verify-apk.sh b/ci/verify-apk.sh
+index ced8916..f1250b2 100755
+--- a/ci/verify-apk.sh
++++ b/ci/verify-apk.sh
+@@ -6,7 +6,7 @@ sdk_tools=$2
+ output_dir=$(dirname "$apk")
+ "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" > "$output_dir/signature.txt"
+ "$sdk_tools/aapt" dump badging "$apk" > "$output_dir/manifest.txt"
+-grep -F "package: name='com.pokefusionds.player' versionCode='10' versionName='0.2.8'" "$output_dir/manifest.txt"
++grep -F "package: name='com.pokefusionds.player' versionCode='11' versionName='0.2.9'" "$output_dir/manifest.txt"
+ grep -Fx "native-code: 'arm64-v8a'" "$output_dir/manifest.txt"
+ python3 - "$apk" <<'PY'
+ import struct, sys, zipfile
+@@ -22,6 +22,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
+     assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing native scene bridge'
+     assert b'PFDPATH028' in runtime, 'Missing persistent native resource index'
+     assert b'PFD028: path index ' in runtime, 'Missing path-index startup instrumentation'
++    assert b'PFD029 bitmap rendering check passed' in runtime, 'Missing device GPU pixel probe'
++    assert b'PFD029 renderer:' in runtime, 'Missing renderer recovery'
+     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
+     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
+     assert 'assets/adapters/options.rb' in z.namelist()
+diff --git a/docs/DS-0.2.9.md b/docs/DS-0.2.9.md
+new file mode 100644
+index 0000000..9ab65da
+--- /dev/null
++++ b/docs/DS-0.2.9.md
+@@ -0,0 +1,42 @@
++# PokéFusionDS 0.2.9 — native menu rendering recovery
++
++The user reported stale selection arrows, grey/overlapping labels, text backgrounds and missing party graphics in 0.2.8 on Thor. The bottom display was working better. This release prioritizes the actual game renderer; it does not label these device reports resolved merely because a build succeeds.
++
++## Confirmed native defects
++
++Real production Bitmap, texture-pool, shader and GL code was compiled against SDL and a headless GLES 3.2 context. The pre-fix renderer failed two pixel checks: a full clear inherited the scene's scissor box, retaining old pixels outside it, and a transparent partial fill computed **clear region minus tainted region**, losing the record of untouched pixels. Later alpha blits incorrectly selected the direct-copy path. The corrected code isolates bitmap operations from scene clipping and restores clipping afterward, subtracts in the correct order, normalizes rectangles and updates clear_rect tracking consistently.
++
++A separate packed-RGBA constructor accessed `p->format` before allocating `p`. It now validates dimensions/pointer, creates the format independently and copies rows using the actual surface pitch. Animation reset state is initialized. These are confirmed code defects; their presence does not establish that every pictured artifact has one cause.
++
++## Thor renderer path
++
++Adreno selects shader texture copies instead of driver framebuffer blits, plus a text-only intermediate upload path. The huge software-tileset path remains unchanged. This is a compatibility measure requiring Thor verification, not proof of an Adreno driver diagnosis. Other GPUs retain their previous path and explicit game-config choices. Timing, game resolution, selected language/difficulty and saved game state are not changed.
++
++A small real-GPU bitmap check runs once before game scripts. It checks clearing under clipping, alpha blending and text redraw. Failure retries with shader copies and text compatibility. Diagnostics include `PFD029 renderer:` and `PFD029 bitmap rendering check passed`, `passed with fallback`, `FAILED` or `inconclusive`. A failed probe is logged; it does not fabricate a passing result or delete game data.
++
++The large white diagonal shape in the Oak scene matches the official game's `Graphics/Pictures/Arrow1.png` used by its SpeechBubbles script. It is not, by itself, evidence of a broken GPU triangle. This release does not remove the game's speech-bubble feature or redistribute its artwork. Correct placement and appearance still require comparison on Thor.
++
++## Verification and limits
++
++| Check | Status |
++|---|---|
++| Two pre-fix clear/blend failures reproduced with pixel readback | Verified on Mesa software GLES 3.2 |
++| Corrected clear, transparent partial fills, negative rectangles, alpha blending | Verified on Mesa, both native-blit and shader-copy paths |
++| Clone, packed RGBA initialization and invalid-buffer handling | Verified on Mesa, both paths |
++| Repeated menu redraws match clean reference pixels, both text-upload paths | Verified on Mesa; original generated test content |
++| Device startup pixel probe | Implemented; host-tested with both backends; Thor result pending |
++| Adreno/Mali/unknown GPU policy selection | Verified in Java policy checks |
++| Native ARM64 build, APK signature, update key and save-safety checks | See delivered build report |
++| Existing game script/Android interaction regressions | See delivered build report; bounded fixtures, not full gameplay |
++| Actual language/difficulty/Options pointers on Thor | Requires physical AYN Thor testing |
++| Party icon loading, dialogue/text, map transitions on Thor | Requires physical AYN Thor testing |
++| Kanto/Hoenn full campaign, battles/fusion, audio/network and suspend/resume | Requires physical AYN Thor testing; not certified 100% |
++| Full custom fusion/Pokédex/summary/Pokégear pages | Not implemented; original game interfaces retained |
++
++Host services for font selection, engine lifetime and disposable registration are fixtures; actual bitmap/shader/texture/GL operations and pixel readbacks are real. These are renderer regressions, not screenshots of the complete game. Source references and shader compilation do not replace hardware gameplay testing.
++
++## Update and brief Thor check
++
++Version 0.2.9, code 11, package `com.pokefusionds.player`. The published APK uses the same persistent certificate as standard 0.2.4–0.2.8. Install over the existing app; do not uninstall or re-download the extracted game. Keep the current microSD folder. No saves, controller mappings, game installation files or original script backup indices are migrated/deleted by this renderer change.
++
++Open the same save at normal 1× speed. Move the pointer repeatedly through language/difficulty, System & Audio Options, pause menu and party; confirm only the current selection is shown and old labels clear. Check the dialogue scene. Keep both original top menus and bottom interaction enabled. If artifacts persist, export the current diagnostic report and capture the affected screen; the new startup probe records the actual device rendering path. Previous full acceptance lists remain in the 0.2.8 and recovery notes; no incomplete phase is marked complete here.
