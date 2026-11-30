@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.8'
-      VERSION_CODE: '10'
+      VERSION_NAME: '0.2.9'
+      VERSION_CODE: '11'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,7 +30,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y autoconf automake libtool bison gperf ruby xxd wget
+          sudo apt-get install -y autoconf automake libtool bison gperf ruby xxd wget libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libpixman-1-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-33' 'build-tools;33.0.2' "ndk;$NDK_VERSION"
           ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
@@ -42,6 +42,11 @@ jobs:
           python3 ci/fetch-game-reference.py "$RUNNER_TEMP/pfd-references"
       - name: Validate DS adapters and display policy
         run: ci/run.sh ds-host-tests bash ci/test-ds.sh
+      - name: Verify native renderer pixels on software GLES
+        env:
+          PFD_RENDER_PREFIX: /usr
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: ci/run.sh native-render-pixels bash ci/test-render.sh
       - name: Compile Android sources
         run: ci/run.sh java-check ./gradlew --no-daemon compileDebugJavaWithJavac
       - name: Fetch native dependencies
@@ -88,25 +93,25 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.8.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.2.8.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.2.9.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.2.9.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-028-apk
+          name: pokefusionds-029-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-028-logs
+          name: pokefusionds-029-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-028-ui-checks
+          name: pokefusionds-029-ui-checks
           path: |
             app/build/reports/ds-ui/
             app/build/reports/tests/testDebugUnitTest/
