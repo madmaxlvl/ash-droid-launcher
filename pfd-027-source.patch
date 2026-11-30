@@ -1,0 +1,1104 @@
+diff --git a/.github/workflows/pokefusionds-build.yml b/.github/workflows/pokefusionds-build.yml
+index 00a6da0..a3fca9c 100644
+--- a/.github/workflows/pokefusionds-build.yml
++++ b/.github/workflows/pokefusionds-build.yml
+@@ -15,8 +15,8 @@ jobs:
+     timeout-minutes: 90
+     env:
+       NDK_VERSION: '25.2.9519653'
+-      VERSION_NAME: '0.2.6'
+-      VERSION_CODE: '8'
++      VERSION_NAME: '0.2.7'
++      VERSION_CODE: '9'
+     steps:
+       - uses: actions/checkout@v5
+         with:
+@@ -88,25 +88,25 @@ jobs:
+           apks=(app/build/outputs/apk/"$variant"/*.apk)
+           test "${#apks[@]}" -eq 1
+           mkdir -p dist
+-          cp "${apks[0]}" dist/PokeFusionDS-0.2.6.apk
+-          ci/verify-apk.sh dist/PokeFusionDS-0.2.6.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
++          cp "${apks[0]}" dist/PokeFusionDS-0.2.7.apk
++          ci/verify-apk.sh dist/PokeFusionDS-0.2.7.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+       - name: Verify touch interactions and render layouts
+         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
+       - uses: actions/upload-artifact@v5
+         with:
+-          name: pokefusionds-026-apk
++          name: pokefusionds-027-apk
+           path: dist/
+           if-no-files-found: error
+       - uses: actions/upload-artifact@v5
+         if: always()
+         with:
+-          name: pokefusionds-026-logs
++          name: pokefusionds-027-logs
+           path: ci-logs/
+           if-no-files-found: ignore
+       - uses: actions/upload-artifact@v5
+         if: always()
+         with:
+-          name: pokefusionds-026-ui-checks
++          name: pokefusionds-027-ui-checks
+           path: |
+             app/build/reports/ds-ui/
+             app/build/reports/tests/testDebugUnitTest/
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 312aa66..b1f4504 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,15 @@
++## 0.2.7 — UnrealTime recovery and bottom-screen game choices
++
++- Replace the early prepended overworld update with a small inline notification. Reproduced 0.2.6's repeating `UnrealTime.rb` / `PFDField026#update` stack overflow before this change; test the actual clock and map scripts together afterward.
++- Remove the global native cursor update wrapper and make speed wrapping safe for later game aliases.
++- Show actual dialogue/difficulty/language choices and the load menu on the bottom display, keeping the original window's index and cancellation rules.
++- Add real options rows, current values, bounded left/right changes and native submenu triggers; original game setters apply every change.
++- Remove the fallback Game Menu shortcut. Unsupported adapters retain native gameplay with diagnostics.
++- Upgrade reversible script patches from 0.2.6 originals without changing saves or installation paths; keep the existing package and release signer.
++- Add Kanto/Hoenn map/UnrealTime and choice/options integration regressions, plus Android touch and patch-upgrade checks. Physical Thor results remain pending for this release.
++
++See [0.2.7 recovery notes](docs/DS-0.2.7.md).
++
+ ## 0.2.6 — Thor display and live battle candidate
+ 
+ - Use actual EGL surface dimensions; keep desktop window scaling separate from Android fullscreen and game resolution.
+diff --git a/app/build.gradle b/app/build.gradle
+index 711758f..793bcea 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId "com.pokefusionds.player"
+         minSdk 24
+         targetSdk 36
+-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "8")
+-        versionName System.getenv("VERSION_NAME") ?: "0.2.6"
++        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "9")
++        versionName System.getenv("VERSION_NAME") ?: "0.2.7"
+         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
+         archivesBaseName = "pokefusionds-$versionName"
+         ndk {
+diff --git a/app/src/main/assets/adapters/options.rb b/app/src/main/assets/adapters/options.rb
+new file mode 100644
+index 0000000..80f7fb4
+--- /dev/null
++++ b/app/src/main/assets/adapters/options.rb
+@@ -0,0 +1,76 @@
++# Notify and command the game's existing option window; its original prev/next,
++# trigger, setter, description and close paths perform every actual change.
++# No prepend/alias wrappers are installed around update.
++module PFDOptions027
++  def self.input(window, options)
++    return nil unless defined?(PFDScene)
++    available = PFDScene.ready?
++    window.visible = !available
++    return nil unless available && window.active
++    ctx = window.instance_variable_get(:@pfd_option_context)
++    if !ctx || ctx != PFDScene.last_context
++      ctx = PFDScene.context
++      window.instance_variable_set(:@pfd_option_context, ctx)
++    end
++    selected = [[window.index, 0].max, options.length].min
++    offset = selected / 4 * 4
++    rows = (offset...[offset + 4, options.length + 1].min).map do |i|
++      if i == options.length
++        [i, 'Confirm', '', 'done', '0', '0'].join("\t")
++      else
++        option = options[i]
++        value = window[i]
++        button = option.respond_to?(:trigger)
++        adjustable = option.respond_to?(:prev) && option.respond_to?(:next)
++        text = if option.respond_to?(:values)
++          option.values[value].to_s
++        elsif option.respond_to?(:optstart)
++          (option.optstart + value).to_s
++        else
++          ''
++        end
++        [i, PFDScene.label(option.name), PFDScene.label(text), button ? 'button' : adjustable ? 'value' : 'locked',
++          adjustable && option.prev(value) != value ? '1' : '0',
++          adjustable && option.next(value) != value ? '1' : '0'].join("\t")
++      end
++    end
++    description = selected < options.length ? options[selected].description : ''
++    description = description[window[selected]] if description.is_a?(Array)
++    delivered = PFDScene.publish('settings', ctx, selected, 'Options', options.length + 1, offset, PFDScene.label(description), *rows)
++    window.visible = !delivered
++    return nil unless delivered
++    PFDScene.actions(ctx).each do |op, value|
++      if op == 'back'
++        window.instance_variable_set(:@pfd_option_close, true)
++        return :close
++      elsif op == 'option-page' && %w[previous next].include?(value)
++        window.index = [[selected + (value == 'next' ? 4 : -4), 0].max, options.length].min
++        return :select
++      end
++      next unless %w[option-select option-left option-right option-open].include?(op) && value.match?(/\A[0-9]+\z/)
++      i = value.to_i
++      next if i > options.length
++      window.index = i
++      if i == options.length
++        window.instance_variable_set(:@pfd_option_close, true) if op == 'option-open'
++        return :select
++      end
++      option = options[i]
++      return :open if op == 'option-open' && option.respond_to?(:trigger)
++      return :left if op == 'option-left' && option.respond_to?(:prev) && !option.respond_to?(:trigger)
++      return :right if op == 'option-right' && option.respond_to?(:next) && !option.respond_to?(:trigger)
++      return :select if op == 'option-select'
++    end
++    nil
++  rescue StandardError => error
++    window.visible = true
++    PFDScene.warn_once('options', error)
++    nil
++  end
++
++  def self.close?(window)
++    value = window.instance_variable_get(:@pfd_option_close)
++    window.instance_variable_set(:@pfd_option_close, nil)
++    value
++  end
++end
+diff --git a/app/src/main/assets/adapters/speed.rb b/app/src/main/assets/adapters/speed.rb
+index ee448af..5b029db 100644
+--- a/app/src/main/assets/adapters/speed.rb
++++ b/app/src/main/assets/adapters/speed.rb
+@@ -2,24 +2,26 @@
+ # This bypasses the original speed wrapper only while an app speed is selected,
+ # so the two multipliers cannot stack. OpenAL pitch and sample rates are untouched.
+ if defined?(PFDNative) && Graphics.respond_to?(:fast_forward_update)
+-  module PFDGameSpeed026
+-    def update
++  # Capture concrete methods, not a super call through a prepended module.
++  # A later game plugin can safely alias Graphics.update without capturing a
++  # wrapper whose super dispatch would return to that plugin's new method.
++  pfd_legacy_update = Graphics.method(:update)
++  pfd_render_update = Graphics.method(:fast_forward_update)
++  Graphics.define_singleton_method(:update) do
+       desired = PFDNative.requested_speed
+       if @pfd_desired != desired
+         @pfd_desired = desired
+         @pfd_budget = 0
+         $GameSpeed = $frame = 0
+       end
+-      return super if desired == 100
++      return pfd_legacy_update.call if desired == 100
+       effective = $CanToggle == false ? 100 : desired
+       @pfd_budget = 0 if @pfd_effective != effective
+       @pfd_effective = effective
+       @pfd_budget += 100
+       return if @pfd_budget < effective
+       @pfd_budget -= effective
+-      fast_forward_update
+-    end
++      pfd_render_update.call
+   end
+-  Graphics.singleton_class.prepend(PFDGameSpeed026)
+   PFDNative.game_speed_mode
+ end
+diff --git a/app/src/main/assets/pfd_bridge.rb b/app/src/main/assets/pfd_bridge.rb
+index 59fd132..c1aa9a9 100644
+--- a/app/src/main/assets/pfd_bridge.rb
++++ b/app/src/main/assets/pfd_bridge.rb
+@@ -33,7 +33,8 @@ module PFDScene
+       @warnings ||= {}
+       return if @warnings[stage]
+       @warnings[stage] = true
+-      message = "PFD026 adapter #{stage}: #{error.class}: #{error.message}\n"
++      message = "PFD027 adapter #{stage}: #{error.class}: #{error.message}\n"
++      message += Array(error.backtrace).first(12).join("\n") + "\n"
+       warn message
+       path = ENV['PFD_SESSION_LOG']
+       File.open(path, 'ab') { |file| file.write(message) } if path
+@@ -67,6 +68,37 @@ module PFDScene
+       publish(battle ? 'battle_wait' : 'idle', context)
+     end
+     def safe(value); value.to_s.gsub(/[\t\r\n]/, ' '); end
++    def label(value); safe(value.to_s.gsub(/<[^>]*>/, '').gsub(/\\[cC]\[[^\]]*\]/, '')); end
++    # Shared by the game's message choices (including language/difficulty) and
++    # load menu. The native window still handles physical input and owns index.
++    def command_input(window, commands, cancel = 0, help = '')
++      return nil unless window && commands.is_a?(Array) && !commands.empty?
++      available = ready?
++      window.visible = !available
++      return nil unless available
++      ctx = window.instance_variable_get(:@pfd_command_context)
++      if !ctx || ctx != @last_context
++        ctx = context
++        window.instance_variable_set(:@pfd_command_context, ctx)
++      end
++      allowed_cancel = cancel.is_a?(Numeric) && cancel != 0
++      delivered = publish('prompt', ctx, window.index, label(help), allowed_cancel ? '1' : '0', *commands.map { |s| label(s) })
++      window.visible = !delivered
++      return nil unless delivered
++      actions(ctx).each do |op, value|
++        if op == 'back' && allowed_cancel
++          return [cancel > 0 ? cancel - 1 : cancel]
++        end
++        next unless op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
++        window.index = value.to_i
++        return [window.index]
++      end
++      nil
++    rescue StandardError => error
++      window.visible = true if window
++      warn_once('choice prompt', error)
++      nil
++    end
+     def actions(ctx)
+       return [] unless ready?
+       now = clock
+@@ -188,17 +220,6 @@ module PFDPause025
+ end
+ PokemonPauseMenu_Scene.prepend(PFDPause025)
+ 
+-# Keep the active native cursor solid while the DS link is available. Selection
+-# still comes from the game's index; inactive windows retain their own styling.
+-module PFDSteadyCursor026
+-  def update(*args)
+-    if @active && @cursoropacity.is_a?(Numeric) && PFDScene.ready?
+-      @cursorblink = 1
+-      @cursoropacity = 247 # The original update adds 8, reaching full opacity.
+-    end
+-    super
+-  end
+-end
+-[defined?(Window) ? Window : nil, defined?(SpriteWindow) ? SpriteWindow : nil].compact.each do |klass|
+-  klass.prepend(PFDSteadyCursor026) if klass.instance_methods.include?(:update)
+-end
++# The game's native Window/SpriteWindow update methods remain untouched. Their
++# later alias chains must not capture a prepended cursor wrapper. The touch
++# menu draws its own steady selection from the game's current index.
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
+index 96802a2..9eb2777 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
+@@ -9,7 +9,7 @@ import java.util.*;
+ 
+ /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
+ public final class FusionSceneBridge {
+-  private static final String MARK = "# PFD_SCENE_026", PREFIX = "# PFD_SCENE_0";
++  private static final String MARK = "# PFD_SCENE_027", PREFIX = "# PFD_SCENE_0";
+   private static final String[] PATHS = {
+     "Data/Scripts/003_Game processing/002_Scene_Map.rb",
+     "Data/Scripts/016_UI/001_UI_PauseMenu.rb",
+@@ -17,9 +17,12 @@ public final class FusionSceneBridge {
+     "Data/Scripts/016_UI/005_UI_Party.rb",
+     "Data/Scripts/016_UI/007_UI_Bag.rb",
+     "Data/Scripts/011_Battle/005_Battle scene/008_Scene_Commands.rb",
+-    "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb"
++    "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb",
++    "Data/Scripts/007_Objects and windows/011_Messages.rb",
++    "Data/Scripts/016_UI/015_UI_Options.rb",
++    "Data/Scripts/016_UI/013_UI_Load.rb"
+   };
+-  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed"};
++  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed", "Choices", "Options", "Load menu"};
+   private FusionSceneBridge() {}
+   public static boolean enabled(Context c) { return !new File(GameInstaller.gameDir(c), ".pfd-disable").exists(); }
+   public static void setEnabled(Context c, boolean enabled) throws IOException {
+@@ -74,7 +77,7 @@ public final class FusionSceneBridge {
+     String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
+     String slot = GameLibrary.active(c);
+     if (!title.contains("infinitefusion") && !slot.equals("kanto") && !slot.equals("hoenn")) return;
+-    StringBuilder report = new StringBuilder("PFD026 ").append(slot).append(" · JNI scene bridge\n");
++    StringBuilder report = new StringBuilder("PFD027 ").append(slot).append(" · JNI scene bridge\n");
+     File[] files = new File[PATHS.length];
+     String[] current = new String[PATHS.length], original = new String[PATHS.length];
+     for (int i = 0; i < PATHS.length; i++) {
+@@ -111,11 +114,14 @@ public final class FusionSceneBridge {
+             case 3: script = GameScriptHooks.party(original[i]); adapter = "party"; break;
+             case 4: script = GameScriptHooks.bag(original[i]); adapter = "bag"; break;
+             case 5: script = GameScriptHooks.battle(original[i]); adapter = "battle"; break;
++            case 7: script = GameScriptHooks.messages(original[i]); adapter = null; break;
++            case 8: script = GameScriptHooks.options(original[i]); adapter = "options"; break;
++            case 9: script = GameScriptHooks.loadMenu(original[i]); adapter = null; break;
+             default:
+               if (!original[i].contains("alias fast_forward_update update") || !original[i].contains("$CanToggle")) throw new IOException("Unsupported game speed adapter");
+               script = original[i]; adapter = "speed"; break;
+           }
+-          next[i] = script + "\n" + asset(c, "adapters/" + adapter + ".rb");
++          next[i] = script + (adapter == null ? "" : "\n" + asset(c, "adapters/" + adapter + ".rb"));
+           report.append(LABELS[i]).append(": installed\n");
+         } catch (IOException e) { report.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n'); }
+       }
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java
+index 675ba22..1dc82bb 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java
+@@ -18,9 +18,11 @@ public final class GameScriptHooks {
+     if (!s.matches("(?s).*class\\s+Scene_Map\\b.*") || !s.matches("(?s).*def\\s+update\\b.*"))
+       throw new IOException("Unsupported map scene");
+     if (s.indexOf("class Scene_Map") != s.lastIndexOf("class Scene_Map")) throw new IOException("Ambiguous map scene");
+-    return s + "\nmodule PFDField026\n  def update(*args)\n    result = super\n"
+-        + "    PFDScene.field(self) if defined?(PFDScene)\n    result\n  end\nend\n"
+-        + "Scene_Map.prepend(PFDField026)\n";
++    // Later scripts (including UnrealTime) alias this method. Prepending here
++    // makes their saved alias point back through the wrapper and recurse.
++    // Keep the original method owner and insert only the bridge notification.
++    return once(s, "  def update\n", "  def update\n"
++        + "    PFDScene.field(self) if defined?(PFDScene) # PFD map notification\n");
+   }
+ 
+   public static String naming(String s) throws IOException {
+@@ -71,6 +73,46 @@ public final class GameScriptHooks {
+         "          elsif Input.trigger?(Input::RIGHT) || pfd_pocket == 'right'\n"
+             + "            newpocket = itemwindow.pocket");
+   }
++
++  public static String messages(String s) throws IOException {
++    s = method(s, "def pbShowCommands(", "def pbShowCommandsWithHelp(", new String[][] {
++      {"    yield if block_given?\n", "    yield if block_given?\n"
++          + "    pfd_choice = PFDScene.command_input(cmdwindow, commands, cmdIfCancel, msgwindow ? msgwindow.text : '') if defined?(PFDScene)\n"
++          + "    if pfd_choice\n      command = pfd_choice[0]\n      break\n    end\n"},
++      {"  cmdwindow.dispose\n", "  cmdwindow.dispose\n  PFDScene.idle if defined?(PFDScene)\n"}
++    });
++    return method(s, "def pbShowCommandsWithHelp(", "def pbMessageWaitForInput(", new String[][] {
++      {"      yield if block_given?\n", "      yield if block_given?\n"
++          + "      pfd_choice = PFDScene.command_input(cmdwindow, commands, cmdIfCancel, help[cmdwindow.index]) if defined?(PFDScene)\n"
++          + "      if pfd_choice\n        command = pfd_choice[0]\n        break\n      end\n"},
++      {"    cmdwindow.dispose\n", "    cmdwindow.dispose\n    PFDScene.idle if defined?(PFDScene)\n"}
++    });
++  }
++
++  public static String options(String s) throws IOException {
++    s = once(s, "    if self.active && self.index < @options.length\n",
++        "    pfd_action = PFDOptions027.input(self, @options)\n"
++        + "    if pfd_action\n      @selected_position = self[self.index]\n"
++        + "      @mustUpdateDescription = true\n    end\n"
++        + "    if self.active && self.index < @options.length\n");
++    s = once(s, "        if Input.trigger?(Input::USE) || Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT)\n",
++        "        if (!pfd_action && (Input.trigger?(Input::USE) || Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT))) || pfd_action == :open\n");
++    s = once(s, "        if Input.repeat?(Input::LEFT)\n", "        if (!pfd_action && Input.repeat?(Input::LEFT)) || pfd_action == :left\n");
++    s = once(s, "        if Input.repeat?(Input::RIGHT)\n", "        if (!pfd_action && Input.repeat?(Input::RIGHT)) || pfd_action == :right\n");
++    return method(s, "  def pbOptions\n", "  def isConfirmedOnKeyPress\n", new String[][] {
++      {"        if Input.trigger?(Input::BACK)\n", "        if Input.trigger?(Input::BACK) || PFDOptions027.close?(@sprites[\"option\"])\n"},
++      {"    }\n  end\n", "    }\n    PFDScene.idle if defined?(PFDScene)\n    Input.update\n  end\n"}
++    });
++  }
++
++  public static String loadMenu(String s) throws IOException {
++    return method(s, "  def pbChoose(commands)\n", "  def pbEndScene\n", new String[][] {
++      {"      pbUpdate\n", "      pbUpdate\n"
++          + "      pfd_choice = PFDScene.command_input(@sprites[\"cmdwindow\"], commands, 0, _INTL(\"Your adventure\")) if defined?(PFDScene)\n"
++          + "      if pfd_choice\n        PFDScene.idle\n        return pfd_choice[0]\n      end\n"},
++      {"        return @sprites[\"cmdwindow\"].index\n", "        PFDScene.idle if defined?(PFDScene)\n        return @sprites[\"cmdwindow\"].index\n"}
++    });
++  }
+   private static String method(String source, String signature, String next, String[][] edits) throws IOException {
+     source = source.replace("\r\n", "\n").replace("\r", "\n");
+     int begin = source.indexOf(signature), end = source.indexOf(next, begin + signature.length());
+diff --git a/app/src/main/java/org/libsdl/app/DsMenuState.java b/app/src/main/java/org/libsdl/app/DsMenuState.java
+index d82e54d..4da8a3d 100644
+--- a/app/src/main/java/org/libsdl/app/DsMenuState.java
++++ b/app/src/main/java/org/libsdl/app/DsMenuState.java
+@@ -30,7 +30,7 @@ public final class DsMenuState {
+       return null;
+     }
+     if (Math.abs(now - time) > 3000
+-        || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "battle", "moves", "targets", "battle_wait")
++        || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "prompt", "settings", "battle", "moves", "targets", "battle_wait")
+             .contains(lines[2])) return null;
+     return new DsMenuState(lines[2], lines[3], Arrays.copyOfRange(lines, 5, lines.length));
+   }
+diff --git a/app/src/main/java/org/libsdl/app/DsMenuView.java b/app/src/main/java/org/libsdl/app/DsMenuView.java
+index feebe5b..b4503e9 100644
+--- a/app/src/main/java/org/libsdl/app/DsMenuView.java
++++ b/app/src/main/java/org/libsdl/app/DsMenuView.java
+@@ -95,7 +95,7 @@ public final class DsMenuView extends View {
+       symbols = false;
+       keyboardTab = extraPage = 0;
+     }
+-    if ((next.mode.equals("menu") || next.mode.equals("choices"))
++    if ((next.mode.equals("menu") || next.mode.equals("choices") || next.mode.equals("prompt"))
+         && (!state.context.equals(next.context) || state.number(0,-1) != next.number(0,-1))) {
+       page = Math.max(0, next.number(0,0)) / (next.mode.equals("menu") ? 9 : 6);
+     }
+@@ -312,7 +312,7 @@ public final class DsMenuView extends View {
+         c,
+         naming()
+             ? "KEYBOARD"
+-            : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
++            : state.mode.equals("settings") ? "OPTIONS" : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
+         w - 42,
+         24,
+         11,
+@@ -322,7 +322,8 @@ public final class DsMenuView extends View {
+     if (naming()) keyboard(c, w, h);
+     else if (state.mode.equals("party")) party(c, w, h);
+     else if (state.mode.equals("bag")) bag(c, w, h);
+-    else if (state.mode.equals("choices")) choices(c, w, h);
++    else if (state.mode.equals("choices") || state.mode.equals("prompt")) choices(c, w, h);
++    else if (state.mode.equals("settings")) settings(c, w, h);
+     else if (state.mode.equals("battle") || state.mode.equals("moves") || state.mode.equals("targets") || state.mode.equals("battle_wait")) battle(c, w, h);
+     else if (state.mode.equals("field") || state.mode.equals("menu")) home(c, w, h);
+     else {
+@@ -331,8 +332,7 @@ public final class DsMenuView extends View {
+       String[] lines = diagnostic.split("\n");
+       for (int i = 0; i < Math.min(3, lines.length); i++)
+         text(c, lines[i].length() > 54 ? lines[i].substring(0, 53) + "…" : lines[i], w / 2, h * .48f + 18 + i * 14, 10, INK, true);
+-      button(c, new RectF(20, h - 62, w / 2 - 4, h - 30), "CONFIRM", "input", "confirm", true, -1);
+-      button(c, new RectF(w / 2 + 4, h - 62, w - 20, h - 30), "GAME MENU", "input", "back", true, -1);
++      button(c, new RectF(20, h - 62, w - 20, h - 30), "CONTINUE", "input", "confirm", true, -1);
+     }
+     rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
+     button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
+@@ -637,10 +637,12 @@ public final class DsMenuView extends View {
+   }
+ 
+   private void choices(Canvas c, float w, float h) {
+-    if (state.fields.length < 2) return;
++    int fields = state.mode.equals("prompt") ? 3 : 2;
++    if (state.fields.length < fields) return;
++    boolean cancel = fields == 2 || state.fields[2].equals("1");
+     String help = state.fields[1];
+     text(c, help.length() > 44 ? help.substring(0, 43) + "…" : help, w / 2, 52, 12, BLUE, true);
+-    int total = state.fields.length - 2,
++    int total = state.fields.length - fields,
+         start = Math.min(page * 6, Math.max(0, (total - 1) / 6 * 6)),
+         count = Math.min(6, total - start);
+     float rh = Math.min(32, (h - 119) / Math.max(1, count));
+@@ -648,14 +650,14 @@ public final class DsMenuView extends View {
+       button(
+           c,
+           new RectF(23, 63 + i * rh, w - 23, 60 + (i + 1) * rh),
+-          state.fields[2 + start + i],
++          state.fields[fields + start + i],
+           "choose",
+           "" + (start + i),
+           !busy,
+           state.number(0, -1) - start);
+     if (total > 6) {
+       button(c, new RectF(23, h - 54, 85, h - 30), "PREV", "localpage", "previous", page > 0, -1);
+-      button(c, new RectF(91, h - 54, w - 91, h - 30), "BACK", "back", "", !busy, -1);
++      button(c, new RectF(91, h - 54, w - 91, h - 30), "BACK", "back", "", cancel && !busy, -1);
+       button(
+           c,
+           new RectF(w - 85, h - 54, w - 23, h - 30),
+@@ -664,7 +666,42 @@ public final class DsMenuView extends View {
+           "next",
+           start + 6 < total,
+           -1);
+-    } else button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", !busy, -1);
++    } else button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", cancel && !busy, -1);
++  }
++
++  private void settings(Canvas c, float w, float h) {
++    if (state.fields.length < 5) return;
++    text(c, state.fields[1], w / 2, 51, 14, BLUE, true);
++    int rows = Math.min(4, state.fields.length - 5);
++    float rh = Math.min(31, (h - 132) / Math.max(1, rows));
++    for (int i = 0; i < rows; i++) {
++      String[] a = state.fields[i + 5].split("\t", -1);
++      if (a.length < 6) continue;
++      int index = parse(a[0], -1), hit = hits.size();
++      boolean value = a[3].equals("value"), enabled = !a[3].equals("locked");
++      RectF r = new RectF(20, 60 + i * rh, w - (value ? 82 : 20), 57 + (i + 1) * rh);
++      hits.add(new Hit(r, value ? "option-select" : "option-open", a[0], enabled && !busy));
++      frame(c, r, active(hit, state.number(0, -1) == index ? hit : -1), enabled);
++      text(c, a[1], r.left + 8, r.centerY() + 4, Math.min(12, 195f / Math.max(1, a[1].length())), INK, false);
++      if (value) {
++        text(c, a[2], r.right - 40, r.centerY() + 4, Math.min(12, 100f / Math.max(1, a[2].length())), BLUE, true);
++        optionArrow(c, new RectF(w - 78, r.top, w - 51, r.bottom), "‹", "option-left", a[0], a[4].equals("1"));
++        optionArrow(c, new RectF(w - 47, r.top, w - 20, r.bottom), "›", "option-right", a[0], a[5].equals("1"));
++      }
++    }
++    String description = state.fields[4];
++    text(c, description.length() > 58 ? description.substring(0, 57) + "…" : description, w / 2, h - 63, 10, INK, true);
++    int offset = state.number(3, 0), total = state.number(2, 0);
++    optionArrow(c, new RectF(20, h - 54, 86, h - 30), "PREV", "option-page", "previous", offset > 0);
++    optionArrow(c, new RectF(92, h - 54, w - 92, h - 30), "BACK", "back", "", true);
++    optionArrow(c, new RectF(w - 86, h - 54, w - 20, h - 30), "NEXT", "option-page", "next", offset + 4 < total);
++  }
++
++  private void optionArrow(Canvas c, RectF r, String label, String op, String arg, boolean enabled) {
++    int i = hits.size();
++    hits.add(new Hit(r, op, arg, enabled && !busy));
++    frame(c, r, active(i, -1), enabled);
++    text(c, label, r.centerX(), r.centerY() + 4, 12, enabled ? BLUE : EDGE, true);
+   }
+ 
+   private int parse(String s, int fallback) {
+diff --git a/app/src/test/java/org/libsdl/app/DsMenuViewTest.java b/app/src/test/java/org/libsdl/app/DsMenuViewTest.java
+index 2d79079..3ba1957 100644
+--- a/app/src/test/java/org/libsdl/app/DsMenuViewTest.java
++++ b/app/src/test/java/org/libsdl/app/DsMenuViewTest.java
+@@ -216,6 +216,43 @@ public class DsMenuViewTest {
+     assertEquals(Collections.singletonList("choose:0"),commands);
+   }
+ 
++  @Test
++  public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
++    view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
++    Bitmap initial = draw(720,480);
++    assertEquals(0xffd34e5b, initial.getPixel(50,210));
++    tap(360,210);
++    assertEquals(Collections.singletonList("choose:1"),commands);
++    commands.clear();tap(360,395);assertTrue(commands.isEmpty());
++    view.update(new DsMenuState("prompt","123-31",new String[]{"2","Difficulty","1","Easy","Normal","Hard"}));
++    draw(720,480);tap(360,270);
++    assertEquals(Collections.singletonList("choose:2"),commands);
++    commands.clear();tap(360,395);assertEquals(Collections.singletonList("back:"),commands);
++  }
++
++  @Test
++  public void actualOptionRowsAdjustValuesOpenSubmenusAndKeepBoundsDisabled() {
++    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","3","0","Choose difficulty","0\tDifficulty\tNormal\tvalue\t1\t1","1\tSystem & Audio\t\tbutton\t0\t0","2\tConfirm\t\tdone\t0\t0"}));
++    draw(720,480);tap(650,145);
++    assertEquals(Collections.singletonList("option-right:0"),commands);commands.clear();
++    tap(300,210);assertEquals(Collections.singletonList("option-open:1"),commands);commands.clear();
++    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","2","0","Lower bound","0\tDifficulty\tEasy\tvalue\t0\t1","1\tConfirm\t\tdone\t0\t0"}));
++    Bitmap before=draw(720,480);tap(590,145);assertTrue(commands.isEmpty());
++    view.busy(true);Bitmap pending=draw(720,480);
++    assertEquals(before.getPixel(45,145),pending.getPixel(45,145));
++    view.busy(false);draw(720,480);tap(300,210);
++    assertEquals(Collections.singletonList("option-open:1"),commands);
++  }
++
++  @Test
++  public void optionPagesRetainActualIndicesAndIdleHasNoGameMenuShortcut() {
++    view.update(new DsMenuState("settings","123-33",new String[]{"9","Options","11","8","Value from the game","8\tOption eight\tOne\tvalue\t0\t1","9\tOption nine\tTwo\tvalue\t1\t1","10\tConfirm\t\tdone\t0\t0"}));
++    draw(720,480);tap(650,210);
++    assertEquals(Collections.singletonList("option-right:9"),commands);commands.clear();
++    view.update(DsMenuState.idle());draw(720,480);tap(600,395);
++    assertEquals(Collections.singletonList("input:confirm"),commands);
++  }
++
+   private void save(String name, Bitmap image) throws IOException {
+     File dir = new File("build/reports/ds-ui");
+     dir.mkdirs();
+@@ -278,6 +315,12 @@ public class DsMenuViewTest {
+     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "1", "0", "Ember\tFIRE\t0\t25\t0", "Water Gun\tWATER\t12\t25\t1", "Growl\tNORMAL\t18\t40\t1", "Tackle\tNORMAL\t15\t35\t1"}));
+     save("moves-square.png", draw(1080, 1240));
+     save("moves-landscape.png", draw(1080, 720));
++    view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","5","0","Choose the game's difficulty","0\tDifficulty\tNormal\tvalue\t1\t1","1\tVolume\t70\tvalue\t1\t1","2\tSystem & Audio\t\tbutton\t0\t0","3\tGameplay\t\tbutton\t0\t0"}));
++    save("settings-square.png",draw(1080,1240));
++    save("settings-landscape.png",draw(1080,720));
++    view.update(new DsMenuState("prompt","123-34",new String[]{"1","Choose language","0","English","Français","Español"}));
++    save("language-square.png",draw(1080,1240));
++    save("language-landscape.png",draw(1080,720));
+   }
+ 
+   @Test
+diff --git a/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java b/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
+index 6e81791..ea0f00d 100644
+--- a/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
++++ b/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
+@@ -64,7 +64,7 @@ public class FusionSceneBridgeTest {
+     String[] once = new String[paths.length];
+     for (int i = 0; i < paths.length; i++) {
+       once[i] = read(script(i));
+-      assertTrue(once[i].contains("# PFD_SCENE_026"));
++      assertTrue(once[i].contains("# PFD_SCENE_027"));
+       assertEquals(originals[i], read(root.resolve(".pfd-original/" + i + ".txt")));
+     }
+     FusionSceneBridge.prepare(context);
+@@ -90,7 +90,7 @@ public class FusionSceneBridgeTest {
+     Files.write(script(3), "# Unsupported party revision\n".getBytes("UTF-8"));
+     FusionSceneBridge.prepare(context);
+     assertEquals("# Unsupported party revision\n", read(script(3)));
+-    assertTrue(read(script(1)).contains("# PFD_SCENE_026"));
++    assertTrue(read(script(1)).contains("# PFD_SCENE_027"));
+     assertTrue(read(root.resolve(".pfd-adapter-status")).contains("Party: native UI"));
+   }
+   @Test
+@@ -101,7 +101,7 @@ public class FusionSceneBridgeTest {
+       Files.write(script(i), expected[i]);
+     }
+     FusionSceneBridge.prepare(context);
+-    for (int i = 0; i < paths.length; i++) assertTrue(read(script(i)).contains("# PFD_SCENE_026"));
++    for (int i = 0; i < paths.length; i++) assertTrue(read(script(i)).contains("# PFD_SCENE_027"));
+     FusionSceneBridge.setEnabled(context, false);
+     FusionSceneBridge.prepare(context);
+     for (int i = 0; i < paths.length; i++) assertArrayEquals(expected[i], Files.readAllBytes(script(i)));
+@@ -111,10 +111,32 @@ public class FusionSceneBridgeTest {
+   public void unsupportedKeyboardDoesNotDisableOverworldAndBag() throws Exception {
+     Files.write(script(2), "# Unsupported naming version".getBytes("UTF-8"));
+     FusionSceneBridge.prepare(context);
+-    assertTrue(read(script(0)).contains("# PFD_SCENE_026"));
+-    assertTrue(read(script(4)).contains("# PFD_SCENE_026"));
++    assertTrue(read(script(0)).contains("# PFD_SCENE_027"));
++    assertTrue(read(script(4)).contains("# PFD_SCENE_027"));
+     assertEquals("# Unsupported naming version", read(script(2)));
+     assertTrue(FusionSceneBridge.status(context).contains("Keyboard: native UI"));
+   }
+ 
++  @Test
++  public void upgradeReplaces026HooksFromOriginalBackupsAndRetainsSaves() throws Exception {
++    Path copies = root.resolve(".pfd-original");
++    Files.createDirectories(copies);
++    for (int i = 0; i < paths.length; i++) {
++      Files.write(copies.resolve(i + ".txt"), originals[i].getBytes("UTF-8"));
++      Files.write(script(i), (originals[i] + "\n# PFD_SCENE_026\n# PFDField026 legacy hook\n").getBytes("UTF-8"));
++    }
++    FusionSceneBridge.prepare(context);
++    assertFalse(read(script(0)).contains("PFDField026"));
++    assertFalse(read(script(0)).contains("prepend"));
++    assertTrue(read(script(0)).contains("PFD map notification"));
++    for (int i = 0; i < paths.length; i++) {
++      assertTrue(read(script(i)).contains("# PFD_SCENE_027"));
++      assertEquals(originals[i], read(copies.resolve(i + ".txt")));
++    }
++    assertArrayEquals(new byte[]{1,2,3,4}, Files.readAllBytes(root.resolve("FixtureSave.rxdata")));
++    FusionSceneBridge.setEnabled(context, false);
++    FusionSceneBridge.prepare(context);
++    for (int i = 0; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
++  }
++
+ }
+diff --git a/ci/fetch-game-reference.py b/ci/fetch-game-reference.py
+index 635a19b..723ca60 100644
+--- a/ci/fetch-game-reference.py
++++ b/ci/fetch-game-reference.py
+@@ -3,7 +3,7 @@
+ import pathlib, sys, urllib.request, urllib.parse, time
+ root = pathlib.Path(sys.argv[1])
+ revisions = {"kanto": ("infinitefusion-e18", "1538db07819155fa5157543bf5ff5e5828456114"), "hoenn": ("infinitefusion-hoenn-public", "b2e2c3eee95e7b4f93638bed20a2fd3375a07527")}
+-paths = ["003_Game processing/002_Scene_Map.rb", "016_UI/001_UI_PauseMenu.rb", "016_UI/024_UI_TextEntry.rb", "016_UI/005_UI_Party.rb", "016_UI/007_UI_Bag.rb", "011_Battle/005_Battle scene/008_Scene_Commands.rb", "052_InfiniteFusion/System/Spped Up.rb"]
++paths = ["003_Game processing/002_Scene_Map.rb", "016_UI/001_UI_PauseMenu.rb", "016_UI/024_UI_TextEntry.rb", "016_UI/005_UI_Party.rb", "016_UI/007_UI_Bag.rb", "011_Battle/005_Battle scene/008_Scene_Commands.rb", "052_InfiniteFusion/System/Spped Up.rb", "007_Objects and windows/011_Messages.rb", "016_UI/015_UI_Options.rb", "016_UI/013_UI_Load.rb", "052_InfiniteFusion/System/UnrealTime.rb", "019_Utilities/001_Utilities.rb"]
+ for game, (repo, revision) in revisions.items():
+     target = root / game
+     target.mkdir(parents=True, exist_ok=True)
+@@ -18,4 +18,4 @@ for game, (repo, revision) in revisions.items():
+             except Exception:
+                 if attempt == 2: raise
+                 time.sleep(2)
+-    print(game, revision, "7 source files fetched for checks")
++    print(game, revision, f"{len(paths)} source files fetched for checks")
+diff --git a/ci/test-ds.sh b/ci/test-ds.sh
+index 8edab17..672f875 100644
+--- a/ci/test-ds.sh
++++ b/ci/test-ds.sh
+@@ -16,4 +16,8 @@ if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
+   java -cp "$work" GameReferenceTest "$PFD_REFERENCE_ROOT" "$work/patched"
+   for source in "$work"/patched/*/*.rb; do ruby -c "$source"; done
+   ruby ci/tests/battle_scene_test.rb "$work/patched"
++  for edition in kanto hoenn; do
++    ruby ci/tests/unreal_time_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
++    ruby ci/tests/menu_scene_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
++  done
+ fi
+diff --git a/ci/tests/DsBridgeTest.java b/ci/tests/DsBridgeTest.java
+index 3b764c7..c9d11a6 100644
+--- a/ci/tests/DsBridgeTest.java
++++ b/ci/tests/DsBridgeTest.java
+@@ -27,7 +27,7 @@ public class DsBridgeTest {
+         "Ties use primary display");
+     String session = "test-session";
+     long time = 100000;
+-    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "battle", "moves", "targets", "battle_wait"))
++    for (String mode : Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "prompt", "settings", "battle", "moves", "targets", "battle_wait"))
+       check(
+           DsMenuState.parse(
+                   new String[] {session, "2", mode, "123-1", "100000", "0"}, session, time)
+diff --git a/ci/tests/GameReferenceTest.java b/ci/tests/GameReferenceTest.java
+index a9e7fc8..cd0bc2e 100644
+--- a/ci/tests/GameReferenceTest.java
++++ b/ci/tests/GameReferenceTest.java
+@@ -14,7 +14,10 @@ public final class GameReferenceTest {
+       "005_UI_Party.rb",
+       "007_UI_Bag.rb",
+       "008_Scene_Commands.rb",
+-      "Spped Up.rb"
++      "Spped Up.rb",
++      "011_Messages.rb",
++      "015_UI_Options.rb",
++      "013_UI_Load.rb"
+     };
+     for (String edition : new String[] {"kanto", "hoenn"}) {
+       Files.createDirectories(output.resolve(edition));
+@@ -49,6 +52,9 @@ public final class GameReferenceTest {
+           case 5:
+             next = GameScriptHooks.battle(source) + Files.readString(Paths.get("app/src/main/assets/adapters/battle.rb"));
+             break;
++          case 7: next = GameScriptHooks.messages(source); break;
++          case 8: next = GameScriptHooks.options(source) + Files.readString(Paths.get("app/src/main/assets/adapters/options.rb")); break;
++          case 9: next = GameScriptHooks.loadMenu(source); break;
+           default:
+             next = source + Files.readString(Paths.get("app/src/main/assets/adapters/speed.rb"));
+             break;
+@@ -56,6 +62,6 @@ public final class GameReferenceTest {
+         Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
+       }
+     }
+-    System.out.println("14 pinned Kanto/Hoenn script transformations passed");
++    System.out.println("20 pinned Kanto/Hoenn script transformations passed");
+   }
+ }
+diff --git a/ci/tests/menu_scene_test.rb b/ci/tests/menu_scene_test.rb
+new file mode 100644
+index 0000000..e46d104
+--- /dev/null
++++ b/ci/tests/menu_scene_test.rb
+@@ -0,0 +1,194 @@
++# Runs the actual patched message, load and options loops. The engine rendering
++# and physical-input fixtures are bounded; no gameplay verification is claimed.
++require 'ostruct'
++patched, reference, edition = ARGV
++raise 'Expected patched root, reference root and edition' unless edition
++VAR_COMMAND_WINDOW_INDEX = 5
++module Settings
++  GAME_ID = 0
++  LANGUAGES = [[['English', 'en.dat'], ['Français', 'fr.dat'], ['Español', 'es.dat']]]
++end
++module MessageConfig; FONT_NAME_CHINESE = 'Fixture'; end
++module PFDNative
++  class << self; attr_accessor :packets, :live, :fail_publish; end
++  self.packets = []; self.live = true
++  def self.session; live ? '11111111-2222-3333-4444-555555555555' : ''; end
++  def self.publish(packet)
++    return false if fail_publish
++    packets << packet.lines(chomp: true).map { |v| v.unpack1('m0').force_encoding('UTF-8') }
++    true
++  end
++end
++module Graphics
++  class << self; attr_accessor :frames; end
++  self.frames = 0
++  def self.update
++    self.frames += 1
++    raise 'Game menu loop did not terminate' if frames > 100
++  end
++end
++module Input
++  UP=1; DOWN=2; LEFT=3; RIGHT=4; USE=5; BACK=6
++  class << self; attr_accessor :keys, :sequence; end
++  self.keys = []; self.sequence = []
++  def self.update; self.keys = sequence.shift || []; end
++  def self.trigger?(key); keys.include?(key); end
++  def self.repeat?(key); keys.include?(key); end
++end
++class Color; def initialize(*_args); end; end
++class Window_DrawableCommand
++  class << self; attr_accessor :last; end
++  attr_accessor :index, :visible, :active, :contents, :z, :height, :width, :text, :letterbyletter
++  attr_accessor :commands
++  attr_reader :disposed
++  def initialize(*_args)
++    @index=0;@active=@visible=true;@height=160;@width=400;@text='';@letterbyletter=true
++    @contents=OpenStruct.new(font:OpenStruct.new)
++  end
++  def update
++    return unless active
++    count = respond_to?(:itemCount) ? itemCount : @commands.length
++    @index = (@index + 1) % count if Input.repeat?(Input::DOWN)
++    @index = (@index - 1) % count if Input.repeat?(Input::UP)
++  end
++  def resizeToFit(*_args); end
++  def refresh; end
++  def dispose; @disposed=true; end
++  def disposed?; !!@disposed; end
++  def setSkin(_skin); end
++end
++class Window_CommandPokemon < Window_DrawableCommand
++  def initialize(commands)
++    super();@commands=commands;Window_DrawableCommand.last=self
++  end
++end
++class Window_CommandPokemonEx < Window_CommandPokemon; end
++class SpriteWindow_Base < Window_DrawableCommand; end
++class SpriteWrapper; end
++class PokemonPauseMenu_Scene; end
++def pbUpdateSceneMap; end
++def pbPositionNearMsgWindow(*_args); end
++def pbPlayCursorSE; end
++def pbUpdateSpriteHash(sprites); sprites.each_value { |s| s.update if s.respond_to?(:update) }; end
++def pbActivateWindow(sprites, key)
++  sprites[key].active=true
++  yield
++ensure
++  sprites[key].active=false
++end
++def _INTL(text, *_args); text; end
++$PokemonTemp = OpenStruct.new
++$PokemonSystem = OpenStruct.new(frame:0, textskin:0)
++$game_variables = Hash.new(0)
++assets=File.expand_path('../../app/src/main/assets', __dir__)
++load File.join(assets,'pfd_bridge.rb')
++load File.join(patched, edition, '011_Messages.rb')
++load File.join(patched, edition, '015_UI_Options.rb')
++load File.join(patched, edition, '013_UI_Load.rb')
++language_source=File.read(File.join(reference, edition, '001_Utilities.rb'))
++language_method=language_source[/^def pbChooseLanguage\n.*?^end\b/m]
++raise 'Official language helper changed' unless language_method
++eval(language_method, TOPLEVEL_BINDING, 'official pbChooseLanguage')
++queue=[]
++PFDScene.define_singleton_method(:actions) { |_ctx| queue.shift || [] }
++checks=0
++reset=lambda do |actions, keys=[]|
++  queue.replace(actions);Input.sequence=keys;Input.keys=[];Graphics.frames=0;PFDNative.packets.clear
++  PFDScene.instance_variable_set(:@checked,0)
++end
++reset.call([[['choose','-1'],['choose','9'],['choose','1']]], [[Input::DOWN,Input::USE]])
++result=pbShowCommands(nil,['Easy','Normal','Hard'],0)
++raise 'Prompt index validation or touch/physical precedence failed' unless result==1 && Window_DrawableCommand.last.index==1
++checks+=1
++raise 'Top command window stayed visible or was not disposed' unless !Window_DrawableCommand.last.visible && Window_DrawableCommand.last.disposed?
++checks+=1
++raise 'Mandatory choices exposed cancel' unless PFDNative.packets.any? { |p| p[2]=='prompt' && p[7]=='0' }
++checks+=1
++reset.call([[['back','']],[['choose','2']]])
++raise 'Required prompt accepted cancel' unless pbShowCommands(nil,['Easy','Normal','Hard'],0)==2
++checks+=1
++[[2,1],[-1,-1]].each do |cancel, expected|
++  reset.call([[['back','']]])
++  raise 'Game-defined cancel result changed' unless pbShowCommands(nil,['A','B'],cancel)==expected
++  checks+=1
++end
++$game_variables[VAR_COMMAND_WINDOW_INDEX]=2
++reset.call([[['choose','2']]])
++raise 'Actual language helper did not select Spanish' unless pbChooseLanguage==2
++raise "Language highlight ignored saved command index: #{PFDNative.packets.inspect}" unless PFDNative.packets.any? { |p| p[2]=='prompt' && p[5]=='2' && p[8..-1]==['English','Français','Español'] }
++checks+=1
++$game_variables[VAR_COMMAND_WINDOW_INDEX]=0
++msg=OpenStruct.new(text:'Choose difficulty',letterbyletter:true,width:400,y:200)
++def msg.update; end
++reset.call([[['choose','1']]])
++raise 'Help-backed choices did not return native index' unless pbShowCommandsWithHelp(msg,['Easy','Hard'],['Lower difficulty','Higher difficulty'],-1)==1 && msg.letterbyletter
++checks+=1
++PFDNative.live=false
++reset.call([],[[Input::DOWN,Input::USE]])
++raise 'Disconnected prompt failed native fallback' unless pbShowCommands(nil,['A','B'],0)==1 && Window_DrawableCommand.last.visible
++checks+=1
++PFDNative.live=true
++PFDNative.fail_publish=true
++reset.call([],[[Input::DOWN,Input::USE]])
++raise 'Failed publication hid the native prompt fallback' unless pbShowCommands(nil,['A','B'],0)==1 && Window_DrawableCommand.last.visible
++checks+=1
++PFDNative.fail_publish=false
++
++saved={difficulty:0,volume:0}
++opened=0
++options=[EnumOption.new('Difficulty',['Easy','Normal','Hard'],proc {saved[:difficulty]},proc {|v|saved[:difficulty]=v},['Easy rules','Normal rules','Hard rules']),
++         SliderOption.new('Volume',0,100,10,proc {saved[:volume]},proc {|v|saved[:volume]=v},'Volume'),
++         ButtonOption.new('System',proc {opened+=1},'Open system settings')]
++make_scene=lambda do
++  window=Window_PokemonOption.new(options,0,0,400,200)
++  options.each_with_index { |o,i| window.setValueNoRefresh(i,o.get || 0) }
++  title=Object.new;def title.update; end
++  textbox=OpenStruct.new(text:'',mustUpdateDescription:false)
++  def textbox.update; end
++  scene=PokemonOption_Scene.new
++  scene.instance_variable_set(:@PokemonOptions,options)
++  scene.instance_variable_set(:@sprites,{'option'=>window,'title'=>title,'textbox'=>textbox})
++  [scene,window]
++end
++scene,window=make_scene.call
++reset.call([[['option-right','0']],[['option-right','0']],[['option-left','0']],[['option-right','1']],[['option-open','2']],[['option-open','3']]])
++scene.pbOptions
++raise 'Native option setters did not receive actual values' unless saved=={difficulty:1,volume:10}
++checks+=1
++raise 'Game submenu trigger did not run exactly once' unless opened==1
++checks+=1
++raise 'Settings were shown as a generic top-screen menu' unless PFDNative.packets.any? { |p| p[2]=='settings' && p.any? { |s| s.include?('Difficulty') && s.include?('Normal') } } && !window.visible
++checks+=1
++raise 'Finished settings context remained active' unless PFDNative.packets.last[2]=='idle'
++checks+=1
++scene,window=make_scene.call
++reset.call([[['option-right','900'],['option-right','-1'],['option-open','999']],[['back','']]])
++scene.pbOptions
++raise 'Invalid option indices mutated game settings' unless saved=={difficulty:1,volume:10} && opened==1
++checks+=1
++scene,window=make_scene.call
++reset.call([[['option-left','0']],[['option-left','0']],[['option-left','1']],[['back','']]])
++scene.pbOptions
++raise 'Game lower bounds were bypassed' unless saved=={difficulty:0,volume:0}
++checks+=1
++scene,window=make_scene.call
++reset.call([[['option-right','0']],[['back','']]], [[],[Input::RIGHT]])
++scene.pbOptions
++raise 'Simultaneous controller and touch changed the value twice' unless saved[:difficulty]==1
++checks+=1
++PFDNative.fail_publish=true
++scene,window=make_scene.call
++reset.call([], [[],[Input::RIGHT],[Input::BACK]])
++scene.pbOptions
++raise 'Failed publication blocked native settings' unless saved[:difficulty]==2 && window.visible
++checks+=1
++PFDNative.fail_publish=false
++
++load_scene=PokemonLoad_Scene.new
++load_window=Window_CommandPokemon.new(['Continue','Language','Options'])
++load_scene.instance_variable_set(:@sprites,{'cmdwindow'=>load_window})
++def load_scene.pbUpdate; @sprites['cmdwindow'].update; end
++reset.call([[['choose','1']]])
++raise 'Load menu did not return actual selected command' unless load_scene.pbChoose(['Continue','Language','Options'])==1
++checks+=1
++puts "#{edition}: #{checks} real message/language/options/load-loop assertions passed"
+diff --git a/ci/tests/speed_adapter_test.rb b/ci/tests/speed_adapter_test.rb
+index 2a8b913..ad9472e 100644
+--- a/ci/tests/speed_adapter_test.rb
++++ b/ci/tests/speed_adapter_test.rb
+@@ -31,4 +31,24 @@ Graphics.legacy_calls=0
+ Graphics.update
+ raise 'Original 1x wrapper was not restored' unless Graphics.legacy_calls==1 && $GameSpeed==0
+ checks += 1
++module Graphics
++  class << self
++    alias pfd_test_late_update update
++    def update
++      @late_calls = (@late_calls || 0) + 1
++      pfd_test_late_update
++    end
++    attr_reader :late_calls
++  end
++end
++Graphics.renders=0
++40.times { Graphics.update }
++raise 'Late plugin alias recursed or bypassed its frame hook at 1x' unless Graphics.late_calls==40 && Graphics.renders==40
++checks += 1
++$CanToggle=true
++PFDNative.speed=200
++Graphics.renders=0
++40.times { Graphics.update }
++raise 'Late plugin alias recursed or bypassed speed control' unless Graphics.late_calls==80 && Graphics.renders==20
++checks += 1
+ puts "#{checks} game speed/stacking/cutscene-lock checks passed"
+diff --git a/ci/tests/unreal_time_test.rb b/ci/tests/unreal_time_test.rb
+new file mode 100644
+index 0000000..b5bd1bf
+--- /dev/null
++++ b/ci/tests/unreal_time_test.rb
+@@ -0,0 +1,69 @@
++# Executes the patched official map and the full official UnrealTime script in
++# their real load order. Only rendering, input and unrelated engine objects are
++# fixtures. This is a Ruby integration test, not a gameplay test.
++require 'ostruct'
++patched, reference, edition = ARGV
++raise 'Expected patched root, reference root and edition' unless edition
++SWITCH_TIME_PAUSED = 1
++class Game_Temp
++  attr_accessor :player_transferring, :transition_processing, :to_title,
++    :message_window_showing, :moving_furniture, :menu_calling, :debug_calling
++end
++class PokeBattle_Scene
++  attr_reader :test_updates
++  def pbGraphicsUpdate; @test_updates = (@test_updates || 0) + 1; end
++end
++module PFDScene
++  class << self; attr_accessor :test_fields; end
++  self.test_fields = 0
++  def self.field(_scene); self.test_fields += 1; end
++end
++module Graphics
++  def self.frame_rate; 40; end
++  def self.frame_count; 0; end
++end
++module Input
++  USE=1;BACK=2;SPECIAL=3;F9=4;JUMPDOWN=5;JUMPUP=6
++  def self.trigger?(_key); false; end
++  def self.press?(_key); false; end
++end
++class EngineFrameFixture
++  attr_reader :updates
++  def update; @updates = (@updates || 0) + 1; end
++  def moving?; false; end
++end
++$game_temp = Game_Temp.new
++$game_switches = Hash.new(false)
++$game_variables = Hash.new(0)
++$PokemonTemp = OpenStruct.new
++$game_player = EngineFrameFixture.new
++$game_system = EngineFrameFixture.new
++$game_screen = EngineFrameFixture.new
++$map_interpreter_fixture = EngineFrameFixture.new
++load File.join(patched, edition, '002_Scene_Map.rb')
++Scene_Map.class_eval do
++  def pbMapInterpreter; $map_interpreter_fixture; end
++  def pbMapInterpreterRunning?; false; end
++  def updateMaps; @test_map_updates = (@test_map_updates || 0) + 1; end
++  def updateSpritesets; end
++  attr_reader :test_map_updates
++end
++load File.join(reference, edition, 'UnrealTime.rb')
++$PokemonGlobal = PokemonGlobalMetadata.new
++scene = Scene_Map.new
++300.times { scene.update }
++raise 'Map update did not run exactly once per frame' unless scene.test_map_updates == 300
++raise 'Real-time tick did not run exactly once per frame' unless $PokemonGlobal.newFrameCount == 300
++raise 'DS bridge did not run exactly once per map frame' unless PFDScene.test_fields == 300
++raise 'Native player/system/screen updates changed' unless [$game_player, $game_system, $game_screen].all? { |o| o.updates == 300 }
++scene.miniupdate
++raise 'Dialogue miniupdate no longer advances time once' unless $PokemonGlobal.newFrameCount == 301
++raise 'Dialogue miniupdate incorrectly publishes overworld' unless PFDScene.test_fields == 300
++battle = PokeBattle_Scene.new
++battle.pbGraphicsUpdate
++raise 'Battle time hook changed' unless $PokemonGlobal.newFrameCount == 302 && battle.test_updates == 1
++$game_switches[SWITCH_TIME_PAUSED] = true
++scene.update
++raise 'Paused clock advanced' unless $PokemonGlobal.newFrameCount == 302
++raise 'Paused clock blocked map or DS updates' unless scene.test_map_updates == 302 && PFDScene.test_fields == 301
++puts "#{edition}: 9 map/UnrealTime integration assertions passed (300 consecutive map frames)"
+diff --git a/ci/verify-apk.sh b/ci/verify-apk.sh
+index 9a7fcfa..823a096 100755
+--- a/ci/verify-apk.sh
++++ b/ci/verify-apk.sh
+@@ -6,7 +6,7 @@ sdk_tools=$2
+ output_dir=$(dirname "$apk")
+ "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" > "$output_dir/signature.txt"
+ "$sdk_tools/aapt" dump badging "$apk" > "$output_dir/manifest.txt"
+-grep -F "package: name='com.pokefusionds.player' versionCode='8' versionName='0.2.6'" "$output_dir/manifest.txt"
++grep -F "package: name='com.pokefusionds.player' versionCode='9' versionName='0.2.7'" "$output_dir/manifest.txt"
+ grep -Fx "native-code: 'arm64-v8a'" "$output_dir/manifest.txt"
+ python3 - "$apk" <<'PY'
+ import struct, sys, zipfile
+@@ -19,9 +19,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
+             head = lib.read(20)
+         assert entry.startswith('lib/arm64-v8a/') and head[:6] == b'\x7fELF\x02\x01' and struct.unpack_from('<H', head, 18)[0] == 183, entry
+     runtime = z.read('lib/arm64-v8a/libmkxp-z.so')
+-    assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing 0.2.6 JNI runtime'
++    assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing native scene bridge'
+     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
+     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
++    assert 'assets/adapters/options.rb' in z.namelist()
++    assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')
+     assert z.testzip() is None
+ PY
+ signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$output_dir/signature.txt")
+diff --git a/docs/DS-0.2.7.md b/docs/DS-0.2.7.md
+new file mode 100644
+index 0000000..82862a0
+--- /dev/null
++++ b/docs/DS-0.2.7.md
+@@ -0,0 +1,39 @@
++# PokéFusionDS 0.2.7 — UnrealTime recovery and real bottom-screen choices
++
++The user reported repeated `SystemStackError` traces mentioning UnrealTime in 0.2.6, plus missing bottom-screen menu choices and unreliable/gray selection in difficulty and language prompts.
++
++## Reproduced defect
++
++0.2.6 prepended `PFDField026#update` to `Scene_Map` while its base script loaded. The game's later `UnrealTime.rb` aliases that method as `updateold`, then defines its own `update` which calls `updateold`. That alias captures the prepended wrapper. Its `super` resolves to UnrealTime's new method, which calls the captured wrapper again. This loops until Ruby exhausts the stack. The actual pinned game scripts reproduced the repeating trace before the correction.
++
++The map adapter now adds a notification inside the original update method. It preserves that method's owner and the clock's alias chain. UnrealTime remains enabled and its clock rules remain authoritative. Tests execute the actual map and complete UnrealTime scripts together for both Kanto and Hoenn, including 300 consecutive frames, dialogue/battle clock ticks and paused time. This is source-loop verification, not physical gameplay verification.
++
++The global native cursor prepend was removed. Speed uses captured concrete Ruby methods instead of a prepended `super` chain, so a later plugin can alias the frame update safely. Speed, cutscene locks and a later alias are regression checked. Native renderer, Ruby/HTTP/audio dependencies and viewport binaries are unchanged by this source correction.
++
++## Bottom-screen menus
++
++The generic message choice loops now publish their actual command strings and selected index. Language selection uses the game's existing `pbChooseLanguage` and original command helper. Difficulty/dialogue questions use that same helper where provided by the installed game. Touch sets the original window's index; original return values and cancel policies are preserved. Physical input remains in the original loop. The top command window is hidden only while publication succeeds; unavailable transport restores it.
++
++The actual options window publishes names, current values, descriptions, allowable previous/next steps, and submenu buttons. Touch chooses the real row and routes a bounded left/right/open action into its existing update path. Original `prev`, `next`, `trigger` and setter callbacks perform changes, including restrictions chosen by the game. Nested menus get distinct contexts; returning to a parent retires stale commands. Values and menus are not a separate app database.
++
++The load menu also reports its original commands and returns the selected native index. The fallback “Game Menu” button was removed; a waiting/intro screen retains Continue. Existing overworld, party, bag, naming and battle adapters remain. Full DS summary, Pokédex, Pokégear and fusion screens are still unfinished and can use their original game UI.
++
++New small reversible patches target `011_Messages.rb`, `015_UI_Options.rb` and `013_UI_Load.rb`. Missing or changed anchors leave each optional script intact with its status recorded. Existing backups keep indexes 0–6; new indexes 7–9 are appended. 0.2.6 hooks are replaced from original backups, rather than patched again in place. Disabling DS integration restores the original scripts. Saves, game installation locations and controller/display preferences are retained.
++
++## Validation and hardware status
++
++Host checks cover viewport geometry, native-state validation, Ruby adapters, speed/late aliases, 20 pinned script transformations, battle scene loops, actual map/clock load order, and real message/language/options/load methods. Android checks cover menu hits, required/optional cancellation, option row indices and bounds, steady pending colors, the missing Game Menu shortcut, and upgrade/restoration from old patches. The delivery report records exact counts, APK provenance and signing results.
++
++References remain Kanto `infinitefusion/infinitefusion-e18` at `1538db07819155fa5157543bf5ff5e5828456114` and Hoenn `infinitefusion/infinitefusion-hoenn-public` at `b2e2c3eee95e7b4f93638bed20a2fd3375a07527`. Game scripts fetched for tests and the supplied commercial/reference payloads are not packaged.
++
++| Acceptance item | Status |
++| --- | --- |
++| 0.2.6 repeated UnrealTime stack errors | Failed in user report and reproduced in source test |
++| Corrected map and clock integration | Automated source checks; see delivery report |
++| Actual choice/settings loops and touch indices | Automated source/UI checks; see delivery report |
++| 0.2.7 startup, gameplay and error-free map transitions | Requires physical AYN Thor testing |
++| Difficulty/language selection and nested options on Thor | Implemented but unverified on hardware |
++| Saving, audio, online features, both displays and suspend/resume | Requires physical AYN Thor testing |
++| Full custom summary/dex/Pokégear/fusion pages | Not implemented |
++
++Install the signed standard-package 0.2.7 APK over the delivered 0.2.4–0.2.6 app. Keep the current extracted microSD folder selected. Enable DS touch menus and launch again to refresh adapters; no redownload or uninstall is needed. Check language and difficulty choices, Options values/submenus, the overworld and a battle, then save and resume. If a scene fails, export current diagnostics. Disabling DS menus and relaunching restores the original scripts.
