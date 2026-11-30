@@ -1,6 +1,8 @@
 #pragma once
 #include "pfd-path-cache.h"
 #include <sys/stat.h>
+#include <cerrno>
+#include <memory>
 #ifndef _WIN32
 #include <dirent.h>
 #endif
@@ -8,22 +10,28 @@
 namespace pfdcache {
 // File contents are read live. Only directory entry names affect this index.
 // Atomic config/save replacement changes directory timestamps without changing
-// names: verify the names on that rare path instead of rebuilding every launch.
+// names. FAT and some host filesystems also coalesce timestamps. Validate names
+// directly (without statting every file) instead of trusting timestamp precision.
 inline bool directoryNames(const std::string &path, uint64_t &hash) {
 #ifdef _WIN32
     return false; // Persistent metadata is optional; retain live Windows indexing.
 #else
-    DIR *dir = opendir(path.c_str());
+    std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(path.c_str()), closedir);
     if (!dir) return false;
-    std::vector<std::string> names;
-    while (dirent *entry = readdir(dir))
-        if (std::string(entry->d_name) != "." && std::string(entry->d_name) != "..") names.emplace_back(entry->d_name);
-    closedir(dir);
+    std::vector<std::pair<std::string, unsigned char>> names;
+    for (;;) {
+        errno = 0;
+        dirent *entry = readdir(dir.get());
+        if (!entry) { if (errno) return false; break; }
+        if (std::string(entry->d_name) != "." && std::string(entry->d_name) != "..")
+            names.emplace_back(entry->d_name, entry->d_type);
+    }
     std::sort(names.begin(), names.end());
     hash = 14695981039346656037ull;
     for (const auto &name : names) {
-        for (unsigned char c : name) { hash ^= c; hash *= 1099511628211ull; }
+        for (unsigned char c : name.first) { hash ^= c; hash *= 1099511628211ull; }
         hash ^= 0; hash *= 1099511628211ull;
+        hash ^= name.second; hash *= 1099511628211ull;
     }
     return true;
 #endif
@@ -48,8 +56,7 @@ inline bool fingerprint(const std::string &path, Stamp &stamp, bool names = true
 inline bool unchanged(const Stamp &saved) {
     Stamp now;
     if (!fingerprint(saved.path, now, false) || saved.size != now.size) return false;
-    if (saved.modified == now.modified && saved.changed == now.changed) return true;
-    if (saved.size != -1) return false;
+    if (saved.size != -1) return saved.modified == now.modified && saved.changed == now.changed;
     uint64_t names;
     return directoryNames(saved.path, names) && names == saved.names;
 }
