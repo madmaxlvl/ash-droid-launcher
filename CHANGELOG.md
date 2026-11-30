@@ -1,3 +1,14 @@
+## 0.2.9 — Native menu rendering recovery
+
+- Fix bitmap clears inheriting scene clipping, which can retain old arrows and labels; restore clipping after bitmap operations.
+- Correct partial-clear alpha-region subtraction and negative-rectangle tracking so transparent blits preserve untouched pixels.
+- Fix use of an uninitialized bitmap format in packed-RGBA construction; initialize animation reset state.
+- Use shader copies and a text-only upload workaround on Adreno, preserving the huge-tileset path. This compatibility measure still requires Thor confirmation.
+- Add an actual GPU pixel check at game startup with diagnostic results and a fallback retry.
+- Add native GLES pixel regressions to CI alongside game-script, save and Android interaction checks. Keep original game menus and bottom controls.
+
+See [0.2.9 evidence and acceptance checklist](docs/DS-0.2.9.md). Full game compatibility and the user's affected Thor screens remain unverified.
+
 ## 0.2.8 — Companion menus, stable movement and console styling
 
 - Keep the overworld touch-menu context stable across walking steps. Defer a tapped action until a legal stationary frame; cancel it when dialogue, events, battle or game restrictions intervene.

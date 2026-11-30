@@ -116,6 +116,7 @@ public:
 	void setInitFont(Font *value);
 
 	/* <internal> */
+    static bool checkRenderer();
 	TEXFBO &getGLTypes() const;
     SDL_Surface *surface() const;
 	SDL_Surface *megaSurface() const;

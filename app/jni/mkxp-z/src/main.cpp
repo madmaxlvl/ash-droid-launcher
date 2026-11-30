@@ -37,6 +37,7 @@
 
 #include "binding.h"
 #include "sharedstate.h"
+#include "display/bitmap.h"
 #include "eventthread.h"
 #include "util/debugwriter.h"
 #include "util/exception.h"
@@ -172,6 +173,22 @@ int rgssThreadFun(void *userdata)
 
     // Start script execution
     try {
+        try {
+            startupStage("PFD029 bitmap rendering check begin");
+            if (!Bitmap::checkRenderer()) {
+                startupStage("PFD029 bitmap rendering check retry with safe texture copies");
+                gl.BlitFramebuffer = nullptr;
+                threadData->config.textUploadFix = true;
+                startupStage(Bitmap::checkRenderer()
+                    ? "PFD029 bitmap rendering check passed with fallback"
+                    : "PFD029 bitmap rendering check FAILED; export diagnostics");
+            } else {
+                startupStage("PFD029 bitmap rendering check passed");
+            }
+        } catch (const Exception &error) {
+            startupStage("PFD029 bitmap rendering check inconclusive");
+            Debug() << "Renderer probe:" << error.msg;
+        }
         scriptBinding->execute();
     } catch (const Exception &error) {
         threadData->rgssErrorMsg = error.msg;
@@ -641,6 +658,9 @@ static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threa
 	SDL_GL_SwapWindow(win);
 
 	printGLInfo();
+    Debug() << "PFD029 renderer: bitmap scissor isolation and corrected clear regions; nativeBlit="
+            << bool(gl.BlitFramebuffer) << "textUploadFix=" << conf.textUploadFix
+            << "subImageFix=" << conf.subImageFix;
 
 	bool vsync = conf.vsync || conf.syncToRefreshrate;
 	SDL_GL_SetSwapInterval(vsync ? 1 : 0);

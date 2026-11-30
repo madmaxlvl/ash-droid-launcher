@@ -6,7 +6,7 @@ sdk_tools=$2
 output_dir=$(dirname "$apk")
 "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" > "$output_dir/signature.txt"
 "$sdk_tools/aapt" dump badging "$apk" > "$output_dir/manifest.txt"
-grep -F "package: name='com.pokefusionds.player' versionCode='10' versionName='0.2.8'" "$output_dir/manifest.txt"
+grep -F "package: name='com.pokefusionds.player' versionCode='11' versionName='0.2.9'" "$output_dir/manifest.txt"
 grep -Fx "native-code: 'arm64-v8a'" "$output_dir/manifest.txt"
 python3 - "$apk" <<'PY'
 import struct, sys, zipfile
@@ -22,6 +22,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'Java_org_libsdl_app_PfdRuntime_nativeConfigure' in runtime, 'Missing native scene bridge'
     assert b'PFDPATH028' in runtime, 'Missing persistent native resource index'
     assert b'PFD028: path index ' in runtime, 'Missing path-index startup instrumentation'
+    assert b'PFD029 bitmap rendering check passed' in runtime, 'Missing device GPU pixel probe'
+    assert b'PFD029 renderer:' in runtime, 'Missing renderer recovery'
     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
     assert 'assets/adapters/options.rb' in z.namelist()

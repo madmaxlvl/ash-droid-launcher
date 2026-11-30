@@ -112,6 +112,11 @@ public final class ConfigWriter
             // game's huge tilesets (Outside is 256x20032) through a shared scratch texture, and
             // Mali drivers draw the map as black with vertical stripes. Off, like on the H700.
             o.put("subImageFix", false);
+            String renderer = GpuInfo.renderer(ctx);
+            o.put("enableBlitting", RenderPolicy.nativeBlitting(
+                    renderer, o.optBoolean("enableBlitting", true)));
+            o.put("textUploadFix", RenderPolicy.textUploadFix(
+                    renderer, o.optBoolean("textUploadFix", false)));
             // Mali: keep every texture at 4096 or less. Tilesets taller than that are split
             // into columns by the game itself (TileWrap), which works at 4096 for all of them.
             if (GpuInfo.isMali(ctx)) {

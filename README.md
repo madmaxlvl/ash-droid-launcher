@@ -2,16 +2,16 @@
 
 An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.2.8 is a Thor test release:** stable overworld touch-menu context while walking, original top menus alongside bottom controls, an original navy/pearl visual refresh, and native filename-index caching. [Changes, limitations and checklist](docs/DS-0.2.8.md).
+**0.2.9 is a rendering recovery test release:** correct native bitmap clears/alpha tracking, isolate bitmap drawing from scene clipping, use Thor/Adreno texture compatibility paths and record a real-GPU startup check. [Changes, evidence and checklist](docs/DS-0.2.9.md).
 
 ## Downloads and testing
 
-[Download PokeFusionDS-0.2.8.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.8/PokeFusionDS-0.2.8.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+[Download PokeFusionDS-0.2.9.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.9/PokeFusionDS-0.2.9.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
 - Install the published APK over the standard-package 0.2.4–0.2.7 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
 - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
 - The first launch after an app/game/resource change may still need a full filename scan. Later launches can reuse an app-private index. Game scenes are not run or saves advanced before Play.
-- The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. New 0.2.8 behavior still needs physical Thor verification; passing CI does not prove gameplay stability.
+- The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. The owner reports native menu/visual corruption in 0.2.8. Pixel tests reproduce two runtime defects corrected in 0.2.9; the affected Thor screens still require verification. Passing CI does not prove gameplay stability.
 - Custom fusion, complete Pokédex/summary and Pokégear screens remain unfinished. These functions retain their original game interfaces.
 - Games, ROMs and proprietary game assets are not bundled. Existing extracted microSD installations can be used directly.
 - If still on 0.2.3, read the [signing and migration notes](docs/RECOVERY-0.2.4.md) first: its old key differs. Do not uninstall it without a verified backup.

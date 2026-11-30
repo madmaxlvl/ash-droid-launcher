@@ -148,6 +148,7 @@ void Config::read(int argc, char *argv[]) {
         {"preferMetalRenderer", false},
 #endif
         {"subImageFix", false},
+        {"textUploadFix", false},
 #ifdef __WIN32__
         {"enableBlitting", false},
 #else
@@ -273,6 +274,7 @@ try { exp } catch (...) {}
     SET_OPT(preferMetalRenderer, boolean);
 #endif
     SET_OPT(subImageFix, boolean);
+    SET_OPT(textUploadFix, boolean);
     SET_OPT(enableBlitting, boolean);
     SET_OPT_CUSTOMKEY(integerScaling.active, integerScalingActive, boolean);
     SET_OPT_CUSTOMKEY(integerScaling.lastMileScaling, integerScalingLastMile, boolean);

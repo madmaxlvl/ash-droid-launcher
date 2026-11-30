@@ -9,6 +9,8 @@ c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/path_cache_test.cpp -o "$work/path
 "$work/path-cache-test"
 javac -d "$work" app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
 java -cp "$work" org.libsdl.app.DsBridgeTest
+javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
+java -cp "$work" RenderPolicyTest
 ruby -c app/src/main/assets/pfd_bridge.rb
 for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
 if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi

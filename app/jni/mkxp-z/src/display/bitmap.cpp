@@ -52,6 +52,7 @@
 #include "sigslot/signal.hpp"
 
 #include <math.h>
+#include <climits>
 #include <algorithm>
 
 extern "C" {
@@ -101,6 +102,19 @@ static IntRect normalizedRect(const IntRect &rect)
     
     return norm;
 }
+
+
+// Bitmap operations draw to their own FBO, not the current scene viewport.
+// A frame callback may run while that viewport has a scissor active. Inheriting
+// it leaves old cursor/text pixels outside the box (including on pooled textures).
+// Restore the scene state even if allocation or rendering throws.
+struct BitmapScissorScope
+{
+    BitmapScissorScope() { glState.scissorTest.pushSet(false); }
+    ~BitmapScissorScope() { glState.scissorTest.pop(); }
+    BitmapScissorScope(const BitmapScissorScope &) = delete;
+    BitmapScissorScope &operator=(const BitmapScissorScope &) = delete;
+};
 
 
 // libnsgif loading callbacks, taken pretty much straight from their tests
@@ -250,6 +264,7 @@ struct BitmapPrivate
         animation.height = 0;
         animation.enabled = false;
         animation.playing = false;
+        animation.needsReset = false;
         animation.loop = true;
         animation.playTime = 0;
         animation.startTime = 0;
@@ -305,21 +320,25 @@ struct BitmapPrivate
         if (!touchesTaintedArea(rect))
             return;
         
+        IntRect norm = normalizedRect(rect);
         pixman_region16_t m_reg;
-        pixman_region_init_rect(&m_reg, rect.x, rect.y, rect.w, rect.h);
-        
-        pixman_region_subtract(&tainted, &m_reg, &tainted);
+        pixman_region_init_rect(&m_reg, norm.x, norm.y, norm.w, norm.h);
+
+        // Keep the untouched area tainted; the old order did clear - tainted,
+        // losing the rest of the destination and selecting an invalid fast blit.
+        pixman_region_subtract(&tainted, &tainted, &m_reg);
         
         pixman_region_fini(&m_reg);
     }
     
     bool touchesTaintedArea(const IntRect &rect)
     {
+        const IntRect norm = normalizedRect(rect);
         pixman_box16_t box;
-        box.x1 = rect.x;
-        box.y1 = rect.y;
-        box.x2 = rect.x + rect.w;
-        box.y2 = rect.y + rect.h;
+        box.x1 = norm.x;
+        box.y1 = norm.y;
+        box.x2 = norm.x + norm.w;
+        box.y2 = norm.y + norm.h;
         
         pixman_region_overlap_t result =
         pixman_region_contains_rectangle(&tainted, &box);
@@ -629,17 +648,21 @@ Bitmap::Bitmap(int width, int height)
 
 Bitmap::Bitmap(void *pixeldata, int width, int height)
 {
-    SDL_Surface *surface = SDL_CreateRGBSurface(0, width, height, p->format->BitsPerPixel,
-                                                p->format->Rmask,
-                                                p->format->Gmask,
-                                                p->format->Bmask,
-                                                p->format->Amask);
+    // p does not exist yet. Pixel data is packed RGBA, matching getRaw().
+    if (!pixeldata || width <= 0 || height <= 0 || width > INT_MAX / 4)
+        throw Exception(Exception::ArgumentError, "Invalid bitmap pixel buffer");
+
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(
+        0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
     
     if (!surface)
         throw Exception(Exception::SDLError, "Error creating Bitmap: %s",
                         SDL_GetError());
     
-    memcpy(surface->pixels, pixeldata, width*height*(p->format->BitsPerPixel/8));
+    for (int y = 0; y < height; ++y)
+        memcpy(static_cast<uint8_t *>(surface->pixels) + size_t(y) * surface->pitch,
+               static_cast<uint8_t *>(pixeldata) + size_t(y) * width * 4,
+               size_t(width) * 4);
     
     if (surface->w > glState.caps.maxTexSize || surface->h > glState.caps.maxTexSize)
     {
@@ -676,6 +699,7 @@ Bitmap::Bitmap(void *pixeldata, int width, int height)
 // frame is -2 for "any and all", -1 for "current", anything else for a specific frame
 Bitmap::Bitmap(const Bitmap &other, int frame)
 {
+    BitmapScissorScope bitmapScissor;
     other.guardDisposed();
     other.ensureNonMega();
     if (frame > -2) other.ensureAnimated();
@@ -809,6 +833,7 @@ void Bitmap::stretchBlt(const IntRect &destRect,
                         const Bitmap &source, const IntRect &sourceRect,
                         int opacity)
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     // Don't need this, right? This function is fine with megasurfaces it seems
@@ -988,6 +1013,7 @@ void Bitmap::gradientFillRect(const IntRect &rect,
                               const Vec4 &color1, const Vec4 &color2,
                               bool vertical)
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1035,18 +1061,12 @@ void Bitmap::clearRect(int x, int y, int width, int height)
 
 void Bitmap::clearRect(const IntRect &rect)
 {
-    guardDisposed();
-    
-    GUARD_MEGA;
-    GUARD_ANIMATED;
-    
-    p->fillRect(rect, Vec4());
-    
-    p->onModified();
+    fillRect(rect, Vec4());
 }
 
 void Bitmap::blur()
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1093,6 +1113,7 @@ void Bitmap::blur()
 
 void Bitmap::radialBlur(int angle, int divisions)
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1189,6 +1210,7 @@ void Bitmap::radialBlur(int angle, int divisions)
 
 void Bitmap::clear()
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1205,6 +1227,40 @@ void Bitmap::clear()
     p->clearTaintedArea();
     
     p->onModified();
+}
+
+
+// A tiny real-GPU check once per game launch. This does not read the installation
+// or change game state; diagnostics distinguish a driver failure from Ruby/UI.
+bool Bitmap::checkRenderer()
+{
+    BitmapScissorScope bitmapScissor;
+    GLint previousFbo = 0;
+    gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+    bool correct = false;
+    {
+        Bitmap destination(32, 32), source(32, 32);
+        destination.fillRect(0, 0, 32, 32, Vec4(0, 0, 1, 1));
+        glState.scissorTest.pushSet(true);
+        glState.scissorBox.pushSet(IntRect(0, 0, 2, 2));
+        destination.clear();
+        glState.scissorBox.pop();
+        glState.scissorTest.pop();
+        const Color cleared = destination.getPixel(24, 24);
+        destination.fillRect(0, 0, 32, 32, Vec4(0, 0, 1, 1));
+        destination.clearRect(0, 0, 2, 2);
+        source.fillRect(0, 0, 32, 32, Vec4(1, 0, 0, 0.5));
+        destination.blt(0, 0, source, source.rect());
+        const Color mixed = destination.getPixel(24, 24);
+        destination.drawText(IntRect(0, 0, 32, 32), "Menu");
+        destination.clear();
+        const Color textCleared = destination.getPixel(16, 16);
+        correct = cleared.alpha == 0 && textCleared.alpha == 0 &&
+                  std::abs(mixed.red - 128) < 3 &&
+                  std::abs(mixed.blue - 127) < 3 && mixed.alpha == 255;
+    }
+    FBO::bind(FBO::ID(previousFbo));
+    return correct;
 }
 
 static uint32_t &getPixelAt(SDL_Surface *surf, SDL_PixelFormat *form, int x, int y)
@@ -1373,6 +1429,7 @@ void Bitmap::saveToFile(const char *filename)
 
 void Bitmap::hueChange(int hue)
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1521,6 +1578,7 @@ static void applyShadow(SDL_Surface *&in, const SDL_PixelFormat &fm, const SDL_C
 
 void Bitmap::drawText(const IntRect &rect, const char *str, int align)
 {
+    BitmapScissorScope bitmapScissor;
     guardDisposed();
     
     GUARD_MEGA;
@@ -1619,7 +1677,7 @@ void Bitmap::drawText(const IntRect &rect, const char *str, int align)
     
     if (fastBlit)
     {
-        if (squeeze == 1.0f && !shState->config().subImageFix)
+        if (squeeze == 1.0f && !shState->config().subImageFix && !shState->config().textUploadFix)
         {
             /* Even faster: upload directly to bitmap texture.
              * We have to make sure the posRect lies within the texture

@@ -56,6 +56,7 @@ struct Config {
     bool solidFonts;
     
     bool subImageFix;
+    bool textUploadFix; // Text-only workaround; does not affect mega tilesets.
     bool enableBlitting;
     int maxTextureSize;
     
