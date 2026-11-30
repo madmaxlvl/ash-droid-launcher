@@ -162,7 +162,7 @@ public class DsMenuViewTest {
   @Test
   public void battleMoveAndTargetControlsUseActualGameIndices() {
     view.update(new DsMenuState("battle", "123-10", new String[] {"0", "Choose", "0", "Fight", "Bag", "Pokémon", "Run"}));
-    draw(720,480); tap(120,340);
+    draw(720,480); tap(510,160);
     assertEquals("choose:1",commands.get(0)); commands.clear();
     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "0", "0", "Empty\tFIRE\t0\t10\t0", "Ready\tWATER\t2\t15\t1"}));
     draw(720,480); tap(150,160); assertTrue(commands.isEmpty());
@@ -201,6 +201,19 @@ public class DsMenuViewTest {
     assertNotEquals(0xffd34e5b,actual.getPixel(40,110));
     assertNotEquals(0xffd34e5b,actual.getPixel(258,110));
     assertEquals(0xffd34e5b,actual.getPixel(476,110));
+  }
+
+  @Test
+  public void gameSelectionBeyondFirstPageRemainsVisibleAndRoutesCorrectly() {
+    String[] items = new String[11]; items[0] = "9";
+    for (int i=0;i<10;i++) items[i+1] = "MENU|Option " + i;
+    view.update(new DsMenuState("menu","123-20",items));
+    draw(720,480); tap(140,138);
+    assertEquals(Collections.singletonList("choose:9"),commands);
+    commands.clear(); items[0]="0";
+    view.update(new DsMenuState("menu","123-20",items));
+    draw(720,480);tap(140,138);
+    assertEquals(Collections.singletonList("choose:0"),commands);
   }
 
   private void save(String name, Bitmap image) throws IOException {
