@@ -2,13 +2,17 @@
 
 An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.3.0 adds animated touch controls:** shaped, color-coded battle buttons, a shared console interface, Back/Home navigation and optional live opponent details. The native rendering recovery from 0.2.9 remains included. [Changes and acceptance checklist](docs/DS-0.3.0.md).
+**0.3.1 is a recovery test build:** native crash traces, finer Ruby startup markers, an explicit Ruby thread stack, persistent microSD saves and automatic save snapshots. The owner's 0.3.0 build crashes before game scripts. The exact native fault is under investigation; this release does **not** certify a fixed boot. [Recovery evidence and test steps](docs/RECOVERY-0.3.1.md).
+
+Animated touch controls, Back/Home navigation and opt-in opponent information from [0.3.0](docs/DS-0.3.0.md) remain included. The larger PokéDaisy-style companion expansion is pending runtime recovery.
 
 ## Downloads and testing
 
-[Download PokeFusionDS-0.3.0.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.0/PokeFusionDS-0.3.0.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+[Download PokeFusionDS-0.3.1.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.1/PokeFusionDS-0.3.1.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
-- Install the published APK over the standard-package 0.2.4–0.2.9 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+- Install the published APK over the standard-package 0.2.4–0.3.0 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+- Before Play, copy the current runtime report: 0.3.1 can decode a retained native trace from 0.3.0. If Play closes again, send the new report. Safe launch once is available in diagnostics.
+- Linked microSD saves persist beside the installation. Existing private saves are copied only when there is no conflict. Automatic snapshots and restoration are under **Runtime diagnostics & DS mode**. Uninstalling can still remove app-private data; export before uninstalling.
 - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
 - In battle, **INFO** opens optional opponent details; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
 - **Menu motion** in launcher settings offers Dynamic, Reduced and Still modes; presentation animation is separate from game speed.

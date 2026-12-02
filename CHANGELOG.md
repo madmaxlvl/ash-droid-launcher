@@ -1,3 +1,14 @@
+## 0.3.1 — Native startup investigation and persistent saves
+
+- Narrow the reported 0.3.0 native crash to binding bootstrap after HTTP registration and before game scripts. Add stage markers and a bounded Android native tombstone decoder with faulting PCs, function names and build IDs. The device crash is not yet verified fixed.
+- Give Ruby's RGSS thread an explicit 8 MiB native stack and log its actual capacity. Remove the optional GPU/font self-test from normal startup; make its GL framebuffer restoration exception-safe.
+- Record preparation and Java errors, avoid a secondary null-layout crash after a native-library load error, and offer one-attempt safe launch without changing the saved DS preference.
+- Keep linked-folder save data beside the external installation. Copy existing private saves when there is no conflict, retain originals and leave conflicting slots untouched.
+- Snapshot changed saves before Play, retain ten different snapshots, validate checksums before restore, and back up matching current slots before replacement. Export includes automatic snapshots; restoration is blocked while the game runs.
+- Retain native debug symbols for crash analysis. The animated 0.3.0 UI and existing game adapters remain included; the larger companion feature update remains pending runtime recovery.
+
+See [recovery evidence, limits and Thor test steps](docs/RECOVERY-0.3.1.md). Install over the existing standard-package release; do not uninstall.
+
 ## 0.3.0 — Animated controls and battle information
 
 - Replace flat touch controls with layered borders, animated focus tracing, press ripples, orbital background motion and code-drawn menu crests. The launcher, settings, keyboard and game menus share the same interface language; no character or background images are bundled.
