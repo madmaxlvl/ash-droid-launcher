@@ -160,4 +160,12 @@ public class FusionSceneBridgeTest {
     for (int i = 0; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
   }
 
+  @Test public void safeLaunchRestoresScriptsWithoutChangingDsPreference() throws Exception {
+    FusionSceneBridge.prepare(context);
+    FusionSceneBridge.prepare(context,false);
+    assertTrue(FusionSceneBridge.enabled(context));
+    for(int i=0;i<paths.length;i++)assertEquals(originals[i],read(script(i)));
+    FusionSceneBridge.prepare(context);
+    assertTrue(read(script(0)).contains("# PFD_SCENE_030"));
+  }
 }

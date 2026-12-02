@@ -24,8 +24,44 @@ public final class StartupReport {
         return new File(c.getFilesDir(), previous ? "pfd-startup-previous.txt" : "pfd-startup-current.txt");
     }
 
-    public static void begin(Context c, File game) {
+    /** Begin before touching removable storage, so preparation failures have a report too. */
+    public static String prepare(Context c, boolean safe) throws IOException {
+        String token = java.util.UUID.randomUUID().toString();
+        File current = file(c, false);
+        if (current.exists() && !current.renameTo(file(c, true))) throw new IOException("Cannot rotate startup report");
+        Util.writeText(current, "PokéFusionDS " + BuildConfig.VERSION_NAME + "  " + BuildConfig.BUILD_COMMIT
+            + "\nStarted UTC millis " + System.currentTimeMillis() + "\nAttempt " + token
+            + "\nSafe launch " + safe + "\n");
+        mark(c, "launch preparation begin");
+        return token;
+    }
+
+    public static void failure(Context c, String stage, Throwable error) {
+        java.io.StringWriter trace = new java.io.StringWriter();
+        error.printStackTrace(new java.io.PrintWriter(trace));
+        String detail = trace.toString();
+        mark(c, "LAUNCH FAILED " + stage + "\n" + detail.substring(0, Math.min(12000, detail.length())));
+    }
+
+    public static void captureJavaCrashes(Context c) {
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            failure(c, "Java thread " + thread.getName(), error);
+            if (previous != null) previous.uncaughtException(thread, error);
+            else { android.os.Process.killProcess(android.os.Process.myPid()); System.exit(10); }
+        });
+    }
+
+    public static void begin(Context c, File game, String attempt) {
         try {
+            File current = file(c, false);
+            String preparation = current.isFile() ? Util.readText(current) : "";
+            if (attempt == null || !preparation.contains("\nAttempt " + attempt + "\n")) {
+                prepare(c, false);
+                preparation = Util.readText(current);
+            }
+            Os.setenv("PFD_SESSION_LOG", current.getPath(), true);
+            mark(c, "Android game process begin");
             try {
                 File indexDir = new File(c.getCacheDir(), "game-path-index");
                 if (!indexDir.isDirectory() && !indexDir.mkdirs()) throw new IOException("Cannot create resource index cache");
@@ -34,14 +70,10 @@ public final class StartupReport {
                 Os.unsetenv("PFD_PATH_CACHE");
                 Log.w("PokeFusionDS", "Resource index cache unavailable; using live scan", cacheFailure);
             }
-            File current = file(c, false);
-            if (current.isFile()) Os.rename(current.getPath(), file(c, true).getPath());
             ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
             ((ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
             StringBuilder report = new StringBuilder();
-            report.append("PokéFusionDS ").append(BuildConfig.VERSION_NAME).append("  ").append(BuildConfig.BUILD_COMMIT)
-                .append("\nStarted UTC millis ").append(System.currentTimeMillis())
-                .append("\nPID ").append(android.os.Process.myPid())
+            report.append(preparation).append("\nPID ").append(android.os.Process.myPid())
                 .append("\nDevice ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append("\nAndroid ").append(Build.VERSION.RELEASE).append(" / ").append(Build.SUPPORTED_ABIS[0])
                 .append("\nAvailable memory MiB ").append(memory.availMem >> 20)
@@ -66,6 +98,7 @@ public final class StartupReport {
             Os.setenv("PFD_SESSION_LOG", current.getPath(), true);
         } catch (Exception failure) {
             Log.w("PokeFusionDS", "Startup journal unavailable", failure);
+            failure(c, "startup metadata", failure);
         }
     }
 
@@ -79,17 +112,25 @@ public final class StartupReport {
         File session = file(c, previous);
         if (!session.isFile()) return "No recorded game launch.";
         String report = Util.readText(session);
-        if (Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 30) try {
             ActivityManager am = (ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
             for (ApplicationExitInfo exit : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 16)) {
                 if (report.contains("\nPID " + exit.getPid() + "\n") && exit.getTimestamp() >= started(report)
                         && (c.getPackageName()+":game").equals(exit.getProcessName())) {
                     report += "\nAndroid exit reason " + exit.getReason() + ", status " + exit.getStatus()
                         + (exit.getReason()==ApplicationExitInfo.REASON_CRASH_NATIVE ? " (native crash)" : "");
+                    if (exit.getDescription() != null) report += "\n" + exit.getDescription();
+                    if (exit.getReason()==ApplicationExitInfo.REASON_CRASH_NATIVE || exit.getReason()==ApplicationExitInfo.REASON_CRASH) {
+                        try (java.io.InputStream trace = exit.getTraceInputStream()) {
+                            if (trace != null) {
+                                report += "\n" + NativeCrashTrace.read(trace);
+                            }
+                        } catch (IOException unavailable) { report += "\nNative trace unavailable: " + unavailable.getMessage(); }
+                    }
                     break;
                 }
             }
-        }
+        } catch (RuntimeException unavailable) { report += "\nAndroid exit history unavailable: " + unavailable.getClass().getSimpleName(); }
         java.util.regex.Matcher stamps = java.util.regex.Pattern.compile("(?m)^(\\d+) PFD024: (.+)$").matcher(report);
         long start = -1;
         while (stamps.find()) {

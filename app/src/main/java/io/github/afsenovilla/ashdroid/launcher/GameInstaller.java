@@ -90,17 +90,29 @@ public final class GameInstaller
     /** Separate from replaceable game assets, and from the other edition's saves. */
     public static File saveDir(Context ctx)
     {
-        return isFusion(ctx) ? new File(GameLibrary.root(ctx), "saves") : gameDir(ctx);
+        return isFusion(ctx) ? GameLibrary.selectedSaves(ctx) : gameDir(ctx);
     }
 
     public static void prepareSaves(Context ctx) throws IOException
     {
         if (!isFusion(ctx)) return;
         File target = saveDir(ctx);
+        File persistent = GameLibrary.persistentSaves(ctx);
+        if (GameLibrary.linked(ctx) && !target.getCanonicalFile().equals(persistent.getCanonicalFile())) {
+            // A conflict keeps the currently selected saves active. Never silently pick
+            // between two different versions of a named slot or remove the source.
+            if (SaveFiles.canSeed(target, persistent)) {
+                if (!persistent.isDirectory() && !persistent.mkdirs()) throw new IOException("Cannot create persistent save folder");
+                SaveFiles.seed(target, persistent);
+                GameLibrary.rememberSaves(ctx, persistent);
+                target = persistent;
+            } else StartupReport.mark(ctx, "save locations differ; existing active saves retained; export before uninstalling");
+        }
         if ((!target.isDirectory() && !target.mkdirs()) || !target.canWrite())
             throw new IOException("The game's save directory is not writable: " + target);
         SaveFiles.seed(gameDir(ctx), target);
         SaveFiles.seed(new File(GameLibrary.root(ctx), USER_DIR), target);
+        StartupReport.mark(ctx, "save path ready: " + target.getAbsolutePath());
     }
 
     static boolean hasUnassignedSaves(Context ctx)
@@ -435,8 +447,8 @@ public final class GameInstaller
                     new java.io.BufferedOutputStream(raw, 1 << 16))) {
                 java.util.Set<String> seen = new java.util.HashSet<>();
                 File[] bases = { saveDir(ctx), gameDir(ctx), new File(GameLibrary.root(ctx), USER_DIR), ctx.getFilesDir(),
-                        new File(GameLibrary.root(ctx), "save-backups") };
-                String[] prefixes = { "pfd-current/", "game-folder/", "parked/", "legacy-shared/", "restore-backups/" };
+                        new File(GameLibrary.root(ctx), "save-backups"), SaveBackups.root(ctx) };
+                String[] prefixes = { "pfd-current/", "game-folder/", "parked/", "legacy-shared/", "restore-backups/", "automatic-backups/" };
                 java.util.Set<String> directories = new java.util.HashSet<>();
                 for (int i = 0; i < bases.length; i++) {
                     File base = bases[i];
@@ -507,7 +519,7 @@ public final class GameInstaller
                             while ((e = zis.getNextEntry()) != null) {
                                 if (e.isDirectory()) continue;
                                 String entry = e.getName().replace('\\', '/');
-                                if (entry.startsWith("restore-backups/")) continue;
+                                if (entry.startsWith("restore-backups/") || entry.startsWith("automatic-backups/")) continue;
                                 if (entry.startsWith("pfd-current/")) ownCurrentSaves = true;
                                 if (ownCurrentSaves && (entry.startsWith("game-folder/") || entry.startsWith("parked/")
                                         || entry.startsWith("legacy-shared/"))) continue;

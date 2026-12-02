@@ -44,7 +44,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
     }
 
     public static void attach(Activity activity) {
-        if (!io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
+        if (activity.getIntent().getBooleanExtra("pfd-safe",false) || !io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
         if (active != null && active.activity != activity) detach();
         if (active == null) active = new FusionPanel(activity);
         else { active.stopped = false; active.refresh(); }

@@ -32,6 +32,10 @@
 #include <assert.h>
 #include <string.h>
 #include <string>
+#include <cstdlib>
+#ifdef MKXPZ_BUILD_ANDROID
+#include <pthread.h>
+#endif
 #include <unistd.h>
 #include <regex>
 
@@ -128,6 +132,16 @@ static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threa
 int rgssThreadFun(void *userdata)
 {
 	RGSSThreadData *threadData = static_cast<RGSSThreadData *>(userdata);
+#ifdef MKXPZ_BUILD_ANDROID
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+        void *stackAddress = nullptr;
+        size_t stackBytes = 0;
+        if (pthread_attr_getstack(&attributes, &stackAddress, &stackBytes) == 0)
+            startupStage(("RGSS native stack bytes " + std::to_string(stackBytes)).c_str());
+        pthread_attr_destroy(&attributes);
+    }
+#endif
 
 	// Initialize OpenGL
 #ifdef MKXPZ_INIT_GL_LATER
@@ -173,7 +187,7 @@ int rgssThreadFun(void *userdata)
 
     // Start script execution
     try {
-        try {
+        if (std::getenv("PFD_RENDER_PROBE") && std::string(std::getenv("PFD_RENDER_PROBE")) == "1") try {
             startupStage("PFD029 bitmap rendering check begin");
             if (!Bitmap::checkRenderer()) {
                 startupStage("PFD029 bitmap rendering check retry with safe texture copies");
@@ -188,7 +202,7 @@ int rgssThreadFun(void *userdata)
         } catch (const Exception &error) {
             startupStage("PFD029 bitmap rendering check inconclusive");
             Debug() << "Renderer probe:" << error.msg;
-        }
+        } else { startupStage("PFD031 renderer probe not requested; starting game directly"); }
         scriptBinding->execute();
     } catch (const Exception &error) {
         threadData->rgssErrorMsg = error.msg;
@@ -543,8 +557,11 @@ int main(int argc, char *argv[])
 	initTouchBar(win, conf);
 #endif
 
+	// Ruby/parser and game scripts need a predictable native stack. Android
+	// pthread defaults vary between devices; do not inherit a small default.
+	startupStage("RGSS thread requested stack 8 MiB");
 	// Start RGSS thread
-	SDL_Thread *rgssThread = SDL_CreateThread(rgssThreadFun, "rgss", &rtData);
+	SDL_Thread *rgssThread = SDL_CreateThreadWithStackSize(rgssThreadFun, "rgss", 8 * 1024 * 1024, &rtData);
 
     if (!rgssThread) {
         showInitError(std::string("Cannot start the game thread: ") + SDL_GetError());

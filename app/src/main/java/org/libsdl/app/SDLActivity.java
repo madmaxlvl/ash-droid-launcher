@@ -360,7 +360,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         if (mBrokenLibraries) {
             mSingleton = this;
             AlertDialog.Builder dlgAlert  = new AlertDialog.Builder(this);
-            dlgAlert.setMessage("An error occurred while trying to start the application. Please try again and/or reinstall."
+            io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "LAUNCH FAILED SDL: " + errorMsgBrokenLib);
+            dlgAlert.setMessage("The game runtime could not start. Your installation and saves have been kept. Copy Runtime diagnostics from the launcher."
                   + System.getProperty("line.separator")
                   + System.getProperty("line.separator")
                   + "Error: " + errorMsgBrokenLib);

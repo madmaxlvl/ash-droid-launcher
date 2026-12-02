@@ -18,6 +18,23 @@ final class SaveFiles {
         return false;
     }
 
+    static boolean canSeed(File source, File target) throws IOException {
+        File[] children=source.listFiles();if(children==null)return !source.exists();
+        for(File child:children) if(child.isFile() && isSave(child.getName())) {
+            File existing=new File(target,child.getName());
+            if(existing.exists() && (!existing.isFile() || !same(child,existing)))return false;
+        }
+        return true;
+    }
+
+    static boolean same(File a, File b) throws IOException {
+        if(a.length()!=b.length())return false;
+        try(InputStream x=new BufferedInputStream(new FileInputStream(a));InputStream y=new BufferedInputStream(new FileInputStream(b))) {
+            int n;while((n=x.read())!=-1)if(n!=y.read())return false;
+            return y.read()==-1;
+        }
+    }
+
     /** Adopt old game-folder saves without replacing an edition's current saves. */
     static void seed(File source, File target) throws IOException {
         if (source.getCanonicalFile().equals(target.getCanonicalFile())) return;

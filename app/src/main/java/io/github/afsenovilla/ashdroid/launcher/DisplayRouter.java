@@ -75,10 +75,13 @@ public final class DisplayRouter {
         : "Game: display " + game(a) + " · Touch menu on the other screen";
   }
 
-  public static void launch(Activity a) {
+  public static void launch(Activity a) { launch(a, null, false); }
+
+  public static void launch(Activity a, String attempt, boolean safe) {
     Intent intent =
         new Intent(a, io.github.afsenovilla.ashdroid.MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("pfd-attempt", attempt).putExtra("pfd-safe", safe);
     int target = game(a);
     if (Build.VERSION.SDK_INT >= 26)
       try {

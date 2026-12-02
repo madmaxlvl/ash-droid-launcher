@@ -11,6 +11,7 @@ javac -d "$work" app/src/main/java/org/libsdl/app/BattleDetails.java app/src/mai
 java -cp "$work" org.libsdl.app.DsBridgeTest
 javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
 java -cp "$work" RenderPolicyTest
+bash ci/test-save-files.sh
 ruby -c app/src/main/assets/pfd_bridge.rb
 for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
 if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi

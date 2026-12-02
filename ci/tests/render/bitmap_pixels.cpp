@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include "bitmap.h"
+#include "exception.h"
 #include "font.h"
 #include "graphics.h"
 #include "config.h"
@@ -30,6 +31,7 @@ unsigned int eglMakeCurrent(void *, void *, void *, void *);
 void *SDL_GL_GetProcAddress(const char *name) { return eglGetProcAddress(name); }
 }
 static const char *fontPath;
+static bool failFont=false;
 Config::Config():defScreenW(256),defScreenH(256),solidFonts(false),subImageFix(false),textUploadFix(false),maxTextureSize(0){}
 SyncPoint::Util::Util():mut(SDL_CreateMutex()),cond(SDL_CreateCond()){}
 SyncPoint::Util::~Util(){SDL_DestroyCond(cond);SDL_DestroyMutex(mut);}
@@ -43,7 +45,7 @@ Font::Font(const std::vector<std::string> *, int size):p(new FontPrivate) {
     if(!p->font) { fprintf(stderr,"font: %s\n",TTF_GetError()); exit(2); }
 }
 Font::~Font(){ TTF_CloseFont(p->font); delete p; }
-_TTF_Font *Font::getSdlFont(){return p->font;}
+_TTF_Font *Font::getSdlFont(){if(failFont)throw Exception(Exception::SDLError,"fixture font failure");return p->font;}
 Color &Font::getColor() const{return p->color;}
 Color &Font::getOutColor() const{return p->outline;}
 bool Font::getShadow() const{return false;}
@@ -125,6 +127,14 @@ static bool pixel(Bitmap &b,int x,int y,int r,int g,int blue,int a){
 }
 static void tests(){
     expect(Bitmap::checkRenderer(),"startup probe verifies clear, alpha and text on current backend");
+    TEXFBO saved; TEXFBO::init(saved); TEXFBO::allocEmpty(saved,8,8); TEXFBO::linkFBO(saved); FBO::bind(saved.fbo);
+    glState.scissorTest.set(true); glState.scissorBox.set(IntRect(1,1,3,3));
+    failFont=true;bool threw=false;try{Bitmap::checkRenderer();}catch(const Exception &){threw=true;}failFont=false;
+    GLint bound=0;gl.GetIntegerv(GL_FRAMEBUFFER_BINDING,&bound);
+    expect(threw,"diagnostic probe propagates font failure");
+    expect(bound==(GLint)saved.fbo.gl,"probe restores framebuffer after a font exception");
+    expect(glState.scissorTest.get() && glState.scissorBox.get()==IntRect(1,1,3,3),"probe restores clipping after a font exception");
+    glState.scissorTest.set(false);FBO::unbind();TEXFBO::fini(saved);
     Bitmap b(128,96); b.fillRect(0,0,128,96,Vec4(1,0,0,1)); b.clear();
     expect(pixel(b,100,70,0,0,0,0),"full clear removes old pixels");
     b.fillRect(0,0,128,96,Vec4(1,0,0,1));

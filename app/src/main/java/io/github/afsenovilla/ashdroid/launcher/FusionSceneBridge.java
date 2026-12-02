@@ -72,7 +72,8 @@ public final class FusionSceneBridge {
     if (found.size() > 1) throw new IOException("Multiple copies of " + new File(path).getName());
     return found.isEmpty() ? null : found.get(0);
   }
-  public static void prepare(Context c) throws IOException {
+  public static void prepare(Context c) throws IOException { prepare(c, enabled(c)); }
+  public static void prepare(Context c, boolean integrate) throws IOException {
     File root = GameInstaller.gameDir(c);
     String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
     String slot = GameLibrary.active(c);
@@ -92,7 +93,7 @@ public final class FusionSceneBridge {
       } else original[i] = current[i];
     }
     String[] next = original.clone();
-    boolean on = enabled(c), core = on && original[0] != null && original[1] != null;
+    boolean on = integrate, core = on && original[0] != null && original[1] != null;
     if (core) {
       try {
         next[0] = GameScriptHooks.map(original[0]);

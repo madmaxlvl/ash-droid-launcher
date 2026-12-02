@@ -28,6 +28,7 @@ public class LauncherActivity extends Activity
     private static final int REQ_IMPORT = 1;
     private static final int REQ_WIZARD = 2;
     private static final int REQ_WIZARD_THEN_PLAY = 3;
+    private boolean pendingSafeLaunch;
     private static final int REQ_EXPORT_SAVES = 4;
     private static final int REQ_IMPORT_SAVES = 5;
 
@@ -225,6 +226,7 @@ public class LauncherActivity extends Activity
         super.onResume();
         if (!mBusy) render();
         checkFusionVersions(false,false);
+        checkLastLaunch();
     }
 
     @Override
@@ -431,7 +433,9 @@ public class LauncherActivity extends Activity
         return mStarting || mBusy || GameLibrary.busy(this);
     }
 
-    private void play()
+    private void play() { play(false); }
+
+    private void play(boolean safe)
     {
         if (operationRunning()) return;
         String reviewKey = "legacy-saves-reviewed-" + GameLibrary.active(this);
@@ -443,13 +447,14 @@ public class LauncherActivity extends Activity
                     .setPositiveButton(R.string.tile_export_saves, (d, w) -> pickExportSaves())
                     .setNeutralButton("Continue with this game's saves", (d, w) -> {
                         storage.edit().putBoolean(reviewKey, true).apply();
-                        play();
+                        play(safe);
                     })
                     .setNegativeButton(R.string.cancel, null).show();
             return;
         }
         if (!ButtonMapping.ensureConfigured(this, DeviceProfile.detect(this))
                 && ButtonMapping.hasPhysicalGamepad()) {
+            pendingSafeLaunch=safe;
             startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD_THEN_PLAY);
             return;
         }
@@ -459,17 +464,27 @@ public class LauncherActivity extends Activity
             mPlayButton.setEnabled(false);
         }
         new Thread(() -> {
-            String err = null;
+            String err = null, attempt = null;
             try {
-                synchronized (GameInstaller.lock()) {
+                attempt = StartupReport.prepare(this, safe);
+                synchronized (GameInstaller.lock()) { try (GameLibrary.Lease lease = new GameLibrary.Lease(this)) {
                     if (!GameInstaller.isInstalled(this)) throw new IOException(getString(R.string.err_no_game));
+                    StartupReport.mark(this, "game validation begin");
+                    GameLibrary.validateActive(this);
+                    StartupReport.mark(this, "save preparation begin");
                     GameInstaller.prepareSaves(this);
+                    SaveBackups.snapshot(this);
+                    StartupReport.mark(this, "configuration begin");
                     ConfigWriter.write(this, DeviceProfile.detect(this));
-                    FusionSceneBridge.prepare(this);
-                }
-            } catch (IOException e) {
-                err = e.getMessage();
+                    StartupReport.mark(this, "game adapters begin");
+                    FusionSceneBridge.prepare(this, !safe && FusionSceneBridge.enabled(this));
+                    StartupReport.mark(this, "launch preparation ready");
+                } }
+            } catch (Exception e) {
+                StartupReport.failure(this, "preparation", e);
+                err = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
+            final String launchAttempt = attempt;
             final String e2 = err;
             runOnUiThread(() -> {
                 mStarting = false;
@@ -480,7 +495,13 @@ public class LauncherActivity extends Activity
                 if (e2 != null) {
                     showError(getString(R.string.err_prepare_config), e2);
                 } else {
-                    DisplayRouter.launch(this);
+                    try {
+                        StartupReport.mark(this, "dispatch game activity");
+                        DisplayRouter.launch(this, launchAttempt, safe);
+                    } catch (RuntimeException failure) {
+                        StartupReport.failure(this, "display dispatch", failure);
+                        showError("Game could not start", failure.toString());
+                    }
                 }
             });
         }, "prepare").start();
@@ -703,7 +724,7 @@ public class LauncherActivity extends Activity
         } else if (requestCode == REQ_IMPORT_SAVES && resultCode == RESULT_OK && data != null && data.getData() != null) {
             runSaveTransfer(data.getData(), false);
         } else if (requestCode == REQ_WIZARD_THEN_PLAY && resultCode == RESULT_OK) {
-            play();
+            play(pendingSafeLaunch);
         }
     }
 
@@ -922,13 +943,63 @@ public class LauncherActivity extends Activity
 
     private static final int REQ_EXPORT_REPORT = 6;
 
+    private void checkLastLaunch() {
+        if (mStarting || mBusy || GameLibrary.busy(this)) return;
+        new Thread(() -> {
+            try {
+                String report=StartupReport.read(this,false);
+                if(!report.contains("LAUNCH FAILED") && !report.matches("(?s).*Android exit reason [456],.*"))return;
+                java.util.regex.Matcher stamp=java.util.regex.Pattern.compile("(?m)^Started UTC millis (\\d+)$").matcher(report);
+                if(!stamp.find())return;
+                String id=stamp.group(1);
+                runOnUiThread(()->{
+                    if(isFinishing() || isDestroyed() || mStarting || mBusy || GameLibrary.busy(this))return;
+                    android.content.SharedPreferences prefs=getSharedPreferences("pfd-launch-notices",0);
+                    if(id.equals(prefs.getString("seen","")))return;
+                    prefs.edit().putString("seen",id).apply();
+                    new AlertDialog.Builder(this).setTitle("The game stopped during launch")
+                        .setMessage("The startup report is available. Safe launch restores the original game scripts for one attempt. Your DS setting is kept for the next normal launch.")
+                        .setPositiveButton("View report",(d,w)->readFusionReport(false,false))
+                        .setNeutralButton("Safe launch once",(d,w)->play(true))
+                        .setNegativeButton("Close",null).show();
+                });
+            } catch(Exception e) { android.util.Log.w("PokeFusionDS","Previous launch report unavailable",e); }
+        },"pfd-exit-check").start();
+    }
+
+    private void showSaveBackups() {
+        if(operationRunning())return;
+        java.io.File[] backups=SaveBackups.list(this);
+        if(backups.length==0){showError("Automatic save backups","No snapshots yet. A snapshot is made before Play when save files exist; unchanged saves reuse the existing snapshot.");return;}
+        String[] labels=new String[backups.length];
+        java.text.DateFormat dates=java.text.DateFormat.getDateTimeInstance();
+        for(int i=0;i<backups.length;i++)labels[i]=dates.format(new java.util.Date(Long.parseLong(backups[i].getName().substring(7,20))));
+        new AlertDialog.Builder(this).setTitle("Restore save snapshot").setItems(labels,(d,index)->{
+            new AlertDialog.Builder(this).setTitle("Restore "+labels[index]+"?")
+                .setMessage("Matching save slots will be replaced. Their current files will first be copied to a separate before-restore backup. Other slots are kept. Close the game before restoring.")
+                .setPositiveButton("Restore",(confirm,w)->{
+                    if(operationRunning())return;mBusy=true;
+                    new Thread(()->{
+                        String message;
+                        try(GameLibrary.Lease lease=new GameLibrary.Lease(this)) {
+                            synchronized(GameInstaller.lock()){SaveBackups.restore(this,backups[index]);}
+                            message="Save snapshot restored. Current save copies were retained.";
+                        }catch(Exception error){message="Restore stopped: "+error.getMessage();}
+                        String result=message;runOnUiThread(()->{mBusy=false;if(!isFinishing()&&!isDestroyed())showError("Save restore",result);});
+                    },"pfd-save-restore").start();
+                }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
+
     private void showFusionDiagnostics() {
         if (operationRunning()) return;
         boolean enabled = FusionSceneBridge.enabled(this);
         String[] actions = {"View current launch", "View previous launch", "Copy current report", "Export current report",
             enabled ? "Disable DS mode and restore original scripts" : "Enable DS mode",
-            "Validate installed game", "Clear previous report"};
+            "Validate installed game", "Clear previous report", "Safe launch once — original game scripts", "Restore automatic save backup"};
         new AlertDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
+            if (which == 7) { play(true); return; }
+            if (which == 8) { showSaveBackups(); return; }
             if (which <= 2) readFusionReport(which == 1, which == 2);
             else if (which == 3) {
                 Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")

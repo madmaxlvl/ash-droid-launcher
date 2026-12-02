@@ -1230,13 +1230,17 @@ void Bitmap::clear()
 }
 
 
-// A tiny real-GPU check once per game launch. This does not read the installation
+// An explicit diagnostic real-GPU check, excluded from normal game startup. This does not read the installation
 // or change game state; diagnostics distinguish a driver failure from Ruby/UI.
 bool Bitmap::checkRenderer()
 {
     BitmapScissorScope bitmapScissor;
     GLint previousFbo = 0;
     gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+    struct RestoreFramebuffer {
+        GLint id;
+        ~RestoreFramebuffer() { FBO::bind(FBO::ID(id)); }
+    } restore{previousFbo};
     bool correct = false;
     {
         Bitmap destination(32, 32), source(32, 32);
@@ -1259,7 +1263,6 @@ bool Bitmap::checkRenderer()
                   std::abs(mixed.red - 128) < 3 &&
                   std::abs(mixed.blue - 127) < 3 && mixed.alpha == 255;
     }
-    FBO::bind(FBO::ID(previousFbo));
     return correct;
 }
 

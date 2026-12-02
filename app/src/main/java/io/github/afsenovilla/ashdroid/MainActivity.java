@@ -73,22 +73,33 @@ public class MainActivity extends SDLActivity
     @Override
     protected void onCreate(Bundle savedInstanceState)
     {
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.captureJavaCrashes(this);
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this), getIntent().getStringExtra("pfd-attempt"));
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "runtime lease begin");
         GameLibrary.beginRuntime(this);
         // Must be set before the native thread starts
         GAME_PATH = GameInstaller.gameDir(this).getAbsolutePath();
         GAME_PATH_UTF8 = GAME_PATH.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try {
+            android.system.Os.setenv("PFD_SAFE_LAUNCH", getIntent().getBooleanExtra("pfd-safe", false) ? "1" : "0", true);
             android.system.Os.setenv("PFD_SAVE_PATH", GameInstaller.saveDir(this).getCanonicalPath(), true);
         } catch (Exception failure) {
             Log.e(TAG, "Cannot configure the game's save directory", failure);
             GameLibrary.endRuntime();
             throw new IllegalStateException("Cannot configure the game's save directory", failure);
         }
-        io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this));
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "save path ready; TLS begin");
         io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);
         mMapping = ButtonMapping.load(this);
 
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "SDL Java / native libraries begin");
         super.onCreate(savedInstanceState);
+        // SDL already shows the precise load error. Do not replace it with a null-layout crash.
+        if (mBrokenLibraries || mLayout == null) {
+            io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "LAUNCH FAILED SDL libraries or layout unavailable");
+            return;
+        }
+        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "SDL layout ready");
         org.libsdl.app.PfdRuntime.begin(this);
 
         mMainHandler = new Handler(getMainLooper());
@@ -157,6 +168,7 @@ public class MainActivity extends SDLActivity
     protected void onStart()
     {
         super.onStart();
+        if (mBrokenLibraries || mLayout == null) return;
         runSDLThread();
         org.libsdl.app.FusionPanel.attach(this);
     }

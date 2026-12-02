@@ -23,7 +23,7 @@ public final class PfdRuntime {
 
   public static synchronized void begin(Context c) {
     preferences = c.getSharedPreferences("pfd-runtime-" + GameLibrary.active(c), 0);
-    speedAvailable = io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.status(c).contains("Speed: installed");
+    speedAvailable = !"1".equals(android.system.Os.getenv("PFD_SAFE_LAUNCH")) && io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.status(c).contains("Speed: installed");
     speed = speedAvailable ? validSpeed(preferences.getInt("speed", 100)) : 100;
     fit = preferences.getInt("fit", 0) == 1 ? 1 : 0;
     configure();

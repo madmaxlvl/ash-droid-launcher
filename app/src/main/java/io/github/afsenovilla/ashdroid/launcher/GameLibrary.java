@@ -59,6 +59,28 @@ public final class GameLibrary {
     }
     static boolean linked(Context c) { return linkedPath(c, active(c)) != null; }
 
+    /** Deterministic location lets a re-linked external installation rediscover its saves. */
+    static File persistentSaves(Context c) {
+        File game = activeGame(c);
+        if (!linked(c)) return new File(root(c), "saves");
+        File parent = game.getParentFile();
+        if (game.getName().equalsIgnoreCase("game") && parent != null
+                && parent.getName().equals(active(c))) return new File(parent, "saves");
+        return new File(game, ".pokefusionds/" + active(c) + "/saves");
+    }
+
+    static File selectedSaves(Context c) {
+        String chosen = c.getSharedPreferences("pfd-storage",0).getString("saves-"+active(c),null);
+        if(chosen != null) return new File(chosen);
+        File old = new File(root(c),"saves");
+        return linked(c) && !SaveFiles.hasSaves(old) ? persistentSaves(c) : old;
+    }
+
+    static void rememberSaves(Context c, File folder) throws IOException {
+        if (!c.getSharedPreferences("pfd-storage",0).edit().putString("saves-"+active(c),folder.getCanonicalPath()).commit())
+            throw new IOException("Cannot remember the save location");
+    }
+
     public static void link(Context c, Game edition, File source) throws IOException {
         try (Lease lease = new Lease(c)) {
             File selected = source.getCanonicalFile();
@@ -68,7 +90,7 @@ public final class GameLibrary {
             File managed = new File(slot(c, edition.id), "game").getCanonicalFile();
             if (managed.exists() && !managed.equals(selected))
                 throw new IOException("This slot already contains a managed game.");
-            if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString("direct-"+edition.id,selected.getPath()).commit())
+            if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString("direct-"+edition.id,selected.getPath()).remove("saves-"+edition.id).commit())
                 throw new IOException("Cannot save the linked folder.");
         }
     }
@@ -79,7 +101,7 @@ public final class GameLibrary {
     }
 
     static void unlink(Context c) {
-        if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().remove("direct-"+active(c)).commit())
+        if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().remove("direct-"+active(c)).remove("saves-"+active(c)).commit())
             throw new IllegalStateException("Cannot detach the game folder.");
     }
 

@@ -206,6 +206,7 @@ static void mriBindingInit()
 	startupStage("HTTP bindings ready");
 #endif
 
+	startupStage("Kernel bindings begin");
 	if (rgssVer >= 3) {
 		_rb_define_module_function(rb_mKernel, "rgss_main", mriRgssMain);
 		_rb_define_module_function(rb_mKernel, "rgss_stop", mriRgssStop);
@@ -222,6 +223,7 @@ static void mriBindingInit()
 		_rb_define_module_function(rb_mKernel, "caller", _kernelCaller);
 	}
 
+	startupStage("Kernel bindings ready; RPG module begin");
 	if (rgssVer == 1)
 		rb_eval_string(module_rpg1);
 	else if (rgssVer == 2)
@@ -231,6 +233,7 @@ static void mriBindingInit()
 	else
 		assert(!"unreachable");
 
+	startupStage("RPG module ready; System bindings begin");
 	VALUE mod = rb_define_module("System");
 
 	_rb_define_module_function(mod, "delta", mkxpDelta);
@@ -272,6 +275,7 @@ static void mriBindingInit()
 	_rb_define_method(rb_cString, "to_utf8", mkxpStringToUTF8);
 	_rb_define_method(rb_cString, "to_utf8!", mkxpStringToUTF8Bang);
 
+	startupStage("System bindings ready; configuration bindings begin");
 	VALUE cmod = rb_define_module("CFG");
 	_rb_define_module_function(cmod, "[]", mkxpGetJSONSetting);
 	_rb_define_module_function(cmod, "[]=", mkxpSetJSONSetting);
@@ -292,6 +296,7 @@ static void mriBindingInit()
 	rb_str_freeze(vers);
 	rb_define_const(mod, "VERSION", vers);
 
+	startupStage("configuration bindings ready; Zlib begin");
 	// Load Zlib like upstream mkxp-z does: RGSS1 had it built in and
 	// Essentials (PluginManager) uses it without require. (ash-droid-launcher)
 	{
@@ -302,6 +307,7 @@ static void mriBindingInit()
 		}
 	}
 
+	startupStage("Zlib initialization complete");
 	// Set $stdout and its ilk accordingly on Windows
 	// I regret teaching you that word
 #ifdef __WIN32__
