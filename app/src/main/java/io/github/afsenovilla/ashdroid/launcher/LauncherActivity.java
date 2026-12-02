@@ -13,6 +13,8 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.IOException;
+import io.github.afsenovilla.ashdroid.ui.UiMotion;
+import io.github.afsenovilla.ashdroid.ui.BattlePrefs;
 
 import io.github.afsenovilla.ashdroid.MainActivity;
 import io.github.afsenovilla.ashdroid.R;
@@ -74,7 +76,7 @@ public class LauncherActivity extends Activity
         mFrame = new android.widget.FrameLayout(this);
         mFrame.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xfff8fbff, 0xffd6e3f3 }));
+                new int[] { 0xff0a1325, 0xff112940 }));
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game
@@ -269,7 +271,7 @@ public class LauncherActivity extends Activity
         mRoot.addView(mUi.button("Import a game ZIP",v->pickZip()));mRoot.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));addFusionLibrary(mRoot);
     }
     private View gameCard(GameLibrary.Game game) {
-        return mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xff245c9f:0xff287e72,v->showFusionGame(game));
+        return mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xffff7b91:0xff66f2da,v->showFusionGame(game));
     }
     private void addGameCards(LinearLayout parent) { for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(gameCard(game)); }
 
@@ -327,6 +329,8 @@ public class LauncherActivity extends Activity
         });
         mUi.item(g1, getString(R.string.tile_touch_buttons), mUi.value("›"), false, v -> touchButtonsMenu());
         mUi.item(g1,"DS touch menus",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
+        mUi.item(g1,"Menu motion",mUi.value(UiMotion.label(this)+"  ›"),false,v->showMotionSettings());
+        mUi.item(g1,"Opponent details",mUi.toggle(BattlePrefs.allowed(this)),false,v->{BattlePrefs.set(this,!BattlePrefs.allowed(this));render();});
         right.addView(g1);
         right.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));
 
@@ -360,6 +364,10 @@ public class LauncherActivity extends Activity
     /** Puts the focus back on a row of the settings list after re-rendering. */
     @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(!mBusy&&!mStarting){mDevice=DeviceProfile.detect(this);render();}}
     private void showDisplaySettings(){cancelAutostart();android.view.Display[] all=DisplayRouter.screens(this);String[] labels=new String[all.length+1];labels[0]="Automatic · larger display for the game";for(int i=0;i<all.length;i++)labels[i+1]=DisplayRouter.label(all[i])+" · game screen";new AlertDialog.Builder(this).setTitle("Screen arrangement").setMessage("The library opens on either screen. The game uses your chosen display; touch menus use the other available display.").setPositiveButton("Choose game display",(d,w)->new AlertDialog.Builder(this).setTitle("Game display").setItems(labels,(dialog,index)->{DisplayRouter.choose(this,index==0?-1:all[index-1].getDisplayId());render();}).setNegativeButton("Back",null).show()).setNegativeButton("Close",null).show();}
+    private void showMotionSettings() {
+        String[] labels={"Still · no animation","Reduced · gentle effects","Dynamic · animated menus"};
+        new AlertDialog.Builder(this).setTitle("Menu motion").setSingleChoiceItems(labels,UiMotion.read(this),(dialog,which)->{UiMotion.set(this,which);dialog.dismiss();render();}).setNegativeButton("Back",null).show();
+    }
     private void changeDsMode(){if(operationRunning())return;mBusy=true;new Thread(()->{String error=null;try{synchronized(GameInstaller.lock()){FusionSceneBridge.setEnabled(this,!FusionSceneBridge.enabled(this));FusionSceneBridge.prepare(this);}}catch(Exception e){error=e.getMessage();}String message=error;runOnUiThread(()->{mBusy=false;render();if(message!=null)showError("DS touch menus",message);});},"ds-menus").start();}
 
     private void focusItem(int index)

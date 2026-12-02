@@ -22,6 +22,7 @@ public class DsMenuViewTest {
 
   @Before
   public void setup() {
+    io.github.afsenovilla.ashdroid.ui.UiMotion.set(RuntimeEnvironment.getApplication(),2);
     view = new DsMenuView(RuntimeEnvironment.getApplication());
     view.listener(
         new DsMenuView.Listener() {
@@ -174,7 +175,7 @@ public class DsMenuViewTest {
   @Test
   public void battleMoveAndTargetControlsUseActualGameIndices() {
     view.update(new DsMenuState("battle", "123-10", new String[] {"0", "Choose", "0", "Fight", "Bag", "Pokémon", "Run"}));
-    draw(720,480); tap(510,160);
+    draw(720,480); tap(120,340);
     assertEquals("choose:1",commands.get(0)); commands.clear();
     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "0", "0", "Empty\tFIRE\t0\t10\t0", "Ready\tWATER\t2\t15\t1"}));
     draw(720,480); tap(150,160); assertTrue(commands.isEmpty());
@@ -195,24 +196,65 @@ public class DsMenuViewTest {
   }
 
   @Test
+  public void asymmetricBattleButtonsKeepTheirNativeIndicesAndLocalInfoDoesNotChooseATurn() throws Exception {
+    view.update(new DsMenuState("battle","123-50",new String[]{"0","Choose an action","0","Fight","Bag","Pokémon","Run",BattleDetails.MARKER,
+      "1\tPREVIEW FOE\t19\t23\t53\tBURN\t71\t49\t83\t62\t46\tFIRE / FLYING\tPreview ability",
+      "3\tSECOND FOE\t17\t36\t51\tNONE\t61\t48\t72\t58\t53\tWATER\tPreview ability"}));
+    for(int[] point:new int[][]{{580,270},{120,340},{120,200},{350,380}}) {draw(720,480);tap(point[0],point[1]);}
+    assertEquals(Arrays.asList("choose:0","choose:1","choose:2","choose:3"),commands);commands.clear();
+    draw(720,480);tap(560,40); // INFO is a local presentation, not a game action.
+    draw(720,480);assertTrue(commands.isEmpty());
+    java.lang.reflect.Field open=DsMenuView.class.getDeclaredField("infoOpen");open.setAccessible(true);assertTrue(open.getBoolean(view));
+    save("opponent-off-landscape.png",draw(1080,720));
+    view.opponentDetails(true);save("opponent-on-landscape.png",draw(1080,720));
+    draw(720,480);tap(540,275);draw(720,480);assertTrue(commands.isEmpty()); // Next opponent stays local.
+    java.lang.reflect.Field page=DsMenuView.class.getDeclaredField("opponentPage");page.setAccessible(true);assertEquals(1,page.getInt(view));
+    tap(360,395);assertEquals(Collections.singletonList("stats-toggle:"),commands);commands.clear();
+    draw(720,480);tap(50,40);assertFalse(open.getBoolean(view));assertTrue(commands.isEmpty());
+    draw(720,480);tap(650,40);assertEquals(Collections.singletonList("home:"),commands);
+  }
+
+  @Test
+  public void headerBackAndHomeRespectForcedPrompts() {
+    view.update(new DsMenuState("prompt","123-60",new String[]{"0","Choose language","0","English","Français"}));
+    draw(720,480);tap(50,40);tap(650,40);assertTrue(commands.isEmpty());
+    view.update(new DsMenuState("prompt","123-61",new String[]{"0","Optional choice","1","Yes","No"}));
+    draw(720,480);tap(50,40);tap(650,40);assertEquals(Arrays.asList("back:","home:"),commands);
+  }
+
+  @Test
+  public void animationMovesArtworkWithoutMovingButtonsOrGeneratingGameCommandsAndStillModeStopsIt() throws Exception {
+    field();Bitmap first=draw(720,480);
+    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(700));
+    Bitmap next=draw(720,480);assertFalse(first.sameAs(next));assertTrue(commands.isEmpty());
+    tap(140,138);assertEquals(Collections.singletonList("open:POKEMON"),commands);commands.clear();
+    io.github.afsenovilla.ashdroid.ui.UiMotion.set(RuntimeEnvironment.getApplication(),0);
+    Bitmap still=draw(720,480);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(700));
+    assertTrue(still.sameAs(draw(720,480)));assertTrue(commands.isEmpty());
+    io.github.afsenovilla.ashdroid.ui.UiMotion.set(RuntimeEnvironment.getApplication(),2);
+    view.update(new DsMenuState("battle","123-62",new String[]{"0","UI ANIMATION PREVIEW","0","Fight","Bag","Pokémon","Run"}));
+    for(int i=0;i<24;i++) {save(String.format(Locale.ROOT,"motion/frame-%03d.png",i),draw(720,480));org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100));}
+  }
+
+  @Test
   public void onlyOneHoveredOrGameSelectedFrameIsHighlighted() {
     field();
     long time=SystemClock.uptimeMillis();
     MotionEvent hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,140,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap first=draw(720,480);
-    assertEquals(0xffee586b,first.getPixel(40,110));
-    assertNotEquals(0xffee586b,first.getPixel(258,110));
+    assertEquals(0xff66f2da,first.getPixel(44,110));
+    assertNotEquals(0xff66f2da,first.getPixel(261,110));
     hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,350,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap second=draw(720,480);
-    assertNotEquals(0xffee586b,second.getPixel(40,110));
-    assertEquals(0xffee586b,second.getPixel(258,110));
+    assertNotEquals(0xff66f2da,second.getPixel(44,110));
+    assertEquals(0xff66f2da,second.getPixel(261,110));
     view.update(new DsMenuState("menu","123-2",new String[]{"2","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));
     Bitmap actual=draw(720,480);
-    assertNotEquals(0xffee586b,actual.getPixel(40,110));
-    assertNotEquals(0xffee586b,actual.getPixel(258,110));
-    assertEquals(0xffee586b,actual.getPixel(476,110));
+    assertNotEquals(0xff66f2da,actual.getPixel(44,110));
+    assertNotEquals(0xff66f2da,actual.getPixel(261,110));
+    assertEquals(0xff66f2da,actual.getPixel(479,110));
   }
 
   @Test
@@ -232,7 +274,7 @@ public class DsMenuViewTest {
   public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
     view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
     Bitmap initial = draw(720,480);
-    assertEquals(0xffee586b, initial.getPixel(50,210));
+    assertEquals(0xff66f2da, initial.getPixel(56,210));
     tap(360,210);
     assertEquals(Collections.singletonList("choose:1"),commands);
     commands.clear();tap(360,395);assertTrue(commands.isEmpty());
@@ -268,6 +310,7 @@ public class DsMenuViewTest {
   private void save(String name, Bitmap image) throws IOException {
     File dir = new File("build/reports/ds-ui");
     dir.mkdirs();
+    new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
       assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, out));
     }
@@ -338,7 +381,7 @@ public class DsMenuViewTest {
   @Test
   public void launcherCanLayOutOnWideAndCompactScreens() throws Exception {
     for (int[] size : new int[][] {{1920,1080},{1080,1240}}) {
-      RuntimeEnvironment.setQualifiers(size[0]>size[1]?"w960dp-h540dp-land":"w540dp-h620dp-port");
+      RuntimeEnvironment.setQualifiers(size[0]>size[1]?"w960dp-h540dp-land-xhdpi":"w540dp-h620dp-port-xhdpi");
       Activity activity=Robolectric.buildActivity(io.github.afsenovilla.ashdroid.launcher.LauncherActivity.class).create().get();
       java.lang.reflect.Method render=activity.getClass().getDeclaredMethod("render");render.setAccessible(true);render.invoke(activity);
       View root=activity.getWindow().getDecorView();

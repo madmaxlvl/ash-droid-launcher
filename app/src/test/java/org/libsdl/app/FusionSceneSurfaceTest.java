@@ -54,6 +54,38 @@ public class FusionSceneSurfaceTest {
     assertEquals(1,((DsMenuState)get(view,"state")).number(0,-1));
     assertFalse(((java.util.concurrent.atomic.AtomicBoolean)get(surface,"drawScheduled")).get());surface.stop();activity.finish();
   }
+
+  @Test public void homeUnwindsOncePerLiveContextAndStopsAtTheActualRoot()throws Exception {
+    Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
+    FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});set(surface,"running",true);
+    String token=(String)get(surface,"token");PfdRuntime.listen(token,surface);
+    PfdRuntime.publish(packet(token,"123-70","choices","0","Party action","Summary","Cancel"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
+    invoke(surface,"beginHome");String first=PfdRuntime.take("123-70");assertTrue(first.startsWith("YmFjaw==\n"));
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700));
+    invoke(surface,"tick");Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+    assertEquals("",PfdRuntime.take("123-70")); // Never repeat cancel within the same scene.
+    PfdRuntime.publish(packet(token,"123-71","party","0","Fixture\t5\t8\t12\tNONE\t\t0\t"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));assertTrue(PfdRuntime.take("123-71").startsWith("YmFjaw==\n"));
+    PfdRuntime.publish(packet(token,"123-72","field","BAG|Bag"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));assertEquals(false,get(surface,"homeWanted"));assertEquals("",PfdRuntime.take("123-72"));
+    surface.stop();activity.finish();
+  }
+
+  @Test public void homeCannotSkipForcedChoicesOrAnActiveTurnAndDetailsPreferenceIsInformational()throws Exception {
+    Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
+    FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});set(surface,"running",true);
+    String token=(String)get(surface,"token");PfdRuntime.listen(token,surface);
+    PfdRuntime.publish(packet(token,"123-80","prompt","0","Language","0","English","Français"));Shadows.shadowOf(Looper.getMainLooper()).idle();invoke(surface,"beginHome");
+    assertEquals(false,get(surface,"homeWanted"));assertEquals("",PfdRuntime.take("123-80"));
+    PfdRuntime.publish(packet(token,"123-81","battle_wait"));Shadows.shadowOf(Looper.getMainLooper()).idle();invoke(surface,"beginHome");
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3000));assertEquals("",PfdRuntime.take("123-81"));assertEquals(false,get(surface,"homeWanted"));
+    io.github.afsenovilla.ashdroid.ui.BattlePrefs.set(activity,false);
+    PfdRuntime.publish(packet(token,"123-82","battle","0","Choose","0","Fight","Bag","Pokémon","Run"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    String flag=PfdRuntime.take("123-82");assertEquals("b3Bwb25lbnQtc3RhdHM=\nMA==\n",flag);assertEquals(false,get(surface,"blocked"));
+    assertTrue(PfdRuntime.send(token,"123-82","choose","1"));assertTrue(PfdRuntime.take("123-82").startsWith("Y2hvb3Nl\n"));
+    surface.stop();activity.finish();
+  }
   @Test public void tapOnOldVisibleMenuCannotExecuteInNewNotYetDrawnScene()throws Exception{
     Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
     FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});

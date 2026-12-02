@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
 public final class FusionSceneBridge {
-  private static final String MARK = "# PFD_SCENE_028", PREFIX = "# PFD_SCENE_0";
+  private static final String MARK = "# PFD_SCENE_030", PREFIX = "# PFD_SCENE_0";
   private static final String[] PATHS = {
     "Data/Scripts/003_Game processing/002_Scene_Map.rb",
     "Data/Scripts/016_UI/001_UI_PauseMenu.rb",
@@ -77,7 +77,7 @@ public final class FusionSceneBridge {
     String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
     String slot = GameLibrary.active(c);
     if (!title.contains("infinitefusion") && !slot.equals("kanto") && !slot.equals("hoenn")) return;
-    StringBuilder report = new StringBuilder("PFD027 ").append(slot).append(" · JNI scene bridge\n");
+    StringBuilder report = new StringBuilder("PFD030 ").append(slot).append(" · JNI scene bridge\n");
     File[] files = new File[PATHS.length];
     String[] current = new String[PATHS.length], original = new String[PATHS.length];
     for (int i = 0; i < PATHS.length; i++) {

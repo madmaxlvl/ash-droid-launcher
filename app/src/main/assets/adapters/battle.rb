@@ -8,9 +8,44 @@ module PFDBattle026
       @pfd_battle_key = [kind, signature]
       @pfd_battle_context = PFDScene.context
     end
-    ready = PFDScene.publish(kind, @pfd_battle_context, *fields)
+    # Optional information is read on the existing Ruby VM thread. No Android
+    # code enters Ruby, and disabled mode exports none of these attributes.
+    details = @pfd_show_opponents ? pfd_opponent_fields(signature[0]) : []
+    payload = fields + ["@PFD030_STATS"] + details
+    ready = PFDScene.publish(kind, @pfd_battle_context, *payload)
     return nil unless ready
-    PFDScene.actions(@pfd_battle_context)
+    PFDScene.actions(@pfd_battle_context).reject do |op, value|
+      if op == 'opponent-stats' && ['0', '1'].include?(value)
+        @pfd_show_opponents = value == '1'
+        true
+      else
+        false
+      end
+    end
+  end
+
+  def pfd_opponent_fields(index)
+    return [] unless @battle && @battle.respond_to?(:battlers)
+    @battle.battlers.each_with_index.filter_map do |battler, position|
+      next unless battler && battler.respond_to?(:opposes?) && battler.opposes?(index)
+      next if battler.respond_to?(:fainted?) && battler.fainted?
+      read = lambda do |key|
+        battler.respond_to?(key) ? PFDScene.safe(battler.public_send(key))[0, 120] : ''
+      rescue StandardError
+        ''
+      end
+      types = if battler.respond_to?(:pbTypes)
+        battler.pbTypes.map { |type| defined?(GameData::Type) ? GameData::Type.get(type).name : type.to_s }.join(' / ')
+      else
+        [read.call(:type1), read.call(:type2)].reject(&:empty?).uniq.join(' / ')
+      end
+      [position.to_s, read.call(:name), read.call(:level), read.call(:hp), read.call(:totalhp),
+       read.call(:status), read.call(:attack), read.call(:defense), read.call(:spatk),
+       read.call(:spdef), read.call(:speed), PFDScene.safe(types), read.call(:abilityName)].join("\t")
+    end.first(3)
+  rescue StandardError => error
+    PFDScene.warn_once('opponent details', error)
+    []
   end
 
   def pfd_command_input(index, window, texts, mode)

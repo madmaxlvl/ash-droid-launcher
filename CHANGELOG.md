@@ -1,3 +1,14 @@
+## 0.3.0 — Animated controls and battle information
+
+- Replace flat touch controls with layered borders, animated focus tracing, press ripples, orbital background motion and code-drawn menu crests. The launcher, settings, keyboard and game menus share the same interface language; no character or background images are bundled.
+- Arrange battle commands like the supplied reference: large red Fight panel, green Pokémon, gold Bag and cyan Run. Native command indices and game validators remain authoritative.
+- Add per-game, opt-in opponent details: active opponents’ game-provided HP, level, status, Attack, Defense, Special Attack, Special Defense, Speed, types and ability. Unknown data stays unavailable; these are battler attributes, not predicted damage or final move calculations.
+- Add header Back/Home navigation. Home follows native cancellation through nested menus with current-context checks; forced choices and active turns cannot be skipped.
+- Add Dynamic, Reduced and Still motion settings. Ambient animation stops when its view is hidden or detached and honors Android’s animation setting.
+- Upgrade reversible script hooks from original backups, preserving the standard package, release signer, saves, installation paths and mappings. Retain the complete 0.2.9 native renderer recovery.
+
+See [0.3.0 changes and verification scope](docs/DS-0.3.0.md). Physical Thor gameplay remains unverified for this build; incomplete custom menus remain incomplete.
+
 ## 0.2.9 — Native menu rendering recovery
 
 - Fix bitmap clears inheriting scene clipping, which can retain old arrows and labels; restore clipping after bitmap operations.

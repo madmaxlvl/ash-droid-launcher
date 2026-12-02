@@ -7,7 +7,7 @@ c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/display_test.cpp -o "$work/display
 "$work/display-test"
 c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/path_cache_test.cpp -o "$work/path-cache-test"
 "$work/path-cache-test"
-javac -d "$work" app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
+javac -d "$work" app/src/main/java/org/libsdl/app/BattleDetails.java app/src/main/java/org/libsdl/app/MenuNavigation.java app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
 java -cp "$work" org.libsdl.app.DsBridgeTest
 javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
 java -cp "$work" RenderPolicyTest
@@ -16,6 +16,7 @@ for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
 if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi
 ruby ci/tests/speed_adapter_test.rb
 ruby ci/tests/field_stability_test.rb
+ruby ci/tests/opponent_details_test.rb
 if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
   javac -cp "$work" -d "$work" ci/tests/GameReferenceTest.java
   java -cp "$work" GameReferenceTest "$PFD_REFERENCE_ROOT" "$work/patched"

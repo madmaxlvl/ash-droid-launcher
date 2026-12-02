@@ -6,11 +6,17 @@ import java.util.*;
 public final class DsMenuState {
   public final String mode, context;
   public final String[] fields;
+  public final BattleDetails battle;
+  private final String[] raw;
 
   public DsMenuState(String mode, String context, String[] fields) {
     this.mode = mode;
     this.context = context;
-    this.fields = fields.clone();
+    this.raw = fields.clone();
+    int marker=-1;
+    if(MenuNavigation.battle(mode))for(int i=0;i<fields.length;i++)if(fields[i].equals(BattleDetails.MARKER)){marker=i;break;}
+    this.fields = marker<0 ? fields.clone() : Arrays.copyOf(fields,marker);
+    this.battle = new BattleDetails(fields,marker<0?fields.length:marker+1);
   }
 
   public static DsMenuState idle() {
@@ -36,7 +42,7 @@ public final class DsMenuState {
   }
 
   public boolean same(DsMenuState b) {
-    return mode.equals(b.mode) && context.equals(b.context) && Arrays.equals(fields, b.fields);
+    return mode.equals(b.mode) && context.equals(b.context) && Arrays.equals(raw, b.raw);
   }
 
   public int number(int position, int fallback) {

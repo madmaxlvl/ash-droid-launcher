@@ -2,15 +2,15 @@
 <resources>
     <!-- You can make custom themes with custom style items for activities and views here. -->
 
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <!-- Custom style items for main theme goes here. -->
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:colorBackground">#EDF2F8</item>
-        <item name="android:colorAccent">#245C9F</item>
-        <item name="android:textColorPrimary">#283D54</item>
-        <item name="android:textColorSecondary">#5B7189</item>
+        <item name="android:colorBackground">#0A1325</item>
+        <item name="android:colorAccent">#66F2DA</item>
+        <item name="android:textColorPrimary">#EDF6FF</item>
+        <item name="android:textColorSecondary">#A2BAD2</item>
         <item name="android:navigationBarColor">@android:color/black</item>
     </style>
 

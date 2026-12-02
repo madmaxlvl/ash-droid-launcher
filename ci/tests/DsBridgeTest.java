@@ -84,6 +84,16 @@ public class DsBridgeTest {
     DsMenuState immutable = new DsMenuState("field", "123-2", values);
     values[0] = "changed";
     check(immutable.fields[0].equals("original"), "Snapshot owns its payload");
+    String[] battleFields={"0","Prompt","0","Fight","Bag","Pokémon","Run",BattleDetails.MARKER,"1\tOpponent\t12\t8\t30\tNONE\t21\t22\t23\t24\t25\tFIRE\tAbility","malformed"};
+    DsMenuState battle=new DsMenuState("battle","123-3",battleFields);
+    check(battle.fields.length==7&&battle.fields[4].equals("Bag"),"Opponent metadata cannot become a battle command");
+    check(battle.battle.opponents.size()==1&&battle.battle.opponents.get(0).field(3).equals("8"),"Well-formed opponent data only");
+    battleFields[8]=battleFields[8].replace("\t8\t","\t7\t");
+    check(!battle.same(new DsMenuState("battle","123-3",battleFields)),"HP changes redraw independently of commands");
+    check(battle.battle.opponents.get(0).field(3).equals("8"),"Details own their immutable data");
+    check(!MenuNavigation.canBack(new DsMenuState("prompt","123-4",new String[]{"0","Language","0"})),"Home cannot cancel forced language choices");
+    check(MenuNavigation.canBack(new DsMenuState("moves","123-5",new String[]{"0"})),"Native move selection can return to battle commands");
+    check(!MenuNavigation.canBack(new DsMenuState("battle_wait","123-6",new String[0])),"Active turns cannot be cancelled by the touch UI");
     String map =
         "class Scene_Map\n  def update\n  end\nend\n";
     check(GameScriptHooks.map(map).contains("PFDScene.field(self)"), "Map hook applied");

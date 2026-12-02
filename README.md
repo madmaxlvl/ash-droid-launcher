@@ -2,14 +2,16 @@
 
 An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.2.9 is a rendering recovery test release:** correct native bitmap clears/alpha tracking, isolate bitmap drawing from scene clipping, use Thor/Adreno texture compatibility paths and record a real-GPU startup check. [Changes, evidence and checklist](docs/DS-0.2.9.md).
+**0.3.0 adds animated touch controls:** shaped, color-coded battle buttons, a shared console interface, Back/Home navigation and optional live opponent details. The native rendering recovery from 0.2.9 remains included. [Changes and acceptance checklist](docs/DS-0.3.0.md).
 
 ## Downloads and testing
 
-[Download PokeFusionDS-0.2.9.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.2.9/PokeFusionDS-0.2.9.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+[Download PokeFusionDS-0.3.0.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.0/PokeFusionDS-0.3.0.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
-- Install the published APK over the standard-package 0.2.4–0.2.7 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+- Install the published APK over the standard-package 0.2.4–0.2.9 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
 - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
+- In battle, **INFO** opens optional opponent details; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
+- **Menu motion** in launcher settings offers Dynamic, Reduced and Still modes; presentation animation is separate from game speed.
 - The first launch after an app/game/resource change may still need a full filename scan. Later launches can reuse an app-private index. Game scenes are not run or saves advanced before Play.
 - The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. The owner reports native menu/visual corruption in 0.2.8. Pixel tests reproduce two runtime defects corrected in 0.2.9; the affected Thor screens still require verification. Passing CI does not prove gameplay stability.
 - Custom fusion, complete Pokédex/summary and Pokégear screens remain unfinished. These functions retain their original game interfaces.
@@ -21,6 +23,7 @@ An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on t
 | Path | Purpose |
 |---|---|
 | `app/src/main/java/.../launcher` | Game library, storage, settings, diagnostics and guarded game adapters |
+| `app/src/main/java/.../ui` | Code-drawn shared button surfaces, crests, launcher header and presentation preferences |
 | `app/src/main/java/org/libsdl/app` | SDL Android activity/input/display integration and existing bottom-screen surfaces |
 | `app/src/main/assets` | Ruby scene bridge, device metadata and application assets |
 | `app/src/main/res` | Branding, icons, Android resources and layouts |

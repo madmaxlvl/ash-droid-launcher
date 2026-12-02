@@ -15,17 +15,18 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import io.github.afsenovilla.ashdroid.ui.*;
 
 /** Console-style launcher components with one shared controller/touch focus state. */
 final class Ui
 {
-    static final int BG = 0xffe8f2f8;
-    static final int FG = 0xff20354e;
-    static final int DIM = 0xff5b7189;
-    static final int ACCENT = 0xff177d9b;
-    static final int SURFACE = 0xfffafcfe;
-    static final int GREEN = 0xff177d9b;
-    static final int GREEN_FOCUS = 0xff209bad;
+    static final int BG = 0xff0a1325;
+    static final int FG = 0xffedf6ff;
+    static final int DIM = 0xffa2bad2;
+    static final int ACCENT = 0xff66f2da;
+    static final int SURFACE = 0xff192a43;
+    static final int GREEN = 0xff66f2da;
+    static final int GREEN_FOCUS = 0xff91fff0;
 
     private final Activity mAct;
 
@@ -53,7 +54,7 @@ final class Ui
         LinearLayout l = new LinearLayout(mAct);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20), dp(16), dp(20), dp(16));
-        l.setBackground(new ConsoleBackdrop(false,mAct.getResources().getDisplayMetrics().density));
+        l.setBackground(new FusionChrome.Surface(mAct,ACCENT,true));
         return l;
     }
 
@@ -83,7 +84,7 @@ final class Ui
         return t;
     }
 
-    TextView title(String s) { TextView t=text(s, 30, FG, true); t.setTypeface(pixelFont()); return t; }
+    TextView title(String s) { TextView t=text(s, 30, FG, true); t.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD)); return t; }
     TextView big(String s) { return text(s, 22, FG, true); }
     TextView body(String s) { return text(s, 16, FG, false); }
     TextView small(String s) { return text(s, 13, DIM, false); }
@@ -102,18 +103,7 @@ final class Ui
         b.setOnClickListener(l);
         b.setPadding(dp(20), dp(12), dp(20), dp(12));
 
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColors(new int[]{Color.WHITE,0xffedf5fb});
-        normal.setCornerRadius(dp(10));
-        GradientDrawable focused = new GradientDrawable();
-        focused.setColors(new int[]{0xffedfbff,0xffd9eff8});
-        focused.setCornerRadius(dp(10));
-        focused.setStroke(dp(3), ACCENT);
-        StateListDrawable sl = new StateListDrawable();
-        sl.addState(new int[] { android.R.attr.state_focused }, focused);
-        sl.addState(new int[] { android.R.attr.state_pressed }, focused);
-        sl.addState(new int[] {}, normal);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),sl,null));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x285af0d7),new FusionChrome.Surface(mAct,ACCENT,false),null));
         b.setBackgroundTintList((ColorStateList) null);
         b.setStateListAnimator(null);
         focusStyle(b);
@@ -135,19 +125,7 @@ final class Ui
         b.setTextColor(Color.WHITE);
         b.setPadding(dp(22), dp(15), dp(22), dp(15));
 
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColors(new int[]{0xff177d9b,0xff1b527e});
-        normal.setCornerRadius(dp(14));
-        GradientDrawable focused = new GradientDrawable();
-        focused.setColors(new int[]{0xff209bad,0xff286f9e});
-        focused.setCornerRadius(dp(14));
-        focused.setStroke(dp(4), Color.WHITE);
-        StateListDrawable sl = new StateListDrawable();
-        sl.addState(new int[] { android.R.attr.state_focused }, focused);
-        sl.addState(new int[] { android.R.attr.state_pressed }, focused);
-        sl.addState(new int[] {}, normal);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),sl,null));
-
+        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x35ff93a5),new FusionChrome.Surface(mAct,FusionChrome.RED,false),null));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(12), 0, dp(16));
@@ -179,19 +157,8 @@ final class Ui
         t.addView(a);
         t.addView(b);
 
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColors(new int[]{Color.WHITE,0xffedf5fb});
-        normal.setCornerRadius(dp(12));
-        GradientDrawable focused = new GradientDrawable();
-        focused.setColors(new int[]{0xffedfbff,0xffd9eff8});
-        focused.setCornerRadius(dp(12));
-        focused.setStroke(dp(3), ACCENT);
-        StateListDrawable sl = new StateListDrawable();
-        sl.addState(new int[] { android.R.attr.state_focused }, focused);
-        sl.addState(new int[] { android.R.attr.state_pressed }, focused);
-        sl.addState(new int[] {}, normal);
-        t.setBackground(sl);
-
+        t.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x285af0d7),new FusionChrome.Surface(mAct,ACCENT,false),null));
+        focusStyle(t);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         lp.setMargins(dp(6), dp(6), dp(6), dp(6));
         t.setLayoutParams(lp);
@@ -216,23 +183,18 @@ final class Ui
         return r;
     }
 
-    static final int LIST_BG = 0xfffafcfe;
-    static final int LIST_FOCUS = 0xffdeecfb;
-    static final int LIST_LINE = 0xffc8d5e4;
-    static final int DANGER = 0xffad3c4d;
+    static final int LIST_BG = 0xff192a43;
+    static final int LIST_FOCUS = 0xff244b60;
+    static final int LIST_LINE = 0xff344b65;
+    static final int DANGER = 0xffff8394;
 
     /** Rounded group of settings rows (console-style list). */
     LinearLayout group()
     {
         LinearLayout g = new LinearLayout(mAct);
         g.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(LIST_BG);
-        bg.setCornerRadius(dp(12));
-        g.setBackground(bg);
-        bg.setStroke(dp(1),0xffc4d8e5);
-        g.setElevation(dp(2));
-        g.setClipToOutline(true);
+        g.setBackground(new FusionChrome.Surface(mAct,ACCENT,false));
+        g.setElevation(dp(3));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, 0, 0, dp(14));
@@ -313,22 +275,26 @@ final class Ui
     private void focusStyle(View view) {
         if(android.os.Build.VERSION.SDK_INT>=26)view.setDefaultFocusHighlightEnabled(false);
         view.setOnHoverListener((v,e)->{if(e.getActionMasked()==android.view.MotionEvent.ACTION_HOVER_ENTER)v.requestFocusFromTouch();return false;});
+        view.setOnFocusChangeListener((v,on)->{if(UiMotion.enabled())v.animate().translationZ(on?dp(4):0).setDuration(160).start();else v.setTranslationZ(0);});
+        view.setOnTouchListener((v,e)->{
+            if(UiMotion.enabled()) {
+                int action=e.getActionMasked();if(action==android.view.MotionEvent.ACTION_DOWN)v.animate().scaleX(.985f).scaleY(.985f).setDuration(70).start();
+                else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)v.animate().scaleX(1).scaleY(1).setDuration(160).start();
+            }return false;
+        });
     }
     View gameCard(String name,String state,int accent,View.OnClickListener listener) {
-        LinearLayout card=new LinearLayout(mAct);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(18),dp(14),dp(18),dp(14));card.setClickable(true);card.setFocusable(true);focusStyle(card);card.setOnClickListener(listener);card.setMinimumHeight(dp(156));
-        LinearLayout copy=new LinearLayout(mAct);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(text("INFINITE FUSION",11,accent,true));TextView heading=text(name,30,FG,true);heading.setTypeface(pixelFont());copy.addView(heading);copy.addView(text(state,13,DIM,false));copy.addView(text("OPEN LIBRARY  ›",12,accent,true));card.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));card.addView(new LibraryEmblem(mAct,accent),new LinearLayout.LayoutParams(dp(88),dp(100)));
-        StateListDrawable states=new StateListDrawable();for(int key:new int[]{android.R.attr.state_pressed,android.R.attr.state_focused,0}) {GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,key==0?0xffe7f3fa:0xffd5f2fa});bg.setCornerRadius(dp(20));bg.setStroke(dp(key==0?1:3),key==0?0xff9db3ce:accent);states.addState(key==0?new int[]{}:new int[]{key},bg);}card.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2822a9bb),states,null));card.setElevation(dp(4));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(7),0,dp(8));card.setLayoutParams(lp);return card;
+        LinearLayout card=new LinearLayout(mAct);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(18),dp(10),dp(18),dp(10));card.setClickable(true);card.setFocusable(true);focusStyle(card);card.setOnClickListener(listener);card.setMinimumHeight(dp(112));
+        LinearLayout copy=new LinearLayout(mAct);copy.setOrientation(LinearLayout.VERTICAL);TextView tag=text("INFINITE FUSION",10,accent,true);tag.setLetterSpacing(.15f);copy.addView(tag);
+        TextView heading=text(name,29,FG,true);heading.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));copy.addView(heading);copy.addView(text(state,12,DIM,false));
+        card.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));card.addView(new LibraryEmblem(mAct,accent),new LinearLayout.LayoutParams(dp(72),dp(82)));
+        card.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x305af0d7),new FusionChrome.Surface(mAct,accent,false),null));card.setElevation(dp(3));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(9));card.setLayoutParams(lp);return card;
     }
 
     View hero(String subtitle) {
-        LinearLayout hero=new LinearLayout(mAct);hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(22),dp(18),dp(22),dp(20));
-        hero.setBackground(new ConsoleBackdrop(true,mAct.getResources().getDisplayMetrics().density));hero.setElevation(dp(4));
-        TextView label=text("THE DUAL-SCREEN ADVENTURE",11,0xffa9e9ef,true);label.setLetterSpacing(.12f);hero.addView(label);
-        TextView title=text("PokéFusionDS",36,Color.WHITE,true);title.setTypeface(pixelFont());hero.addView(title);
-        hero.addView(text(subtitle,14,0xffd9f7fb,true));
-        TextView version=text("AYN THOR  /  v"+io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME,11,0xffa7cbdc,false);hero.addView(version);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,0,0,dp(14));hero.setLayoutParams(lp);return hero;
+        View hero=new MenuHero(mAct,subtitle,"v"+io.github.afsenovilla.ashdroid.BuildConfig.VERSION_NAME);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(142));lp.setMargins(0,0,0,dp(14));hero.setLayoutParams(lp);return hero;
     }
 
     @SuppressWarnings("deprecation")

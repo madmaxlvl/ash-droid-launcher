@@ -10,6 +10,7 @@ import io.github.afsenovilla.ashdroid.launcher.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import io.github.afsenovilla.ashdroid.ui.BattlePrefs;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Same view for every snapshot. Slow removable-media I/O never blocks Android's UI thread. */
@@ -34,6 +35,12 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   private DsMenuState displayed = DsMenuState.idle();
   private volatile long heartbeat;
   private volatile long lastCommand;
+  private boolean homeWanted;
+  private long homeDeadline;
+  private int homeSteps;
+  private String homeContext="";
+  private volatile String statsContext="";
+  private final Runnable homeTask=()->advanceHome();
 
 
   FusionSceneSurface(Activity a, Context c, NativeInput input) {
@@ -44,9 +51,17 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
     String slot = GameLibrary.active(a);
     view.edition(
         slot.equals("hoenn") ? "POKÉFUSIONDS · HOENN" : slot.equals("kanto") ? "POKÉFUSIONDS · KANTO" : "POKÉFUSIONDS");
+    view.opponentDetails(BattlePrefs.allowed(a));
     view.listener(
         new DsMenuView.Listener() {
           public void command(String op, String arg) {
+            if(op.equals("home")){beginHome();return;}
+            if(op.equals("stats-toggle")) {
+              boolean enabled=!BattlePrefs.allowed(activityContext);
+              BattlePrefs.set(activityContext,enabled);view.opponentDetails(enabled);
+              syncStats(displayed,true);return;
+            }
+            homeWanted=false;ui.removeCallbacks(homeTask);
             if (op.equals("runtime-speed")) {
               int current = PfdRuntime.speed();
               PfdRuntime.setSpeed(current == 100 ? 150 : current == 150 ? 200 : current == 200 ? 300 : 100);
@@ -104,6 +119,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
       stalled = false;
       DsMenuState previous = state;
       state = next;
+      syncStats(next,false);
       if (!previous.mode.equals(next.mode) && worker != null) {
         worker.post(() -> StartupReport.mark(activityContext, "PFD026 JNI scene " + next.mode));
       }
@@ -127,7 +143,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   }
 
   void stop() {
-    running = false;
+    running = false;homeWanted=false;ui.removeCallbacks(homeTask);
     PfdRuntime.stop(this);
     blocked = false;
     stalled = false;
@@ -149,6 +165,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   }
 
   boolean controller(int key, int repeat) {
+    homeWanted=false;ui.removeCallbacks(homeTask);
     return running && view.controller(key, repeat);
   }
 
@@ -163,6 +180,31 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
       blocked = false;
       ui.post(() -> { if (running) view.busy(false); });
     }
+  }
+
+  private void syncStats(DsMenuState current,boolean force) {
+    if(!running || current.context.isEmpty() || !MenuNavigation.battle(current.mode) || current.mode.equals("battle_wait"))return;
+    if(force || !statsContext.equals(current.context)) {
+      if(PfdRuntime.send(token,current.context,"opponent-stats",BattlePrefs.allowed(activityContext)?"1":"0"))statsContext=current.context;
+    }
+  }
+
+  private void beginHome() {
+    homeWanted=true;homeSteps=0;homeContext="";homeDeadline=SystemClock.elapsedRealtime()+2800;
+    ui.removeCallbacks(homeTask);advanceHome();
+  }
+  private void advanceHome() {
+    if(!running || !homeWanted)return;
+    DsMenuState current=displayed;long now=SystemClock.elapsedRealtime();
+    if(MenuNavigation.root(current)){homeWanted=false;return;}
+    if(stalled || now>homeDeadline || homeSteps>=6){homeWanted=false;return;}
+    if(!current.mode.equals("idle")&&!current.mode.equals("battle_wait")&&!MenuNavigation.canBack(current)){homeWanted=false;return;}
+    if(!blocked&&now-lastCommand>=180&&MenuNavigation.canBack(current)&&!homeContext.equals(current.context)&&state.context.equals(current.context)) {
+      if(PfdRuntime.send(token,current.context,"back","")) {
+        homeContext=current.context;homeSteps++;lastCommand=now;blocked=true;view.busy(true);
+      }
+    }
+    if(homeWanted)ui.postDelayed(homeTask,160);
   }
 
   private void send(String op, String arg) {

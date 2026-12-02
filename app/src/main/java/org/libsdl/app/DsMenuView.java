@@ -5,6 +5,7 @@ import android.graphics.*;
 import android.view.*;
 import android.os.SystemClock;
 import java.util.*;
+import io.github.afsenovilla.ashdroid.ui.*;
 
 /**
  * Original DS-style artwork, kept alive across selection updates. No game state is invented here.
@@ -16,19 +17,29 @@ public final class DsMenuView extends View {
     Bitmap icon(String id);
   }
 
-  private static final int INK = 0xff22354e, BLUE = 0xff177d9b, RED = 0xffee586b, EDGE = 0xff9db7c9;
+  private static final int INK = FusionChrome.INK, BLUE = FusionChrome.MINT, RED = FusionChrome.RED, EDGE = FusionChrome.EDGE;
+  private final FusionChrome chrome=new FusionChrome();
+  private long frameTime;
+  private boolean infoOpen, opponentStats, ambientScheduled;
+  private int opponentPage;
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener styleListener=(prefs,key)->{UiMotion.read(getContext());restartAmbient();invalidate();};
+  private final Runnable ambientTick=()->{ambientScheduled=false;if(canAnimate()){invalidate();scheduleAmbient();}};
+  private boolean canAnimate(){return isAttachedToWindow() && isShown() && getWindowVisibility()==VISIBLE && UiMotion.enabled();}
+  private void scheduleAmbient(){if(!ambientScheduled&&canAnimate()){ambientScheduled=true;postDelayed(ambientTick,UiMotion.interval());}}
+  private void restartAmbient(){removeCallbacks(ambientTick);ambientScheduled=false;scheduleAmbient();}
+  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();UiMotion.read(getContext());getContext().getSharedPreferences(UiMotion.PREFS,0).registerOnSharedPreferenceChangeListener(styleListener);restartAmbient();}
+  @Override protected void onDetachedFromWindow(){removeCallbacks(ambientTick);ambientScheduled=false;getContext().getSharedPreferences(UiMotion.PREFS,0).unregisterOnSharedPreferenceChangeListener(styleListener);super.onDetachedFromWindow();}
+  @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(ambientTick!=null)restartAmbient();}
+  @Override public void onVisibilityAggregated(boolean visible){super.onVisibilityAggregated(visible);if(ambientTick!=null)restartAmbient();}
+  public void opponentDetails(boolean allowed){opponentStats=allowed;invalidate();}
   private final Paint p = new Paint();
   private final Matrix gradientMatrix = new Matrix();
-  private final LinearGradient pearl = new LinearGradient(0,0,0,1,new int[]{0xffffffff,0xffedf5fc},null,Shader.TileMode.CLAMP);
-  private final LinearGradient selected = new LinearGradient(0,0,0,1,new int[]{0xffe4fbff,0xffcce8f5},null,Shader.TileMode.CLAMP);
-  private final LinearGradient disabled = new LinearGradient(0,0,0,1,new int[]{0xffe5edf3,0xffd8e3ed},null,Shader.TileMode.CLAMP);
-  private final LinearGradient header = new LinearGradient(0,0,1,1,new int[]{0xff172d49,0xff285578},null,Shader.TileMode.CLAMP);
-  private final LinearGradient backdrop = new LinearGradient(0,0,1,1,new int[]{0xffeaf4fb,0xffcddfe9},null,Shader.TileMode.CLAMP);
+  private final Path selectionArrow=new Path();
   private final LinearGradient[] commandTints = {
-    new LinearGradient(0,0,0,1,new int[]{0xfffff8f8,0xfffce4e9},null,Shader.TileMode.CLAMP),
-    new LinearGradient(0,0,0,1,new int[]{0xfffffcf2,0xfff8ebce},null,Shader.TileMode.CLAMP),
-    new LinearGradient(0,0,0,1,new int[]{0xfff5fffc,0xffd8f2e9},null,Shader.TileMode.CLAMP),
-    new LinearGradient(0,0,0,1,new int[]{0xfff6fbff,0xffdcebf8},null,Shader.TileMode.CLAMP)
+    new LinearGradient(0,0,0,1,new int[]{0xff873047,0xff4a2345},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xff6f5922,0xff3d362c},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xff326749,0xff203b42},null,Shader.TileMode.CLAMP),
+    new LinearGradient(0,0,0,1,new int[]{0xff285a76,0xff22364f},null,Shader.TileMode.CLAMP)
   };
   private final RectF rippleBounds = new RectF();
   private long rippleStart = -1000, sceneStart = -1000;
@@ -61,11 +72,12 @@ public final class DsMenuView extends View {
     super(c);
     Typeface f;
     try {
-      f = Typeface.createFromAsset(c.getAssets(), "fonts/PixelifySans.ttf");
+      f = Typeface.create("sans-serif-condensed",Typeface.BOLD);
     } catch (RuntimeException e) {
       f = Typeface.MONOSPACE;
     }
     font = f;
+    UiMotion.read(c);
     setClickable(true);
     setFocusable(false);
   }
@@ -96,6 +108,7 @@ public final class DsMenuView extends View {
 
   public void update(DsMenuState next) {
     if (!state.context.equals(next.context) || !state.mode.equals(next.mode)) {
+      infoOpen=false;opponentPage=0;
       sceneStart = SystemClock.uptimeMillis();
       hits.clear();
       pressed = hover = -1;
@@ -132,9 +145,15 @@ public final class DsMenuView extends View {
     p.setTypeface(font);
     p.setTextSize(size);
     p.setColor(color);
-    p.setAntiAlias(false);
+    p.setAntiAlias(true);
     p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
     c.drawText(s, x, y, p);
+  }
+
+  private void fitText(Canvas c,String s,float x,float y,float size,float width,int color) {
+    p.setTypeface(font);p.setTextSize(size);
+    if(p.measureText(s)>width){while(s.length()>1&&p.measureText(s+"…")>width)s=s.substring(0,s.length()-1);s+="…";}
+    text(c,s,x,y,size,color,true);
   }
 
   private void gradient(Canvas c, RectF r, LinearGradient shader, float radius) {
@@ -146,17 +165,12 @@ public final class DsMenuView extends View {
   }
 
   private void frame(Canvas c, RectF r, boolean active, boolean enabled) {
-    rect(c,new RectF(r.left,r.top+2,r.right,r.bottom+3),0x20708aa6,8);
-    rect(c,r,active ? BLUE : 0xffb3c9d9,8);
-    gradient(c,new RectF(r.left+1,r.top+1,r.right-1,r.bottom-1),enabled ? active ? selected : pearl : disabled,7);
-    rect(c,new RectF(r.left+8,r.top+2,r.right-8,r.top+3),0xccffffff,1);
-    if (active) {
-      rect(c,new RectF(r.left+2,r.top+6,r.left+5,r.bottom-6),RED,1);
-      rect(c,new RectF(r.right-5,r.top+6,r.right-2,r.bottom-6),RED,1);
-    }
+    boolean down=pressed>=0&&pressed<hits.size()&&hits.get(pressed).r.equals(r);
+    chrome.panel(c,r,active,enabled,down,BLUE,frameTime);
   }
 
   private void motion(Canvas c) {
+    if(!UiMotion.enabled())return;
     long now=SystemClock.uptimeMillis();
     float age=(now-rippleStart)/220f;
     if(age>=0 && age<1) {
@@ -185,7 +199,7 @@ public final class DsMenuView extends View {
       actual = (op.equals("char") ? arg.equals(state.fields[5]) : op.equals(state.fields[5])) ? i : -1;
     frame(c, r, active(i, actual), enabled || (busy && !op.equals("runtime-speed")));
     float size = Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f);
-    text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled || (busy && !op.equals("runtime-speed")) ? INK : 0xff67788b, true);
+    text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled || (busy && !op.equals("runtime-speed")) ? INK : 0xff7c92ad, true);
   }
 
   private void ball(Canvas c, float x, float y, float r) {
@@ -203,6 +217,10 @@ public final class DsMenuView extends View {
   }
 
   private void icon(Canvas c, String id, float x, float y, float size, boolean enabled) {
+    if(Arrays.asList("POKEMON","BAG","POKEDEX","PLAYER","SAVE","OPTIONS","POKENAV","MENU","FIGHT","RUN").contains(id)) {
+      int color=id.equals("FIGHT")?RED:id.equals("BAG")?FusionChrome.GOLD:id.equals("POKEMON")?0xffa6ee7a:BLUE;
+      chrome.crest(c,id,x,y,size,enabled?color:EDGE);return;
+    }
     Bitmap b = listener == null ? null : listener.icon(id);
     p.setAlpha(enabled ? 255 : 140);
     p.setFilterBitmap(false);
@@ -343,35 +361,21 @@ public final class DsMenuView extends View {
   protected void onDraw(Canvas c) {
     super.onDraw(c);
     hits.clear();
-    c.drawColor(0xffd8e8f1);
+    frameTime=UiMotion.enabled()?SystemClock.uptimeMillis():0;
     scale = Math.max(.01f, Math.min(getWidth() / 360f, getHeight() / 240f));
-    c.save();
-    c.scale(scale, scale);
-    float w = getWidth() / scale, h = getHeight() / scale;
-    gradient(c,new RectF(0,0,w,h),backdrop,0);
-    p.setColor(0x14658fab);p.setStrokeWidth(.5f);
-    for(float x=-h;x<w;x+=22)c.drawLine(x,0,x+h,h,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x1a699db6);
-    c.drawCircle(w-50,h*.60f,72,p);c.drawCircle(w-50,h*.60f,51,p);p.setStyle(Paint.Style.FILL);
-    rect(c,new RectF(6,7,w-6,h-4),0x1855738b,12);
-    rect(c,new RectF(6,6,w-6,h-6),0xbfeef5fa,11);
-    gradient(c,new RectF(6,6,w-6,35),header,10);
-    rect(c,new RectF(6,25,w-6,35),0xff21435f,0);
-    ball(c,24,21,9);
-    text(c,edition,40,26,17,0xfff4fbff,false);
-    rect(c,new RectF(w-77,12,w-12,30),0xff31617c,8);
-    text(
-        c,
-        naming()
-            ? "KEYBOARD"
-            : state.mode.equals("settings") ? "OPTIONS" : state.mode.equals("party") ? "PARTY" : state.mode.equals("bag") ? "BAG" : state.mode.equals("moves") ? "MOVES" : state.mode.startsWith("battle") ? "BATTLE" : state.mode.equals("targets") ? "TARGET" : "TOUCH",
-        w - 42,
-        24,
-        11,
-        0xffb8f2f6,
-        true);
-    rect(c, new RectF(15, 35, w - 15, 36), 0xffbbcbdc, 0);
-    if (naming()) keyboard(c, w, h);
+    c.save();c.scale(scale,scale);
+    float w=getWidth()/scale,h=getHeight()/scale;
+    chrome.background(c,w,h,frameTime);
+    rect(c,new RectF(8,8,w-8,h-6),0x4a070f21,9);
+    chrome.panel(c,new RectF(6,6,w-6,35),false,true,false,BLUE,frameTime);
+    text(c,"POKÉFUSIONDS",44,20,12,INK,false);
+    String badge=edition.contains("HOENN")?"HOENN":edition.contains("KANTO")?"KANTO":"TOUCH SYSTEM";
+    text(c,badge,44,29,7,BLUE,false);
+    String scene=naming()?"NAME":state.mode.equals("field")?"FIELD":state.mode.equals("settings")?"OPTIONS":state.mode.toUpperCase(Locale.ROOT);
+    text(c,scene.length()>11?"BATTLE":scene,w-116,24,9,EDGE,true);
+    rect(c,new RectF(15,35,w-15,36),0xff304c68,0);
+    if(infoOpen && MenuNavigation.battle(state.mode)) battleDetails(c,w,h);
+    else if (naming()) keyboard(c, w, h);
     else if (state.mode.equals("party")) party(c, w, h);
     else if (state.mode.equals("bag")) bag(c, w, h);
     else if (state.mode.equals("choices") || state.mode.equals("prompt")) choices(c, w, h);
@@ -386,14 +390,46 @@ public final class DsMenuView extends View {
         text(c, lines[i].length() > 54 ? lines[i].substring(0, 53) + "…" : lines[i], w / 2, h * .48f + 18 + i * 14, 10, INK, true);
       button(c, new RectF(20, h - 62, w - 20, h - 30), "CONTINUE", "input", "confirm", true, -1);
     }
-    rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xffbbcbdc, 0);
+    rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xff304c68, 0);
     button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
     button(c, new RectF(w - 105, h - 23, w - 16, h - 5), fitMode == 0 ? "FIT SCREEN" : "STRETCH", "runtime-fit", "", true, -1);
     if (naming()) button(c, new RectF(110,h-23,w-110,h-5),keyboardController ? "PAD: TOUCH" : "PAD: TOP","keyboard-pad","",true,-1);
-    else text(c, loading ? "GAME LOADING" : busy ? "CONFIRMING" : "TOUCH MENU", w / 2, h - 11, 9, 0xff5d728a, true);
+    else text(c, loading ? "GAME LOADING" : busy ? "CONFIRMING" : "TOUCH MENU", w / 2, h - 11, 9, 0xffa5bed2, true);
+    navigation(c,w,h);
     motion(c);
     c.restore();
   }
+
+  private void navigation(Canvas c,float w,float h) {
+    button(c,new RectF(12,10,36,31),"‹",infoOpen?"local-close":"back","",infoOpen||MenuNavigation.canBack(state),-1);
+    if(MenuNavigation.battle(state.mode))button(c,new RectF(w-99,10,w-60,31),"INFO","local-info","",!loading,-1);
+    button(c,new RectF(w-56,10,w-12,31),"HOME","home","",infoOpen||MenuNavigation.root(state)||MenuNavigation.canBack(state),-1);
+  }
+
+  private void battleDetails(Canvas c,float w,float h) {
+    chrome.panel(c,new RectF(18,43,w-18,h-60),false,true,false,BLUE,frameTime);
+    text(c,"OPPONENT DETAILS",w/2,59,14,INK,true);
+    if(!opponentStats) {
+      text(c,"DETAILS ARE OFF",w/2,h*.43f,17,BLUE,true);
+      text(c,"Optional information from the active battle.",w/2,h*.43f+18,10,EDGE,true);
+      text(c,"Turning this on does not change the battle rules.",w/2,h*.43f+33,10,EDGE,true);
+    } else if(state.battle.opponents.isEmpty()) {
+      text(c,"No active opponent details available",w/2,h*.48f,13,EDGE,true);
+    } else {
+      opponentPage=Math.min(opponentPage,state.battle.opponents.size()-1);
+      BattleDetails.Opponent o=state.battle.opponents.get(opponentPage);
+      fitText(c,o.field(1)+(o.field(2).isEmpty()?"":"  ·  Lv "+o.field(2)),w/2,77,15,w-64,BLUE);
+      fitText(c,"HP "+known(o.field(3))+" / "+known(o.field(4))+"  ·  "+known(o.field(5)),w/2,91,10,w-64,INK);
+      String[] labels={"ATTACK","DEFENSE","SP. ATK","SP. DEF","SPEED"};
+      float top=106,rh=Math.min(19,(h-176)/4);
+      for(int i=0;i<5;i++){float x=27+(i%2)*(w-54)/2,y=top+(i/2)*rh;String value=known(o.field(i+6));text(c,labels[i],x,y,8,EDGE,false);text(c,value,x+(w-54)/4,y,10,INK,false);}
+      fitText(c,known(o.field(11))+"  ·  "+known(o.field(12)),w/2,top+rh*3,9,w-64,BLUE);
+      text(c,"Battle attributes; stages and move effects apply in game.",w/2,h-65,7,EDGE,true);
+      if(state.battle.opponents.size()>1)button(c,new RectF(w/2+5,top+rh*2-11,w-27,top+rh*2+6),"NEXT OPPONENT","info-page","",true,-1);
+    }
+    button(c,new RectF(18,h-54,w-18,h-30),opponentStats?"TURN DETAILS OFF":"ENABLE DETAILS","stats-toggle","",!loading,-1);
+  }
+  private String known(String value){return value.isEmpty()?"—":value;}
 
   private void home(Canvas c, float w, float h) {
     boolean menu = state.mode.equals("menu");
@@ -448,7 +484,10 @@ public final class DsMenuView extends View {
       hits.add(new Hit(r, menu ? "choose" : "open", item[2], enabled && !busy));
       frame(c, r, active(n, selected - start), enabled);
       float size = Math.min(31, r.height() * .47f);
+      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.7f);p.setColor(enabled?0x694eabc2:0x295d7597);
+      c.drawCircle(r.centerX(),r.top+8+size/2,size*.67f,p);p.setStyle(Paint.Style.FILL);
       icon(c, item[0], r.centerX(), r.top + 8 + size / 2, size, enabled);
+      rect(c,new RectF(r.left+9,r.bottom-23,r.right-9,r.bottom-22),enabled?0xff3a5975:0xff283b56,0);
       String label = item[1].length() > 17 ? item[1].substring(0, 16) + "…" : item[1];
       text(
           c,
@@ -456,7 +495,7 @@ public final class DsMenuView extends View {
           r.centerX(),
           r.bottom - 9,
           Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f),
-          enabled ? INK : 0xff687b8f,
+          enabled ? INK : 0xff8296ad,
           true);
     }
     if (menu) {
@@ -481,8 +520,8 @@ public final class DsMenuView extends View {
     int len = value.codePointCount(0, value.length()), max = state.number(3, 12), min = state.number(2, 0);
     String help = state.fields[0];
     text(c, help.length() > 48 ? help.substring(0, 47) + "…" : help, w / 2, 48, 11, INK, true);
-    rect(c, new RectF(18, 54, w - 18, 89), 0xffbac7d2, 2);
-    rect(c, new RectF(19, 55, w - 19, 88), Color.WHITE, 1);
+    rect(c, new RectF(18, 54, w - 18, 89), 0xff55728d, 2);
+    rect(c, new RectF(19, 55, w - 19, 88), 0xff0b192d, 1);
     text(c, value.isEmpty() ? "Enter a name" : value, 26, 76, 18, value.isEmpty() ? EDGE : INK, false);
     text(c, len + "/" + max, w - 41, 79, 10, BLUE, true);
     float tabW = (w - 36) / 5;
@@ -523,17 +562,19 @@ public final class DsMenuView extends View {
 
   private void battle(Canvas c, float w, float h) {
     if (state.mode.equals("battle_wait")) {
-      text(c, "BATTLE IN PROGRESS", w / 2, 55, 16, BLUE, true);
-      text(c, "Follow the action on the top screen", w / 2, 74, 11, INK, true);
-      String[] commands = {"Fight", "Bag", "Pokémon", "Run"};
-      float cw = (w - 38) / 2, ch = (h - 127) / 2;
-      for (int i = 0; i < 4; i++) button(c, new RectF(19 + i % 2 * cw, 86 + i / 2 * ch, 15 + (i % 2 + 1) * cw, 82 + (i / 2 + 1) * ch), commands[i], "choose", "" + i, false, -1);
+      text(c,"BATTLE IN PROGRESS",w/2,53,14,BLUE,true);
+      battleCommands(c,w,h,new String[]{"Fight","Bag","Pokémon","Run"},-1,false,false);
     } else if (state.mode.equals("battle") && state.fields.length >= 4) {
       String prompt = state.fields[1].replace('\n', ' ');
       text(c, prompt.length() > 44 ? prompt.substring(0, 43) + "…" : prompt, w / 2, 53, 14, INK, true);
       int total = Math.min(8, state.fields.length - 3);
       boolean regular = total == 4 && state.number(2, 0) <= 2;
       float end = state.number(2, 0) == 1 ? h - 60 : h - 34;
+      if(regular) {
+        battleCommands(c,w,h,Arrays.copyOfRange(state.fields,3,7),state.number(0,-1),!busy,state.number(2,0)==1);
+        if(state.number(2,0)==1)button(c,new RectF(19,h-52,w-19,h-30),"BACK","back","",!busy,-1);
+        return;
+      }
       for (int i = 0; i < total; i++) {
         RectF r;
         int rows = (total + 1) / 2;
@@ -595,6 +636,35 @@ public final class DsMenuView extends View {
       button(c, new RectF(23, h - 54, w - 23, h - 30), "BACK", "back", "", !busy, -1);
     }
   }
+
+  private void battleCommands(Canvas c,float w,float h,String[] labels,int actual,boolean enabled,boolean back) {
+    float top=64,bottom=back?h-60:h-33,span=bottom-top,left=(w-36)*.27f,right=(w-36)*.31f;
+    float lx=18+left,rx=w-18-right,split=top+span/2;
+    RectF[] cards={new RectF(rx,top,w-18,bottom),new RectF(18,split+3,lx,bottom),new RectF(18,top,lx,split-3),new RectF(lx+8,bottom-38,rx-8,bottom)};
+    String[] ids={"FIGHT","BAG","POKEMON","RUN"};int[] colors={0xffff6478,0xffffcf58,0xffa3ef79,0xff6be9f1};
+    float cx=(lx+rx)/2,cy=top+(span-40)/2;
+    p.setStyle(Paint.Style.STROKE);p.setColor(0x356ca5b0);p.setStrokeWidth(1.3f);c.drawOval(cx-30,cy-15,cx+30,cy+15,p);p.setStyle(Paint.Style.FILL);
+    chrome.crest(c,"POKEMON",cx,cy-1,30,0xff5c7e99);
+    text(c,enabled?"CHOOSE":"WAIT",cx,cy+28,9,EDGE,true);
+    for(int i=0;i<4;i++) {
+      RectF r=cards[i];int hit=hits.size();hits.add(new Hit(r,"choose",""+i,enabled));
+      boolean chosen=active(hit,actual);
+      chrome.battlePanel(c,r,colors[i],chosen,enabled,pressed==hit,ids[i],frameTime);
+      boolean compact=r.height()<45;float size=Math.min(i==0?66:35,r.height()*.43f);
+      if(!compact){
+        c.save();float x=r.centerX(),y=r.top+r.height()*.38f;
+        if(UiMotion.enabled()&&enabled)c.rotate((float)Math.sin(frameTime/1800.0+i)*2*UiMotion.amount(),x,y);
+        chrome.crest(c,ids[i],x,y,size,enabled?0xfff5fff4:EDGE);c.restore();
+      }else{
+        chrome.crest(c,"RUN",r.left+14,r.centerY(),23,enabled?0x95eaffff:EDGE);
+        chrome.crest(c,"RUN",r.right-14,r.centerY(),23,enabled?0x95eaffff:EDGE);
+      }
+      p.setShadowLayer(.8f,0,1,0xa5041424);
+      text(c,labels[i],r.centerX(),compact?r.centerY()+5:r.bottom-11,Math.min(i==0?22:16,(r.width()-12)/Math.max(1,labels[i].length())*1.8f),enabled?INK:EDGE,true);p.clearShadowLayer();
+      if(chosen){p.setColor(colors[i]);pathMark(c,r.left+3,r.centerY());}
+    }
+  }
+  private void pathMark(Canvas c,float x,float y){selectionArrow.reset();selectionArrow.moveTo(x,y-5);selectionArrow.lineTo(x+5,y);selectionArrow.lineTo(x,y+5);selectionArrow.close();c.drawPath(selectionArrow,p);}
 
   private void party(Canvas c, float w, float h) {
     for (int i = 1; i < state.fields.length && i <= 6; i++) {
@@ -801,7 +871,11 @@ public final class DsMenuView extends View {
     if (i < 0 || i >= hits.size() || !hits.get(i).enabled) return;
     Hit h = hits.get(i);
     rippleBounds.set(h.r); rippleStart=SystemClock.uptimeMillis();
-    if (h.op.equals("keytab")) { keyboardTab = parse(h.arg, 0); extraPage = 0; hover = pressed = -1; hits.clear(); }
+    if(h.op.equals("local-info")){infoOpen=!infoOpen;hover=pressed=-1;hits.clear();}
+    else if(h.op.equals("local-close")){infoOpen=false;hover=pressed=-1;hits.clear();}
+    else if(h.op.equals("info-page")){opponentPage=(opponentPage+1)%Math.max(1,state.battle.opponents.size());}
+    else if(h.op.equals("home")){infoOpen=false;if(listener!=null)listener.command("home","");}
+    else if (h.op.equals("keytab")) { keyboardTab = parse(h.arg, 0); extraPage = 0; hover = pressed = -1; hits.clear(); }
     else if (h.op.equals("keyboard-pad")) keyboardController = !keyboardController;
     else if (h.op.equals("extra")) { extraPage++; hover = pressed = -1; hits.clear(); }
     else if (h.op.equals("case")) upper = !upper;

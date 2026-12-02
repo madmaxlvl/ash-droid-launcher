@@ -21,6 +21,9 @@ public final class GameReferenceTest {
     };
     for (String edition : new String[] {"kanto", "hoenn"}) {
       Files.createDirectories(output.resolve(edition));
+      String battler=Files.readString(reference.resolve(edition).resolve("001_PokeBattle_Battler.rb"));
+      for(String getter:new String[]{"def opposes?(i = 0)","def defense","def spdef","def pbTypes(","def abilityName","attr_accessor :attack","attr_accessor :spatk","attr_accessor :speed"})
+        if(!battler.contains(getter))throw new AssertionError(edition+" opponent API changed: "+getter);
       for (int i = 0; i < names.length; i++) {
         String source = Files.readString(reference.resolve(edition).resolve(names[i]));
         String next;
@@ -62,6 +65,6 @@ public final class GameReferenceTest {
         Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
       }
     }
-    System.out.println("20 pinned Kanto/Hoenn script transformations passed");
+    System.out.println("20 pinned Kanto/Hoenn script transformations and opponent API checks passed");
   }
 }

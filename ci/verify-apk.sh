@@ -6,7 +6,7 @@ sdk_tools=$2
 output_dir=$(dirname "$apk")
 "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" > "$output_dir/signature.txt"
 "$sdk_tools/aapt" dump badging "$apk" > "$output_dir/manifest.txt"
-grep -F "package: name='com.pokefusionds.player' versionCode='11' versionName='0.2.9'" "$output_dir/manifest.txt"
+grep -F "package: name='com.pokefusionds.player' versionCode='12' versionName='0.3.0'" "$output_dir/manifest.txt"
 grep -Fx "native-code: 'arm64-v8a'" "$output_dir/manifest.txt"
 python3 - "$apk" <<'PY'
 import struct, sys, zipfile
@@ -27,6 +27,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
     assert 'assets/adapters/options.rb' in z.namelist()
+    assert b'@PFD030_STATS' in z.read('assets/adapters/battle.rb'), 'Missing opt-in live opponent information'
+    dex = b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+    assert b'FusionChrome' in dex and b'MenuNavigation' in dex, 'Missing dynamic UI/navigation'
     assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')
     assert z.testzip() is None
 PY
