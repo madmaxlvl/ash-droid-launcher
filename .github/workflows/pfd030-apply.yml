@@ -1,0 +1,30 @@
+name: Apply PokefusionDS 0.3.0 interface update
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify and apply reviewed source patch
+        run: |
+          set -euo pipefail
+          echo "fa8b1e7bc94792532369770b7c00c6ba4663385f8238006ceb2a4b24408e8b93  pfd030-source.patch" | sha256sum -c -
+          git apply --check pfd030-source.patch
+          git apply pfd030-source.patch
+          rm pfd030-source.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add animated touch controls, optional opponent details and native menu navigation"
+          git push origin HEAD:main
+      - name: Build reviewed source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pokefusionds-build.yml --ref main

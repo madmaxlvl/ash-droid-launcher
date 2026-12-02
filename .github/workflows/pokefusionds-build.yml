@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.2.9'
-      VERSION_CODE: '11'
+      VERSION_NAME: '0.3.0'
+      VERSION_CODE: '12'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -93,25 +93,25 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.2.9.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.2.9.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.3.0.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.3.0.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-029-apk
+          name: pokefusionds-030-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-029-logs
+          name: pokefusionds-030-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-029-ui-checks
+          name: pokefusionds-030-ui-checks
           path: |
             app/build/reports/ds-ui/
             app/build/reports/tests/testDebugUnitTest/
