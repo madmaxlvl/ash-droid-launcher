@@ -456,7 +456,7 @@ public final class GameInstaller
                     File[] children = base.listFiles();
                     if (children == null) continue;
                     for (File c : children) {
-                        if (i == 4 || isUserData(c)) zipInto(zos, c, prefixes[i] + c.getName(), seen, count);
+                        if (i >= 4 || isUserData(c)) zipInto(zos, c, prefixes[i] + c.getName(), seen, count);
                     }
                 }
             }

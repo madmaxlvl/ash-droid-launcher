@@ -75,4 +75,17 @@ public class RecoveryTest {
         try{SaveBackups.snapshot(saves,bad);fail();}catch(IOException expected){}
         assertEquals("keep",Util.readText(new File(saves,"Game.rxdata")));
     }
+    @Test public void exportedZipIncludesSnapshotsButImportSelectsCurrentProgress()throws Exception {
+        GameInstaller.prepareSaves(c);File save=new File(GameInstaller.saveDir(c),"Game.rxdata");put(save,"older");SaveBackups.snapshot(c);
+        put(save,"current");SaveBackups.snapshot(c);
+        File archive=new File(root,"export.zip");GameInstaller.exportSaves(c,android.net.Uri.fromFile(archive));
+        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(archive)) {
+            assertNotNull(zip.getEntry("pfd-current/Game.rxdata"));
+            int snapshots=0;java.util.Enumeration<? extends java.util.zip.ZipEntry> entries=zip.entries();
+            while(entries.hasMoreElements()){String name=entries.nextElement().getName();if(name.startsWith("automatic-backups/")&&name.endsWith("/Game.rxdata"))snapshots++;}
+            assertEquals(2,snapshots);
+        }
+        put(save,"replace me");GameInstaller.importSaves(c,android.net.Uri.fromFile(archive));
+        assertEquals("current",Util.readText(save));
+    }
 }
