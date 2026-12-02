@@ -198,7 +198,7 @@ public final class DsMenuView extends View {
     if (naming() && !keyboardController && state.fields.length > 5)
       actual = (op.equals("char") ? arg.equals(state.fields[5]) : op.equals(state.fields[5])) ? i : -1;
     frame(c, r, active(i, actual), enabled || (busy && !op.equals("runtime-speed")));
-    float size = Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f);
+    float size = Math.min(r.height()*.72f, Math.min(14, (r.width() - 10) / Math.max(1, label.length()) * 1.65f));
     text(c, label, r.centerX(), r.centerY() + size * .33f, size, enabled || (busy && !op.equals("runtime-speed")) ? INK : 0xff7c92ad, true);
   }
 
@@ -544,7 +544,7 @@ public final class DsMenuView extends View {
       rows = new String[] {"", "", ""};
       for (int i = extraPage * 30; i < Math.min(chars.length, extraPage * 30 + 30); i++) rows[(i % 30) / 10] += new String(Character.toChars(chars[i]));
     }
-    float kh = (h - 163) / 3, kw = (w - 110) / 10;
+    float kh = (h - 171) / 3, kw = (w - 110) / 10;
     for (int row = 0; row < 3; row++) {
       int[] chars = rows[row].codePoints().toArray();
       float left = 18 + (10 - chars.length) * kw / 2;
@@ -554,10 +554,10 @@ public final class DsMenuView extends View {
       }
     }
     button(c, new RectF(w - 82, 121, w - 18, 120 + kh * 1.5f), "DELETE", "delete", "", len > 0, -1);
-    button(c, new RectF(w - 82, 123 + kh * 1.5f, w - 18, h - 43), "OK", "done", "", len >= min, -1);
-    button(c, new RectF(18, h - 40, 82, h - 29), "CANCEL", "cancel", "", min == 0, -1);
-    button(c, new RectF(88, h - 40, w - 89, h - 29), "SPACE", "char", " ", allowed.contains(" ") && len < max, -1);
-    button(c, new RectF(w - 82, h - 40, w - 18, h - 29), keyboardTab == 4 ? "NEXT" : "SHIFT", keyboardTab == 4 ? "extra" : "keytab", keyboardTab == 0 ? "1" : "0", true, -1);
+    button(c, new RectF(w - 82, 123 + kh * 1.5f, w - 18, h - 51), "OK", "done", "", len >= min, -1);
+    button(c, new RectF(18, h - 48, 82, h - 29), "CANCEL", "cancel", "", min == 0, -1);
+    button(c, new RectF(88, h - 48, w - 89, h - 29), "SPACE", "char", " ", allowed.contains(" ") && len < max, -1);
+    button(c, new RectF(w - 82, h - 48, w - 18, h - 29), keyboardTab == 4 ? "NEXT" : "SHIFT", keyboardTab == 4 ? "extra" : "keytab", keyboardTab == 0 ? "1" : "0", true, -1);
   }
 
   private void battle(Canvas c, float w, float h) {
