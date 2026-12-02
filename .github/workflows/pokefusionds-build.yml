@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.3.0'
-      VERSION_CODE: '12'
+      VERSION_NAME: '0.3.1'
+      VERSION_CODE: '13'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -93,25 +93,37 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.3.0.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.3.0.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.3.1.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.3.1.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+      - name: Preserve native debug symbols for crash analysis
+        run: |
+          mkdir -p native-symbols
+          find app/build -type f -path '*/obj/local/arm64-v8a/*.so' -exec cp '{}' native-symbols/ \;
+          cp -L app/jni/build-arm64-v8a/lib/libruby.so native-symbols/libruby.so
+          test -s native-symbols/libmkxp-z.so
+          sha256sum native-symbols/*.so > native-symbols/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pokefusionds-031-native-symbols
+          path: native-symbols/
+          if-no-files-found: error
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-030-apk
+          name: pokefusionds-031-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-030-logs
+          name: pokefusionds-031-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-030-ui-checks
+          name: pokefusionds-031-ui-checks
           path: |
             app/build/reports/ds-ui/
             app/build/reports/tests/testDebugUnitTest/
