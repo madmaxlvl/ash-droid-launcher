@@ -1,0 +1,1127 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index 922cba5..47e228d 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId "com.pokefusionds.player"
+         minSdk 24
+         targetSdk 36
+-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "12")
+-        versionName System.getenv("VERSION_NAME") ?: "0.3.0"
++        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "13")
++        versionName System.getenv("VERSION_NAME") ?: "0.3.1"
+         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
+         archivesBaseName = "pokefusionds-$versionName"
+         ndk {
+diff --git a/app/jni/mkxp-z/binding/binding-mri.cpp b/app/jni/mkxp-z/binding/binding-mri.cpp
+index 04368ae..c290834 100644
+--- a/app/jni/mkxp-z/binding/binding-mri.cpp
++++ b/app/jni/mkxp-z/binding/binding-mri.cpp
+@@ -206,6 +206,7 @@ static void mriBindingInit()
+ 	startupStage("HTTP bindings ready");
+ #endif
+ 
++	startupStage("Kernel bindings begin");
+ 	if (rgssVer >= 3) {
+ 		_rb_define_module_function(rb_mKernel, "rgss_main", mriRgssMain);
+ 		_rb_define_module_function(rb_mKernel, "rgss_stop", mriRgssStop);
+@@ -222,6 +223,7 @@ static void mriBindingInit()
+ 		_rb_define_module_function(rb_mKernel, "caller", _kernelCaller);
+ 	}
+ 
++	startupStage("Kernel bindings ready; RPG module begin");
+ 	if (rgssVer == 1)
+ 		rb_eval_string(module_rpg1);
+ 	else if (rgssVer == 2)
+@@ -231,6 +233,7 @@ static void mriBindingInit()
+ 	else
+ 		assert(!"unreachable");
+ 
++	startupStage("RPG module ready; System bindings begin");
+ 	VALUE mod = rb_define_module("System");
+ 
+ 	_rb_define_module_function(mod, "delta", mkxpDelta);
+@@ -272,6 +275,7 @@ static void mriBindingInit()
+ 	_rb_define_method(rb_cString, "to_utf8", mkxpStringToUTF8);
+ 	_rb_define_method(rb_cString, "to_utf8!", mkxpStringToUTF8Bang);
+ 
++	startupStage("System bindings ready; configuration bindings begin");
+ 	VALUE cmod = rb_define_module("CFG");
+ 	_rb_define_module_function(cmod, "[]", mkxpGetJSONSetting);
+ 	_rb_define_module_function(cmod, "[]=", mkxpSetJSONSetting);
+@@ -292,6 +296,7 @@ static void mriBindingInit()
+ 	rb_str_freeze(vers);
+ 	rb_define_const(mod, "VERSION", vers);
+ 
++	startupStage("configuration bindings ready; Zlib begin");
+ 	// Load Zlib like upstream mkxp-z does: RGSS1 had it built in and
+ 	// Essentials (PluginManager) uses it without require. (ash-droid-launcher)
+ 	{
+@@ -302,6 +307,7 @@ static void mriBindingInit()
+ 		}
+ 	}
+ 
++	startupStage("Zlib initialization complete");
+ 	// Set $stdout and its ilk accordingly on Windows
+ 	// I regret teaching you that word
+ #ifdef __WIN32__
+diff --git a/app/jni/mkxp-z/src/display/bitmap.cpp b/app/jni/mkxp-z/src/display/bitmap.cpp
+index c2d6f57..48e7d31 100644
+--- a/app/jni/mkxp-z/src/display/bitmap.cpp
++++ b/app/jni/mkxp-z/src/display/bitmap.cpp
+@@ -1230,13 +1230,17 @@ void Bitmap::clear()
+ }
+ 
+ 
+-// A tiny real-GPU check once per game launch. This does not read the installation
++// An explicit diagnostic real-GPU check, excluded from normal game startup. This does not read the installation
+ // or change game state; diagnostics distinguish a driver failure from Ruby/UI.
+ bool Bitmap::checkRenderer()
+ {
+     BitmapScissorScope bitmapScissor;
+     GLint previousFbo = 0;
+     gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
++    struct RestoreFramebuffer {
++        GLint id;
++        ~RestoreFramebuffer() { FBO::bind(FBO::ID(id)); }
++    } restore{previousFbo};
+     bool correct = false;
+     {
+         Bitmap destination(32, 32), source(32, 32);
+@@ -1259,7 +1263,6 @@ bool Bitmap::checkRenderer()
+                   std::abs(mixed.red - 128) < 3 &&
+                   std::abs(mixed.blue - 127) < 3 && mixed.alpha == 255;
+     }
+-    FBO::bind(FBO::ID(previousFbo));
+     return correct;
+ }
+ 
+diff --git a/app/jni/mkxp-z/src/main.cpp b/app/jni/mkxp-z/src/main.cpp
+index 4429a92..b643f00 100644
+--- a/app/jni/mkxp-z/src/main.cpp
++++ b/app/jni/mkxp-z/src/main.cpp
+@@ -32,6 +32,10 @@
+ #include <assert.h>
+ #include <string.h>
+ #include <string>
++#include <cstdlib>
++#ifdef MKXPZ_BUILD_ANDROID
++#include <pthread.h>
++#endif
+ #include <unistd.h>
+ #include <regex>
+ 
+@@ -128,6 +132,16 @@ static SDL_GLContext initGL(SDL_Window *win, Config &conf, RGSSThreadData *threa
+ int rgssThreadFun(void *userdata)
+ {
+ 	RGSSThreadData *threadData = static_cast<RGSSThreadData *>(userdata);
++#ifdef MKXPZ_BUILD_ANDROID
++    pthread_attr_t attributes;
++    if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
++        void *stackAddress = nullptr;
++        size_t stackBytes = 0;
++        if (pthread_attr_getstack(&attributes, &stackAddress, &stackBytes) == 0)
++            startupStage(("RGSS native stack bytes " + std::to_string(stackBytes)).c_str());
++        pthread_attr_destroy(&attributes);
++    }
++#endif
+ 
+ 	// Initialize OpenGL
+ #ifdef MKXPZ_INIT_GL_LATER
+@@ -173,7 +187,7 @@ int rgssThreadFun(void *userdata)
+ 
+     // Start script execution
+     try {
+-        try {
++        if (std::getenv("PFD_RENDER_PROBE") && std::string(std::getenv("PFD_RENDER_PROBE")) == "1") try {
+             startupStage("PFD029 bitmap rendering check begin");
+             if (!Bitmap::checkRenderer()) {
+                 startupStage("PFD029 bitmap rendering check retry with safe texture copies");
+@@ -188,7 +202,7 @@ int rgssThreadFun(void *userdata)
+         } catch (const Exception &error) {
+             startupStage("PFD029 bitmap rendering check inconclusive");
+             Debug() << "Renderer probe:" << error.msg;
+-        }
++        } else { startupStage("PFD031 renderer probe not requested; starting game directly"); }
+         scriptBinding->execute();
+     } catch (const Exception &error) {
+         threadData->rgssErrorMsg = error.msg;
+@@ -543,8 +557,11 @@ int main(int argc, char *argv[])
+ 	initTouchBar(win, conf);
+ #endif
+ 
++	// Ruby/parser and game scripts need a predictable native stack. Android
++	// pthread defaults vary between devices; do not inherit a small default.
++	startupStage("RGSS thread requested stack 8 MiB");
+ 	// Start RGSS thread
+-	SDL_Thread *rgssThread = SDL_CreateThread(rgssThreadFun, "rgss", &rtData);
++	SDL_Thread *rgssThread = SDL_CreateThreadWithStackSize(rgssThreadFun, "rgss", 8 * 1024 * 1024, &rtData);
+ 
+     if (!rgssThread) {
+         showInitError(std::string("Cannot start the game thread: ") + SDL_GetError());
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/MainActivity.java b/app/src/main/java/io/github/afsenovilla/ashdroid/MainActivity.java
+index 9e1c621..d8afa9a 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/MainActivity.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/MainActivity.java
+@@ -73,22 +73,33 @@ public class MainActivity extends SDLActivity
+     @Override
+     protected void onCreate(Bundle savedInstanceState)
+     {
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.captureJavaCrashes(this);
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this), getIntent().getStringExtra("pfd-attempt"));
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "runtime lease begin");
+         GameLibrary.beginRuntime(this);
+         // Must be set before the native thread starts
+         GAME_PATH = GameInstaller.gameDir(this).getAbsolutePath();
+         GAME_PATH_UTF8 = GAME_PATH.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+         try {
++            android.system.Os.setenv("PFD_SAFE_LAUNCH", getIntent().getBooleanExtra("pfd-safe", false) ? "1" : "0", true);
+             android.system.Os.setenv("PFD_SAVE_PATH", GameInstaller.saveDir(this).getCanonicalPath(), true);
+         } catch (Exception failure) {
+             Log.e(TAG, "Cannot configure the game's save directory", failure);
+             GameLibrary.endRuntime();
+             throw new IllegalStateException("Cannot configure the game's save directory", failure);
+         }
+-        io.github.afsenovilla.ashdroid.launcher.StartupReport.begin(this, GameInstaller.gameDir(this));
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "save path ready; TLS begin");
+         io.github.afsenovilla.ashdroid.launcher.FusionTls.prepare(this);
+         mMapping = ButtonMapping.load(this);
+ 
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "SDL Java / native libraries begin");
+         super.onCreate(savedInstanceState);
++        // SDL already shows the precise load error. Do not replace it with a null-layout crash.
++        if (mBrokenLibraries || mLayout == null) {
++            io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "LAUNCH FAILED SDL libraries or layout unavailable");
++            return;
++        }
++        io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "SDL layout ready");
+         org.libsdl.app.PfdRuntime.begin(this);
+ 
+         mMainHandler = new Handler(getMainLooper());
+@@ -157,6 +168,7 @@ public class MainActivity extends SDLActivity
+     protected void onStart()
+     {
+         super.onStart();
++        if (mBrokenLibraries || mLayout == null) return;
+         runSDLThread();
+         org.libsdl.app.FusionPanel.attach(this);
+     }
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayRouter.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayRouter.java
+index fe0c9b7..825b7e9 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayRouter.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayRouter.java
+@@ -75,10 +75,13 @@ public final class DisplayRouter {
+         : "Game: display " + game(a) + " · Touch menu on the other screen";
+   }
+ 
+-  public static void launch(Activity a) {
++  public static void launch(Activity a) { launch(a, null, false); }
++
++  public static void launch(Activity a, String attempt, boolean safe) {
+     Intent intent =
+         new Intent(a, io.github.afsenovilla.ashdroid.MainActivity.class)
+-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
++            .putExtra("pfd-attempt", attempt).putExtra("pfd-safe", safe);
+     int target = game(a);
+     if (Build.VERSION.SDK_INT >= 26)
+       try {
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
+index 7035269..b79982f 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/FusionSceneBridge.java
+@@ -72,7 +72,8 @@ public final class FusionSceneBridge {
+     if (found.size() > 1) throw new IOException("Multiple copies of " + new File(path).getName());
+     return found.isEmpty() ? null : found.get(0);
+   }
+-  public static void prepare(Context c) throws IOException {
++  public static void prepare(Context c) throws IOException { prepare(c, enabled(c)); }
++  public static void prepare(Context c, boolean integrate) throws IOException {
+     File root = GameInstaller.gameDir(c);
+     String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
+     String slot = GameLibrary.active(c);
+@@ -92,7 +93,7 @@ public final class FusionSceneBridge {
+       } else original[i] = current[i];
+     }
+     String[] next = original.clone();
+-    boolean on = enabled(c), core = on && original[0] != null && original[1] != null;
++    boolean on = integrate, core = on && original[0] != null && original[1] != null;
+     if (core) {
+       try {
+         next[0] = GameScriptHooks.map(original[0]);
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameInstaller.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameInstaller.java
+index 246e6c5..cc57ffa 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameInstaller.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameInstaller.java
+@@ -90,17 +90,29 @@ public final class GameInstaller
+     /** Separate from replaceable game assets, and from the other edition's saves. */
+     public static File saveDir(Context ctx)
+     {
+-        return isFusion(ctx) ? new File(GameLibrary.root(ctx), "saves") : gameDir(ctx);
++        return isFusion(ctx) ? GameLibrary.selectedSaves(ctx) : gameDir(ctx);
+     }
+ 
+     public static void prepareSaves(Context ctx) throws IOException
+     {
+         if (!isFusion(ctx)) return;
+         File target = saveDir(ctx);
++        File persistent = GameLibrary.persistentSaves(ctx);
++        if (GameLibrary.linked(ctx) && !target.getCanonicalFile().equals(persistent.getCanonicalFile())) {
++            // A conflict keeps the currently selected saves active. Never silently pick
++            // between two different versions of a named slot or remove the source.
++            if (SaveFiles.canSeed(target, persistent)) {
++                if (!persistent.isDirectory() && !persistent.mkdirs()) throw new IOException("Cannot create persistent save folder");
++                SaveFiles.seed(target, persistent);
++                GameLibrary.rememberSaves(ctx, persistent);
++                target = persistent;
++            } else StartupReport.mark(ctx, "save locations differ; existing active saves retained; export before uninstalling");
++        }
+         if ((!target.isDirectory() && !target.mkdirs()) || !target.canWrite())
+             throw new IOException("The game's save directory is not writable: " + target);
+         SaveFiles.seed(gameDir(ctx), target);
+         SaveFiles.seed(new File(GameLibrary.root(ctx), USER_DIR), target);
++        StartupReport.mark(ctx, "save path ready: " + target.getAbsolutePath());
+     }
+ 
+     static boolean hasUnassignedSaves(Context ctx)
+@@ -435,8 +447,8 @@ public final class GameInstaller
+                     new java.io.BufferedOutputStream(raw, 1 << 16))) {
+                 java.util.Set<String> seen = new java.util.HashSet<>();
+                 File[] bases = { saveDir(ctx), gameDir(ctx), new File(GameLibrary.root(ctx), USER_DIR), ctx.getFilesDir(),
+-                        new File(GameLibrary.root(ctx), "save-backups") };
+-                String[] prefixes = { "pfd-current/", "game-folder/", "parked/", "legacy-shared/", "restore-backups/" };
++                        new File(GameLibrary.root(ctx), "save-backups"), SaveBackups.root(ctx) };
++                String[] prefixes = { "pfd-current/", "game-folder/", "parked/", "legacy-shared/", "restore-backups/", "automatic-backups/" };
+                 java.util.Set<String> directories = new java.util.HashSet<>();
+                 for (int i = 0; i < bases.length; i++) {
+                     File base = bases[i];
+@@ -507,7 +519,7 @@ public final class GameInstaller
+                             while ((e = zis.getNextEntry()) != null) {
+                                 if (e.isDirectory()) continue;
+                                 String entry = e.getName().replace('\\', '/');
+-                                if (entry.startsWith("restore-backups/")) continue;
++                                if (entry.startsWith("restore-backups/") || entry.startsWith("automatic-backups/")) continue;
+                                 if (entry.startsWith("pfd-current/")) ownCurrentSaves = true;
+                                 if (ownCurrentSaves && (entry.startsWith("game-folder/") || entry.startsWith("parked/")
+                                         || entry.startsWith("legacy-shared/"))) continue;
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameLibrary.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameLibrary.java
+index d28dc01..7de80a0 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameLibrary.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameLibrary.java
+@@ -59,6 +59,28 @@ public final class GameLibrary {
+     }
+     static boolean linked(Context c) { return linkedPath(c, active(c)) != null; }
+ 
++    /** Deterministic location lets a re-linked external installation rediscover its saves. */
++    static File persistentSaves(Context c) {
++        File game = activeGame(c);
++        if (!linked(c)) return new File(root(c), "saves");
++        File parent = game.getParentFile();
++        if (game.getName().equalsIgnoreCase("game") && parent != null
++                && parent.getName().equals(active(c))) return new File(parent, "saves");
++        return new File(game, ".pokefusionds/" + active(c) + "/saves");
++    }
++
++    static File selectedSaves(Context c) {
++        String chosen = c.getSharedPreferences("pfd-storage",0).getString("saves-"+active(c),null);
++        if(chosen != null) return new File(chosen);
++        File old = new File(root(c),"saves");
++        return linked(c) && !SaveFiles.hasSaves(old) ? persistentSaves(c) : old;
++    }
++
++    static void rememberSaves(Context c, File folder) throws IOException {
++        if (!c.getSharedPreferences("pfd-storage",0).edit().putString("saves-"+active(c),folder.getCanonicalPath()).commit())
++            throw new IOException("Cannot remember the save location");
++    }
++
+     public static void link(Context c, Game edition, File source) throws IOException {
+         try (Lease lease = new Lease(c)) {
+             File selected = source.getCanonicalFile();
+@@ -68,7 +90,7 @@ public final class GameLibrary {
+             File managed = new File(slot(c, edition.id), "game").getCanonicalFile();
+             if (managed.exists() && !managed.equals(selected))
+                 throw new IOException("This slot already contains a managed game.");
+-            if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString("direct-"+edition.id,selected.getPath()).commit())
++            if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString("direct-"+edition.id,selected.getPath()).remove("saves-"+edition.id).commit())
+                 throw new IOException("Cannot save the linked folder.");
+         }
+     }
+@@ -79,7 +101,7 @@ public final class GameLibrary {
+     }
+ 
+     static void unlink(Context c) {
+-        if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().remove("direct-"+active(c)).commit())
++        if (!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().remove("direct-"+active(c)).remove("saves-"+active(c)).commit())
+             throw new IllegalStateException("Cannot detach the game folder.");
+     }
+ 
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/LauncherActivity.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/LauncherActivity.java
+index 854bfa5..9aeeee9 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/LauncherActivity.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/LauncherActivity.java
+@@ -28,6 +28,7 @@ public class LauncherActivity extends Activity
+     private static final int REQ_IMPORT = 1;
+     private static final int REQ_WIZARD = 2;
+     private static final int REQ_WIZARD_THEN_PLAY = 3;
++    private boolean pendingSafeLaunch;
+     private static final int REQ_EXPORT_SAVES = 4;
+     private static final int REQ_IMPORT_SAVES = 5;
+ 
+@@ -225,6 +226,7 @@ public class LauncherActivity extends Activity
+         super.onResume();
+         if (!mBusy) render();
+         checkFusionVersions(false,false);
++        checkLastLaunch();
+     }
+ 
+     @Override
+@@ -431,7 +433,9 @@ public class LauncherActivity extends Activity
+         return mStarting || mBusy || GameLibrary.busy(this);
+     }
+ 
+-    private void play()
++    private void play() { play(false); }
++
++    private void play(boolean safe)
+     {
+         if (operationRunning()) return;
+         String reviewKey = "legacy-saves-reviewed-" + GameLibrary.active(this);
+@@ -443,13 +447,14 @@ public class LauncherActivity extends Activity
+                     .setPositiveButton(R.string.tile_export_saves, (d, w) -> pickExportSaves())
+                     .setNeutralButton("Continue with this game's saves", (d, w) -> {
+                         storage.edit().putBoolean(reviewKey, true).apply();
+-                        play();
++                        play(safe);
+                     })
+                     .setNegativeButton(R.string.cancel, null).show();
+             return;
+         }
+         if (!ButtonMapping.ensureConfigured(this, DeviceProfile.detect(this))
+                 && ButtonMapping.hasPhysicalGamepad()) {
++            pendingSafeLaunch=safe;
+             startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD_THEN_PLAY);
+             return;
+         }
+@@ -459,17 +464,27 @@ public class LauncherActivity extends Activity
+             mPlayButton.setEnabled(false);
+         }
+         new Thread(() -> {
+-            String err = null;
++            String err = null, attempt = null;
+             try {
+-                synchronized (GameInstaller.lock()) {
++                attempt = StartupReport.prepare(this, safe);
++                synchronized (GameInstaller.lock()) { try (GameLibrary.Lease lease = new GameLibrary.Lease(this)) {
+                     if (!GameInstaller.isInstalled(this)) throw new IOException(getString(R.string.err_no_game));
++                    StartupReport.mark(this, "game validation begin");
++                    GameLibrary.validateActive(this);
++                    StartupReport.mark(this, "save preparation begin");
+                     GameInstaller.prepareSaves(this);
++                    SaveBackups.snapshot(this);
++                    StartupReport.mark(this, "configuration begin");
+                     ConfigWriter.write(this, DeviceProfile.detect(this));
+-                    FusionSceneBridge.prepare(this);
+-                }
+-            } catch (IOException e) {
+-                err = e.getMessage();
++                    StartupReport.mark(this, "game adapters begin");
++                    FusionSceneBridge.prepare(this, !safe && FusionSceneBridge.enabled(this));
++                    StartupReport.mark(this, "launch preparation ready");
++                } }
++            } catch (Exception e) {
++                StartupReport.failure(this, "preparation", e);
++                err = e.getClass().getSimpleName() + ": " + e.getMessage();
+             }
++            final String launchAttempt = attempt;
+             final String e2 = err;
+             runOnUiThread(() -> {
+                 mStarting = false;
+@@ -480,7 +495,13 @@ public class LauncherActivity extends Activity
+                 if (e2 != null) {
+                     showError(getString(R.string.err_prepare_config), e2);
+                 } else {
+-                    DisplayRouter.launch(this);
++                    try {
++                        StartupReport.mark(this, "dispatch game activity");
++                        DisplayRouter.launch(this, launchAttempt, safe);
++                    } catch (RuntimeException failure) {
++                        StartupReport.failure(this, "display dispatch", failure);
++                        showError("Game could not start", failure.toString());
++                    }
+                 }
+             });
+         }, "prepare").start();
+@@ -703,7 +724,7 @@ public class LauncherActivity extends Activity
+         } else if (requestCode == REQ_IMPORT_SAVES && resultCode == RESULT_OK && data != null && data.getData() != null) {
+             runSaveTransfer(data.getData(), false);
+         } else if (requestCode == REQ_WIZARD_THEN_PLAY && resultCode == RESULT_OK) {
+-            play();
++            play(pendingSafeLaunch);
+         }
+     }
+ 
+@@ -922,13 +943,63 @@ public class LauncherActivity extends Activity
+ 
+     private static final int REQ_EXPORT_REPORT = 6;
+ 
++    private void checkLastLaunch() {
++        if (mStarting || mBusy || GameLibrary.busy(this)) return;
++        new Thread(() -> {
++            try {
++                String report=StartupReport.read(this,false);
++                if(!report.contains("LAUNCH FAILED") && !report.matches("(?s).*Android exit reason [456],.*"))return;
++                java.util.regex.Matcher stamp=java.util.regex.Pattern.compile("(?m)^Started UTC millis (\\d+)$").matcher(report);
++                if(!stamp.find())return;
++                String id=stamp.group(1);
++                runOnUiThread(()->{
++                    if(isFinishing() || isDestroyed() || mStarting || mBusy || GameLibrary.busy(this))return;
++                    android.content.SharedPreferences prefs=getSharedPreferences("pfd-launch-notices",0);
++                    if(id.equals(prefs.getString("seen","")))return;
++                    prefs.edit().putString("seen",id).apply();
++                    new AlertDialog.Builder(this).setTitle("The game stopped during launch")
++                        .setMessage("The startup report is available. Safe launch restores the original game scripts for one attempt. Your DS setting is kept for the next normal launch.")
++                        .setPositiveButton("View report",(d,w)->readFusionReport(false,false))
++                        .setNeutralButton("Safe launch once",(d,w)->play(true))
++                        .setNegativeButton("Close",null).show();
++                });
++            } catch(Exception e) { android.util.Log.w("PokeFusionDS","Previous launch report unavailable",e); }
++        },"pfd-exit-check").start();
++    }
++
++    private void showSaveBackups() {
++        if(operationRunning())return;
++        java.io.File[] backups=SaveBackups.list(this);
++        if(backups.length==0){showError("Automatic save backups","No snapshots yet. A snapshot is made before Play when save files exist; unchanged saves reuse the existing snapshot.");return;}
++        String[] labels=new String[backups.length];
++        java.text.DateFormat dates=java.text.DateFormat.getDateTimeInstance();
++        for(int i=0;i<backups.length;i++)labels[i]=dates.format(new java.util.Date(Long.parseLong(backups[i].getName().substring(7,20))));
++        new AlertDialog.Builder(this).setTitle("Restore save snapshot").setItems(labels,(d,index)->{
++            new AlertDialog.Builder(this).setTitle("Restore "+labels[index]+"?")
++                .setMessage("Matching save slots will be replaced. Their current files will first be copied to a separate before-restore backup. Other slots are kept. Close the game before restoring.")
++                .setPositiveButton("Restore",(confirm,w)->{
++                    if(operationRunning())return;mBusy=true;
++                    new Thread(()->{
++                        String message;
++                        try(GameLibrary.Lease lease=new GameLibrary.Lease(this)) {
++                            synchronized(GameInstaller.lock()){SaveBackups.restore(this,backups[index]);}
++                            message="Save snapshot restored. Current save copies were retained.";
++                        }catch(Exception error){message="Restore stopped: "+error.getMessage();}
++                        String result=message;runOnUiThread(()->{mBusy=false;if(!isFinishing()&&!isDestroyed())showError("Save restore",result);});
++                    },"pfd-save-restore").start();
++                }).setNegativeButton("Cancel",null).show();
++        }).setNegativeButton("Close",null).show();
++    }
++
+     private void showFusionDiagnostics() {
+         if (operationRunning()) return;
+         boolean enabled = FusionSceneBridge.enabled(this);
+         String[] actions = {"View current launch", "View previous launch", "Copy current report", "Export current report",
+             enabled ? "Disable DS mode and restore original scripts" : "Enable DS mode",
+-            "Validate installed game", "Clear previous report"};
++            "Validate installed game", "Clear previous report", "Safe launch once — original game scripts", "Restore automatic save backup"};
+         new AlertDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
++            if (which == 7) { play(true); return; }
++            if (which == 8) { showSaveBackups(); return; }
+             if (which <= 2) readFusionReport(which == 1, which == 2);
+             else if (which == 3) {
+                 Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/NativeCrashTrace.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/NativeCrashTrace.java
+new file mode 100644
+index 0000000..fcbad28
+--- /dev/null
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/NativeCrashTrace.java
+@@ -0,0 +1,102 @@
++package io.github.afsenovilla.ashdroid.launcher;
++
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++
++/** Bounded reader for Android 12+ debuggerd tombstone.proto, not a memory dump exporter.
++ * Schema: AOSP system/core, android13-release/debuggerd/proto/tombstone.proto.
++ * Only the signal, human-readable cause and crashing thread's frames are retained. */
++final class NativeCrashTrace {
++    private NativeCrashTrace() { }
++    static String read(InputStream in) throws IOException {
++        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++        byte[] chunk = new byte[8192]; int n;
++        while ((n = in.read(chunk)) != -1) {
++            if (bytes.size() + n > 4*1024*1024) throw new IOException("Native trace exceeds 4 MiB");
++            bytes.write(chunk,0,n);
++        }
++        Wire root = new Wire(bytes.toByteArray());
++        int tid = 0; String signal = "", cause = "";
++        Map<Integer,String> threads = new LinkedHashMap<>();
++        while (root.next()) {
++            if (root.field == 6) tid = (int)root.number();
++            else if (root.field == 10) {
++                Wire s = root.message(); String name="", code="", address="";
++                while (s.next()) {
++                    if (s.field==2) name=s.string();
++                    else if (s.field==4) code=s.string();
++                    else if (s.field==9) address="0x"+Long.toHexString(s.number());
++                }
++                signal="Signal "+name+" / "+code+" fault "+address;
++            } else if (root.field==15) {
++                Wire c=root.message(); while(c.next()) if(c.field==1) cause=c.string();
++            } else if (root.field==16 && threads.size()<128) {
++                Wire entry=root.message(); int id=0; String detail="";
++                while(entry.next()) {
++                    if(entry.field==1) id=(int)entry.number();
++                    else if(entry.field==2) detail=thread(entry.message());
++                }
++                threads.put(id,detail);
++            }
++        }
++        return "Android native crash trace\n"+signal+(cause.isEmpty()?"":"\nCause "+cause)
++            +"\nCrashing TID "+tid+"\n"+threads.getOrDefault(tid,"No frames supplied by Android.");
++    }
++    private static String thread(Wire t) throws IOException {
++        String name=""; StringBuilder frames=new StringBuilder(); int count=0;
++        while(t.next()) {
++            if(t.field==2) name=t.string();
++            else if(t.field==4 && count<64) {
++                Wire f=t.message(); long pc=0,offset=0; String function="",file="",build="";
++                while(f.next()) switch(f.field) {
++                    case 1: pc=f.number();break;
++                    case 4: function=f.string();break;
++                    case 5: offset=f.number();break;
++                    case 6: file=f.string();break;
++                    case 8: build=f.string();break;
++                }
++                frames.append(String.format(Locale.ROOT,"#%02d pc %016x ",count++,pc)).append(file);
++                if(!function.isEmpty()) frames.append(" (").append(function).append('+').append(offset).append(')');
++                if(!build.isEmpty()) frames.append(" [build ").append(build).append(']');
++                frames.append('\n');
++            }
++        }
++        return "Thread "+name+"\n"+frames;
++    }
++    private static final class Wire {
++        final byte[] data; int pos, end, field, type, start, stop; long value;
++        Wire(byte[] data) { this(data,0,data.length); }
++        Wire(byte[] data,int start,int end) { this.data=data;pos=start;this.end=end; }
++        long varint() throws IOException {
++            long v=0;
++            for(int shift=0;shift<64;shift+=7) {
++                if(pos>=end) throw new IOException("Truncated native trace");
++                int b=data[pos++]&255;
++                if(shift==63 && (b&254)!=0) throw new IOException("Invalid trace integer");
++                v|=(long)(b&127)<<shift;
++                if((b&128)==0) return v;
++            }
++            throw new IOException("Invalid native trace integer");
++        }
++        boolean next() throws IOException {
++            if(pos==end)return false;
++            long tag=varint();field=(int)(tag>>>3);type=(int)(tag&7);
++            if(field<=0)throw new IOException("Invalid trace tag");
++            if(type==0)value=varint();
++            else if(type==1 || type==5) { advance(type==1?8:4); }
++            else if(type==2) {
++                long length=varint();if(length<0 || length>end-pos)throw new IOException("Invalid trace length");
++                start=pos;advance((int)length);stop=pos;
++            } else throw new IOException("Unsupported trace wire type");
++            return true;
++        }
++        void advance(int n) throws IOException { if(n>end-pos)throw new IOException("Truncated native trace");pos+=n; }
++        long number() throws IOException { if(type!=0)throw new IOException("Invalid trace number");return value; }
++        Wire message() throws IOException { if(type!=2)throw new IOException("Invalid trace message");return new Wire(data,start,stop); }
++        String string() throws IOException {
++            if(type!=2)throw new IOException("Invalid trace string");
++            return new String(data,start,Math.min(stop-start,2048),StandardCharsets.UTF_8).replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "?");
++        }
++    }
++}
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveBackups.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveBackups.java
+new file mode 100644
+index 0000000..f55508c
+--- /dev/null
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveBackups.java
+@@ -0,0 +1,79 @@
++package io.github.afsenovilla.ashdroid.launcher;
++
++import android.content.Context;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.security.*;
++import java.util.*;
++
++/** Closed-game snapshots of real save files, independent of game assets. */
++final class SaveBackups {
++    private SaveBackups() { }
++    static File root(Context c) { return new File(GameLibrary.persistentSaves(c).getParentFile(),".pfd-save-backups-"+GameLibrary.active(c)); }
++    static File[] list(Context c) { return list(root(c)); }
++    private static File[] list(File root) {
++        File[] result=root.listFiles(f->f.isDirectory() && f.getName().matches("backup-[0-9]{13}-[0-9a-f]{12}") && new File(f,".sha256").isFile());
++        if(result==null)return new File[0];
++        Arrays.sort(result,(a,b)->b.getName().compareTo(a.getName()));return result;
++    }
++    static void snapshot(Context c) throws IOException {
++        if (!GameLibrary.active(c).equals("kanto") && !GameLibrary.active(c).equals("hoenn")) return;
++        snapshot(GameInstaller.saveDir(c),root(c));
++    }
++    static void snapshot(File saves,File root) throws IOException {
++        File[] files=saves.listFiles(f->f.isFile() && SaveFiles.isSave(f.getName()));
++        if(files==null || files.length==0)return;
++        if(files.length>256)throw new IOException("Too many save files to snapshot safely");
++        Arrays.sort(files,Comparator.comparing(File::getName));
++        String digest=digest(files);
++        File[] previous=list(root);
++        for(File p:previous)if(Util.readText(new File(p,".sha256")).trim().equals(digest))return;
++        if(!root.isDirectory() && !root.mkdirs())throw new IOException("Cannot create save backup directory");
++        File stage=new File(root,".stage-"+UUID.randomUUID());
++        if(!stage.mkdir())throw new IOException("Cannot stage save backup");
++        try {
++            File[] copies=new File[files.length];
++            for(int i=0;i<files.length;i++) { copies[i]=new File(stage,files[i].getName());SaveFiles.atomicCopy(files[i],copies[i]); }
++            if(!digest.equals(digest(copies)))throw new IOException("Save changed during backup; snapshot was not activated");
++            Util.writeText(new File(stage,".sha256"),digest+"\n");
++            long stamp=System.currentTimeMillis();
++            if(previous.length>0)stamp=Math.max(stamp,Long.parseLong(previous[0].getName().substring(7,20))+1);
++            File dest=new File(root,"backup-"+stamp+"-"+UUID.randomUUID().toString().replace("-", "").substring(0,12));
++            if(!stage.renameTo(dest))throw new IOException("Cannot activate save backup");
++            File[] all=list(root);
++            // Only this feature's validated snapshot folders are eligible for retention.
++            for(int i=10;i<all.length;i++)Util.deleteRecursive(all[i]);
++        } finally { if(stage.exists())Util.deleteRecursive(stage); }
++    }
++    private static String digest(File[] files) throws IOException {
++        try {
++            MessageDigest hash=MessageDigest.getInstance("SHA-256");long total=0;
++            for(File f:files) {
++                File canonical=f.getCanonicalFile();
++                if(!canonical.getParentFile().equals(f.getParentFile().getCanonicalFile()) || !canonical.getName().equals(f.getName()))
++                    throw new IOException("Save symbolic links are not supported");
++                total+=f.length();if(total>256L*1024*1024)throw new IOException("Save backup exceeds 256 MiB");
++                hash.update(f.getName().getBytes(StandardCharsets.UTF_8));hash.update((byte)0);
++                hash.update(Long.toString(f.length()).getBytes(StandardCharsets.US_ASCII));hash.update((byte)0);
++                try(InputStream in=new FileInputStream(f)) { byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)hash.update(b,0,n); }
++            }
++            StringBuilder result=new StringBuilder();for(byte b:hash.digest())result.append(String.format(Locale.ROOT,"%02x",b&255));return result.toString();
++        } catch(NoSuchAlgorithmException e) { throw new IOException(e); }
++    }
++    static void restore(Context c, File chosen) throws IOException {
++        File canonical=chosen.getCanonicalFile();
++        if(!canonical.getParentFile().equals(root(c).getCanonicalFile()) || !Arrays.asList(list(c)).contains(chosen))throw new IOException("Unknown save backup");
++        File[] files=chosen.listFiles(f->f.isFile() && SaveFiles.isSave(f.getName()));
++        if(files==null || files.length==0)throw new IOException("Empty save backup");
++        Arrays.sort(files,Comparator.comparing(File::getName));
++        if(!Util.readText(new File(chosen,".sha256")).trim().equals(digest(files)))throw new IOException("Backup checksum mismatch; saves were not changed");
++        File target=GameInstaller.saveDir(c);
++        // This backup is retained outside the rotation, including all current files.
++        File stage=new File(root(c),".restore-"+UUID.randomUUID());
++        if(!stage.mkdirs())throw new IOException("Cannot stage restore");
++        try {
++            for(File f:files)SaveFiles.atomicCopy(f,new File(stage,f.getName()));
++            SaveFiles.restore(stage,target,new File(root(c),"before-restore-"+System.currentTimeMillis()));
++        } finally { Util.deleteRecursive(stage); }
++    }
++}
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java
+index 6bdc025..841cddb 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java
+@@ -18,6 +18,23 @@ final class SaveFiles {
+         return false;
+     }
+ 
++    static boolean canSeed(File source, File target) throws IOException {
++        File[] children=source.listFiles();if(children==null)return !source.exists();
++        for(File child:children) if(child.isFile() && isSave(child.getName())) {
++            File existing=new File(target,child.getName());
++            if(existing.exists() && (!existing.isFile() || !same(child,existing)))return false;
++        }
++        return true;
++    }
++
++    static boolean same(File a, File b) throws IOException {
++        if(a.length()!=b.length())return false;
++        try(InputStream x=new BufferedInputStream(new FileInputStream(a));InputStream y=new BufferedInputStream(new FileInputStream(b))) {
++            int n;while((n=x.read())!=-1)if(n!=y.read())return false;
++            return y.read()==-1;
++        }
++    }
++
+     /** Adopt old game-folder saves without replacing an edition's current saves. */
+     static void seed(File source, File target) throws IOException {
+         if (source.getCanonicalFile().equals(target.getCanonicalFile())) return;
+diff --git a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/StartupReport.java b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/StartupReport.java
+index df90c30..36d94d4 100644
+--- a/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/StartupReport.java
++++ b/app/src/main/java/io/github/afsenovilla/ashdroid/launcher/StartupReport.java
+@@ -24,8 +24,44 @@ public final class StartupReport {
+         return new File(c.getFilesDir(), previous ? "pfd-startup-previous.txt" : "pfd-startup-current.txt");
+     }
+ 
+-    public static void begin(Context c, File game) {
++    /** Begin before touching removable storage, so preparation failures have a report too. */
++    public static String prepare(Context c, boolean safe) throws IOException {
++        String token = java.util.UUID.randomUUID().toString();
++        File current = file(c, false);
++        if (current.exists() && !current.renameTo(file(c, true))) throw new IOException("Cannot rotate startup report");
++        Util.writeText(current, "PokéFusionDS " + BuildConfig.VERSION_NAME + "  " + BuildConfig.BUILD_COMMIT
++            + "\nStarted UTC millis " + System.currentTimeMillis() + "\nAttempt " + token
++            + "\nSafe launch " + safe + "\n");
++        mark(c, "launch preparation begin");
++        return token;
++    }
++
++    public static void failure(Context c, String stage, Throwable error) {
++        java.io.StringWriter trace = new java.io.StringWriter();
++        error.printStackTrace(new java.io.PrintWriter(trace));
++        String detail = trace.toString();
++        mark(c, "LAUNCH FAILED " + stage + "\n" + detail.substring(0, Math.min(12000, detail.length())));
++    }
++
++    public static void captureJavaCrashes(Context c) {
++        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
++        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
++            failure(c, "Java thread " + thread.getName(), error);
++            if (previous != null) previous.uncaughtException(thread, error);
++            else { android.os.Process.killProcess(android.os.Process.myPid()); System.exit(10); }
++        });
++    }
++
++    public static void begin(Context c, File game, String attempt) {
+         try {
++            File current = file(c, false);
++            String preparation = current.isFile() ? Util.readText(current) : "";
++            if (attempt == null || !preparation.contains("\nAttempt " + attempt + "\n")) {
++                prepare(c, false);
++                preparation = Util.readText(current);
++            }
++            Os.setenv("PFD_SESSION_LOG", current.getPath(), true);
++            mark(c, "Android game process begin");
+             try {
+                 File indexDir = new File(c.getCacheDir(), "game-path-index");
+                 if (!indexDir.isDirectory() && !indexDir.mkdirs()) throw new IOException("Cannot create resource index cache");
+@@ -34,14 +70,10 @@ public final class StartupReport {
+                 Os.unsetenv("PFD_PATH_CACHE");
+                 Log.w("PokeFusionDS", "Resource index cache unavailable; using live scan", cacheFailure);
+             }
+-            File current = file(c, false);
+-            if (current.isFile()) Os.rename(current.getPath(), file(c, true).getPath());
+             ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+             ((ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
+             StringBuilder report = new StringBuilder();
+-            report.append("PokéFusionDS ").append(BuildConfig.VERSION_NAME).append("  ").append(BuildConfig.BUILD_COMMIT)
+-                .append("\nStarted UTC millis ").append(System.currentTimeMillis())
+-                .append("\nPID ").append(android.os.Process.myPid())
++            report.append(preparation).append("\nPID ").append(android.os.Process.myPid())
+                 .append("\nDevice ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                 .append("\nAndroid ").append(Build.VERSION.RELEASE).append(" / ").append(Build.SUPPORTED_ABIS[0])
+                 .append("\nAvailable memory MiB ").append(memory.availMem >> 20)
+@@ -66,6 +98,7 @@ public final class StartupReport {
+             Os.setenv("PFD_SESSION_LOG", current.getPath(), true);
+         } catch (Exception failure) {
+             Log.w("PokeFusionDS", "Startup journal unavailable", failure);
++            failure(c, "startup metadata", failure);
+         }
+     }
+ 
+@@ -79,17 +112,25 @@ public final class StartupReport {
+         File session = file(c, previous);
+         if (!session.isFile()) return "No recorded game launch.";
+         String report = Util.readText(session);
+-        if (Build.VERSION.SDK_INT >= 30) {
++        if (Build.VERSION.SDK_INT >= 30) try {
+             ActivityManager am = (ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
+             for (ApplicationExitInfo exit : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 16)) {
+                 if (report.contains("\nPID " + exit.getPid() + "\n") && exit.getTimestamp() >= started(report)
+                         && (c.getPackageName()+":game").equals(exit.getProcessName())) {
+                     report += "\nAndroid exit reason " + exit.getReason() + ", status " + exit.getStatus()
+                         + (exit.getReason()==ApplicationExitInfo.REASON_CRASH_NATIVE ? " (native crash)" : "");
++                    if (exit.getDescription() != null) report += "\n" + exit.getDescription();
++                    if (exit.getReason()==ApplicationExitInfo.REASON_CRASH_NATIVE || exit.getReason()==ApplicationExitInfo.REASON_CRASH) {
++                        try (java.io.InputStream trace = exit.getTraceInputStream()) {
++                            if (trace != null) {
++                                report += "\n" + NativeCrashTrace.read(trace);
++                            }
++                        } catch (IOException unavailable) { report += "\nNative trace unavailable: " + unavailable.getMessage(); }
++                    }
+                     break;
+                 }
+             }
+-        }
++        } catch (RuntimeException unavailable) { report += "\nAndroid exit history unavailable: " + unavailable.getClass().getSimpleName(); }
+         java.util.regex.Matcher stamps = java.util.regex.Pattern.compile("(?m)^(\\d+) PFD024: (.+)$").matcher(report);
+         long start = -1;
+         while (stamps.find()) {
+diff --git a/app/src/main/java/org/libsdl/app/FusionPanel.java b/app/src/main/java/org/libsdl/app/FusionPanel.java
+index 6744747..d169e4e 100644
+--- a/app/src/main/java/org/libsdl/app/FusionPanel.java
++++ b/app/src/main/java/org/libsdl/app/FusionPanel.java
+@@ -44,7 +44,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
+     }
+ 
+     public static void attach(Activity activity) {
+-        if (!io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
++        if (activity.getIntent().getBooleanExtra("pfd-safe",false) || !io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.enabled(activity)) return;
+         if (active != null && active.activity != activity) detach();
+         if (active == null) active = new FusionPanel(activity);
+         else { active.stopped = false; active.refresh(); }
+diff --git a/app/src/main/java/org/libsdl/app/PfdRuntime.java b/app/src/main/java/org/libsdl/app/PfdRuntime.java
+index 44e1215..596037f 100644
+--- a/app/src/main/java/org/libsdl/app/PfdRuntime.java
++++ b/app/src/main/java/org/libsdl/app/PfdRuntime.java
+@@ -23,7 +23,7 @@ public final class PfdRuntime {
+ 
+   public static synchronized void begin(Context c) {
+     preferences = c.getSharedPreferences("pfd-runtime-" + GameLibrary.active(c), 0);
+-    speedAvailable = io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.status(c).contains("Speed: installed");
++    speedAvailable = !"1".equals(android.system.Os.getenv("PFD_SAFE_LAUNCH")) && io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.status(c).contains("Speed: installed");
+     speed = speedAvailable ? validSpeed(preferences.getInt("speed", 100)) : 100;
+     fit = preferences.getInt("fit", 0) == 1 ? 1 : 0;
+     configure();
+diff --git a/app/src/main/java/org/libsdl/app/SDLActivity.java b/app/src/main/java/org/libsdl/app/SDLActivity.java
+index a00baf4..48b42d7 100644
+--- a/app/src/main/java/org/libsdl/app/SDLActivity.java
++++ b/app/src/main/java/org/libsdl/app/SDLActivity.java
+@@ -360,7 +360,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
+         if (mBrokenLibraries) {
+             mSingleton = this;
+             AlertDialog.Builder dlgAlert  = new AlertDialog.Builder(this);
+-            dlgAlert.setMessage("An error occurred while trying to start the application. Please try again and/or reinstall."
++            io.github.afsenovilla.ashdroid.launcher.StartupReport.mark(this, "LAUNCH FAILED SDL: " + errorMsgBrokenLib);
++            dlgAlert.setMessage("The game runtime could not start. Your installation and saves have been kept. Copy Runtime diagnostics from the launcher."
+                   + System.getProperty("line.separator")
+                   + System.getProperty("line.separator")
+                   + "Error: " + errorMsgBrokenLib);
+diff --git a/app/src/test/java/io/github/afsenovilla/ashdroid/launcher/RecoveryTest.java b/app/src/test/java/io/github/afsenovilla/ashdroid/launcher/RecoveryTest.java
+new file mode 100644
+index 0000000..7548882
+--- /dev/null
++++ b/app/src/test/java/io/github/afsenovilla/ashdroid/launcher/RecoveryTest.java
+@@ -0,0 +1,78 @@
++package io.github.afsenovilla.ashdroid.launcher;
++
++import android.content.Context;
++import java.io.*;
++import java.nio.file.*;
++import org.junit.*;
++import org.junit.runner.RunWith;
++import org.robolectric.*;
++import org.robolectric.annotation.Config;
++import static org.junit.Assert.*;
++
++@RunWith(RobolectricTestRunner.class)
++@Config(sdk=33)
++public class RecoveryTest {
++    Context c; File root,game;
++    @Before public void setup() throws Exception {
++        c=RuntimeEnvironment.getApplication();c.getSharedPreferences("pfd-storage",0).edit().clear().commit();
++        root=Files.createTempDirectory("pfd-recovery").toFile();game=new File(root,"kanto/game");
++        new File(game,"Data").mkdirs();new File(game,"Graphics").mkdirs();new File(game,"Audio").mkdirs();
++        put(new File(game,"Game.ini"),"[Game]\nTitle=infinitefusion\n");put(new File(game,"Data/Scripts.rxdata"),"script archive fixture");
++        GameLibrary.select(c,"kanto");
++        File old=new File(GameLibrary.root(c),"saves");if(old.exists())Util.deleteRecursive(old);
++        GameLibrary.link(c,GameLibrary.Game.KANTO,game);
++    }
++    static void put(File f,String text)throws Exception{f.getParentFile().mkdirs();Files.write(f.toPath(),text.getBytes("UTF-8"));}
++    @Test public void linkedManagedLayoutRediscoversSiblingSaves() throws Exception {
++        File save=new File(root,"kanto/saves/Game.rxdata");put(save,"external-progress");
++        GameInstaller.prepareSaves(c);assertEquals(save.getParentFile().getCanonicalFile(),GameInstaller.saveDir(c).getCanonicalFile());
++        c.getSharedPreferences("pfd-storage",0).edit().clear().commit();
++        GameLibrary.link(c,GameLibrary.Game.KANTO,game);
++        assertEquals("external-progress",Util.readText(new File(GameInstaller.saveDir(c),"Game.rxdata")));
++    }
++    @Test public void privateProgressIsCopiedAndRetained()throws Exception {
++        File old=new File(GameLibrary.root(c),"saves/Game.rxdata");put(old,"private-progress");
++        GameInstaller.prepareSaves(c);
++        assertEquals("private-progress",Util.readText(new File(GameInstaller.saveDir(c),"Game.rxdata")));
++        assertEquals(new File(root,"kanto/saves").getCanonicalFile(),GameInstaller.saveDir(c).getCanonicalFile());
++        assertTrue(old.isFile());
++    }
++    @Test public void differentExistingSavesAreNeverAutomaticallyReplaced()throws Exception {
++        File old=new File(GameLibrary.root(c),"saves/Game.rxdata"),external=new File(root,"kanto/saves/Game.rxdata");
++        put(old,"current-private");put(external,"different-external");GameInstaller.prepareSaves(c);
++        assertEquals(old.getParentFile().getCanonicalFile(),GameInstaller.saveDir(c).getCanonicalFile());
++        assertEquals("different-external",Util.readText(external));assertEquals("current-private",Util.readText(old));
++    }
++    @Test public void snapshotsDeduplicateAndRestoreWithCollisionBackup()throws Exception {
++        GameInstaller.prepareSaves(c);File save=new File(GameInstaller.saveDir(c),"Game.rxdata");put(save,"first");
++        SaveBackups.snapshot(c);File[] backups=SaveBackups.list(c);assertEquals(1,backups.length);
++        SaveBackups.snapshot(c);assertEquals(1,SaveBackups.list(c).length);
++        put(save,"second");put(new File(GameInstaller.saveDir(c),"Other.rxdata"),"keep-other");
++        SaveBackups.restore(c,backups[0]);assertEquals("first",Util.readText(save));
++        assertEquals("keep-other",Util.readText(new File(GameInstaller.saveDir(c),"Other.rxdata")));
++        File[] saved=SaveBackups.root(c).listFiles(f->f.getName().startsWith("before-restore-"));
++        assertEquals("second",Util.readText(new File(saved[0],"Game.rxdata")));
++    }
++    @Test public void corruptSnapshotCannotReplaceProgress()throws Exception {
++        GameInstaller.prepareSaves(c);File save=new File(GameInstaller.saveDir(c),"Game.rxdata");put(save,"first");SaveBackups.snapshot(c);
++        File backup=SaveBackups.list(c)[0];put(new File(backup,"Game.rxdata"),"tampered");put(save,"current");
++        try{SaveBackups.restore(c,backup);fail();}catch(IOException expected){}
++        assertEquals("current",Util.readText(save));
++    }
++    @Test public void snapshotRetentionLeavesPrimaryAndUnrelatedFoldersAlone()throws Exception {
++        GameInstaller.prepareSaves(c);File save=new File(GameInstaller.saveDir(c),"Game.rxdata");
++        File unrelated=new File(SaveBackups.root(c),"my-folder/Game.rxdata");put(unrelated,"keep");
++        for(int i=0;i<13;i++){put(save,"version-"+i);SaveBackups.snapshot(c);}
++        assertEquals(10,SaveBackups.list(c).length);assertEquals("keep",Util.readText(unrelated));assertEquals("version-12",Util.readText(save));
++    }
++    @Test public void prepExceptionIsRecordedBeforeNativeActivity()throws Exception {
++        String token=StartupReport.prepare(c,false);StartupReport.failure(c,"test preparation",new SecurityException("fixture permission"));
++        String report=StartupReport.read(c,false);assertTrue(report.contains("Attempt "+token));assertTrue(report.contains("SecurityException: fixture permission"));
++        StartupReport.prepare(c,true);assertTrue(StartupReport.read(c,true).contains("test preparation"));assertTrue(StartupReport.read(c,false).contains("Safe launch true"));
++    }
++    @Test public void failedBackupDoesNotChangePrimary()throws Exception {
++        File saves=new File(root,"test-saves");put(new File(saves,"Game.rxdata"),"keep");File bad=new File(root,"blocked");put(bad,"file");
++        try{SaveBackups.snapshot(saves,bad);fail();}catch(IOException expected){}
++        assertEquals("keep",Util.readText(new File(saves,"Game.rxdata")));
++    }
++}
+diff --git a/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java b/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
+index 9972fe6..5f2096b 100644
+--- a/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
++++ b/app/src/test/java/org/libsdl/app/FusionSceneBridgeTest.java
+@@ -160,4 +160,12 @@ public class FusionSceneBridgeTest {
+     for (int i = 0; i < paths.length; i++) assertEquals(originals[i], read(script(i)));
+   }
+ 
++  @Test public void safeLaunchRestoresScriptsWithoutChangingDsPreference() throws Exception {
++    FusionSceneBridge.prepare(context);
++    FusionSceneBridge.prepare(context,false);
++    assertTrue(FusionSceneBridge.enabled(context));
++    for(int i=0;i<paths.length;i++)assertEquals(originals[i],read(script(i)));
++    FusionSceneBridge.prepare(context);
++    assertTrue(read(script(0)).contains("# PFD_SCENE_030"));
++  }
+ }
+diff --git a/ci/test-ds.sh b/ci/test-ds.sh
+index 94a89d0..337c23c 100644
+--- a/ci/test-ds.sh
++++ b/ci/test-ds.sh
+@@ -11,6 +11,7 @@ javac -d "$work" app/src/main/java/org/libsdl/app/BattleDetails.java app/src/mai
+ java -cp "$work" org.libsdl.app.DsBridgeTest
+ javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
+ java -cp "$work" RenderPolicyTest
++bash ci/test-save-files.sh
+ ruby -c app/src/main/assets/pfd_bridge.rb
+ for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
+ if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi
+diff --git a/ci/test-save-files.sh b/ci/test-save-files.sh
+index aeab429..080ae01 100644
+--- a/ci/test-save-files.sh
++++ b/ci/test-save-files.sh
+@@ -6,3 +6,6 @@ trap 'rm -rf "$work"' EXIT
+ source_file=app/src/main/java/io/github/afsenovilla/ashdroid/launcher/SaveFiles.java
+ javac -d "$work" "$source_file" ci/tests/SaveFilesTest.java
+ java -cp "$work" io.github.afsenovilla.ashdroid.launcher.SaveFilesTest
++
++javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/NativeCrashTrace.java ci/tests/NativeCrashTraceTest.java
++java -cp "$work" io.github.afsenovilla.ashdroid.launcher.NativeCrashTraceTest
+diff --git a/ci/tests/NativeCrashTraceTest.java b/ci/tests/NativeCrashTraceTest.java
+new file mode 100644
+index 0000000..3246dde
+--- /dev/null
++++ b/ci/tests/NativeCrashTraceTest.java
+@@ -0,0 +1,22 @@
++package io.github.afsenovilla.ashdroid.launcher;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++public class NativeCrashTraceTest {
++    static byte[] join(byte[]...data)throws IOException { ByteArrayOutputStream out=new ByteArrayOutputStream();for(byte[] d:data)out.write(d);return out.toByteArray(); }
++    static byte[] v(long x){ByteArrayOutputStream o=new ByteArrayOutputStream();while((x&~127L)!=0){o.write((int)x&127|128);x>>>=7;}o.write((int)x);return o.toByteArray();}
++    static byte[] number(int f,long x)throws IOException{return join(v(f<<3),v(x));}
++    static byte[] field(int f,byte[] value)throws IOException{return join(v(f<<3|2),v(value.length),value);}
++    static byte[] str(int f,String s)throws IOException{return field(f,s.getBytes(StandardCharsets.UTF_8));}
++    static void check(boolean b){if(!b)throw new AssertionError();}
++    public static void main(String[] args)throws Exception {
++        byte[] frame=join(number(1,0xabc123),str(4,"rb_gc_mark"),number(5,42),str(6,"/data/app/lib/arm64/libruby.so"),str(8,"build123"));
++        byte[] thread=join(number(1,42),str(2,"rgss"),field(4,frame),str(5,"SECRET MEMORY BYTES"),str(7,"UNRELATED NOTE"));
++        byte[] entry=join(number(1,42),field(2,thread));
++        byte[] data=join(number(6,42),field(10,join(str(2,"SIGSEGV"),str(4,"SEGV_MAPERR"),number(9,1234))),field(16,entry),str(18,"SECRET LOGS"));
++        String text=NativeCrashTrace.read(new ByteArrayInputStream(data));
++        check(text.contains("SIGSEGV / SEGV_MAPERR fault 0x4d2"));check(text.contains("Thread rgss"));check(text.contains("0000000000abc123"));check(text.contains("rb_gc_mark+42"));check(text.contains("build123"));check(!text.contains("SECRET")&&!text.contains("UNRELATED"));
++        try{NativeCrashTrace.read(new ByteArrayInputStream(new byte[]{(byte)0x82,1,(byte)0xff,1}));throw new AssertionError();}catch(IOException expected){}
++        try{NativeCrashTrace.read(new ByteArrayInputStream(new byte[]{(byte)0x80,(byte)0x80,(byte)0x80}));throw new AssertionError();}catch(IOException expected){}
++        System.out.println("Native crash trace: 8 checks passed");
++    }
++}
+diff --git a/ci/tests/render/bitmap_pixels.cpp b/ci/tests/render/bitmap_pixels.cpp
+index 684e8a1..201ed98 100644
+--- a/ci/tests/render/bitmap_pixels.cpp
++++ b/ci/tests/render/bitmap_pixels.cpp
+@@ -7,6 +7,7 @@
+ #include <cstring>
+ #include <memory>
+ #include "bitmap.h"
++#include "exception.h"
+ #include "font.h"
+ #include "graphics.h"
+ #include "config.h"
+@@ -30,6 +31,7 @@ unsigned int eglMakeCurrent(void *, void *, void *, void *);
+ void *SDL_GL_GetProcAddress(const char *name) { return eglGetProcAddress(name); }
+ }
+ static const char *fontPath;
++static bool failFont=false;
+ Config::Config():defScreenW(256),defScreenH(256),solidFonts(false),subImageFix(false),textUploadFix(false),maxTextureSize(0){}
+ SyncPoint::Util::Util():mut(SDL_CreateMutex()),cond(SDL_CreateCond()){}
+ SyncPoint::Util::~Util(){SDL_DestroyCond(cond);SDL_DestroyMutex(mut);}
+@@ -43,7 +45,7 @@ Font::Font(const std::vector<std::string> *, int size):p(new FontPrivate) {
+     if(!p->font) { fprintf(stderr,"font: %s\n",TTF_GetError()); exit(2); }
+ }
+ Font::~Font(){ TTF_CloseFont(p->font); delete p; }
+-_TTF_Font *Font::getSdlFont(){return p->font;}
++_TTF_Font *Font::getSdlFont(){if(failFont)throw Exception(Exception::SDLError,"fixture font failure");return p->font;}
+ Color &Font::getColor() const{return p->color;}
+ Color &Font::getOutColor() const{return p->outline;}
+ bool Font::getShadow() const{return false;}
+@@ -125,6 +127,14 @@ static bool pixel(Bitmap &b,int x,int y,int r,int g,int blue,int a){
+ }
+ static void tests(){
+     expect(Bitmap::checkRenderer(),"startup probe verifies clear, alpha and text on current backend");
++    TEXFBO saved; TEXFBO::init(saved); TEXFBO::allocEmpty(saved,8,8); TEXFBO::linkFBO(saved); FBO::bind(saved.fbo);
++    glState.scissorTest.set(true); glState.scissorBox.set(IntRect(1,1,3,3));
++    failFont=true;bool threw=false;try{Bitmap::checkRenderer();}catch(const Exception &){threw=true;}failFont=false;
++    GLint bound=0;gl.GetIntegerv(GL_FRAMEBUFFER_BINDING,&bound);
++    expect(threw,"diagnostic probe propagates font failure");
++    expect(bound==(GLint)saved.fbo.gl,"probe restores framebuffer after a font exception");
++    expect(glState.scissorTest.get() && glState.scissorBox.get()==IntRect(1,1,3,3),"probe restores clipping after a font exception");
++    glState.scissorTest.set(false);FBO::unbind();TEXFBO::fini(saved);
+     Bitmap b(128,96); b.fillRect(0,0,128,96,Vec4(1,0,0,1)); b.clear();
+     expect(pixel(b,100,70,0,0,0,0),"full clear removes old pixels");
+     b.fillRect(0,0,128,96,Vec4(1,0,0,1));
+diff --git a/docs/RECOVERY-0.3.1.md b/docs/RECOVERY-0.3.1.md
+new file mode 100644
+index 0000000..023e97d
+--- /dev/null
++++ b/docs/RECOVERY-0.3.1.md
+@@ -0,0 +1,35 @@
++# PokéFusionDS 0.3.1 recovery build
++
++This is a boot investigation and save safety release. It does not claim to finish the larger companion feature update or prove that the game is stable on AYN Thor.
++
++## Device evidence
++
++The user's 0.3.0 report (build 59d0cbb26cc2d13938394a19a121566579622b26) shows successful SDL, Adreno/OpenGL, OpenAL, cached filesystem, Ruby initialization, JNI and HTTPLite registration. The renderer probe passed. Android then recorded a native crash: reason 5, signal/status 11. The last marker was `HTTP bindings ready`, before `native bindings ready` and `game scripts begin`.
++
++This places the observed crash in the remaining native binding bootstrap, before the user's Ruby scripts and DS adapters execute. It does not prove that HTTP caused it. FluidSynth, sprite downloads and game pre-rendering are not supported explanations for this particular report. The exact faulting instruction requires a native backtrace.
++
++## Changes
++
++- Request an explicit 8 MiB stack for the RGSS/Ruby native thread; record the actual Android stack capacity. This is a mitigation for variable native thread defaults, not a proven root cause.
++- Move the GPU/font self-test off normal startup. The actual rendering fixes remain. The self-test stays in CI and can be requested with `PFD_RENDER_PROBE=1`. Its framebuffer is now restored even when font setup throws.
++- Add markers around Kernel, embedded RPG module, System, configuration and Zlib binding stages after HTTP.
++- Decode Android's protobuf native tombstone into the crash signal, fault address and crashing thread's symbol/PC/build-ID frames. Do not export raw memory, log buffers, environment or unrelated threads. Read current AND previous reports, including an existing 0.3.0 crash when Android still has its trace.
++- Start the journal before launch preparation. Record preparation exceptions, Java crashes and display dispatch failures. Avoid a second null-layout crash after SDL has already detected a missing/incompatible library. Show a failed-launch notice once.
++- Add a one-attempt safe launch that restores original scripts. The user's DS preference is retained, and the next normal launch installs the adapters again.
++- Linked microSD installations use persistent saves beside a managed `kanto/game` or `hoenn/game` folder. Arbitrary linked folders use `.pokefusionds/<edition>/saves` inside that game folder. Existing private saves are copied when no conflicting save exists; originals stay intact. If both locations contain different versions of the same slot, the current location remains active and both copies are kept. Export before uninstalling in this case.
++- Before Play, create a checksum-validated snapshot of changed save files; retain the newest ten different snapshots. Unchanged content reuses an existing snapshot. Restore validates the snapshot and backs up current matching slots before replacement. Restore is blocked while the game runs and requires a confirmation.
++- Retain native symbols as CI artifacts for offline symbolication.
++
++## Test on Thor
++
++1. Install `PokeFusionDS-0.3.1.apk` over 0.3.0. Do not uninstall. The package and release certificate remain the same.
++2. Before pressing Play, open **Runtime diagnostics & DS mode → Copy current report**. This version can decode the previous 0.3.0 native trace if Android retained it; send that report.
++3. Press Play once with the existing linked folder. If it closes, copy the new current report. It should name the narrower stage and include a native backtrace when Android supplies one.
++4. A single safe-launch attempt is available from diagnostics or the failed-launch notice. It is not expected to fix a crash proven to occur before game scripts, but isolates later adapter failures.
++5. Check the reported save path before relying on it. Snapshot restore is under **Runtime diagnostics & DS mode → Restore automatic save backup**.
++
++## Verification limits and remaining work
++
++Cloud checks cover source compilation, real bitmap/GLES pixel operations, adapter fixtures, save copying/migration/snapshot/restore and bounded native-trace parsing. They do not run the full user game on an Adreno 740 or emulate two Thor displays. The native startup crash is **not yet verified fixed**.
++
++Existing animated touch UI, battle-stat opt-in, Back/Home navigation and native top-screen menus are retained. Expanded live summaries, PC/Dex/map/quests/fusion companion pages, scene-aware speeds, controller tab focus and the rest of the PokéDaisy-style feature list remain pending runtime recovery. No full-parity claim is made.
