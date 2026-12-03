@@ -108,6 +108,7 @@ public final class StartupReport {
         } catch (IOException e) { Log.w("PokeFusionDS", "Startup marker unavailable", e); }
     }
 
+    public static String current(Context c) throws IOException { return read(c,false); }
     static String read(Context c, boolean previous) throws IOException {
         File session = file(c, previous);
         if (!session.isFile()) return "No recorded game launch.";

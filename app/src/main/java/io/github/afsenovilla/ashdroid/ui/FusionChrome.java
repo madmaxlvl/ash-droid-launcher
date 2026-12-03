@@ -8,16 +8,16 @@ import android.view.View;
 
 /** Resolution-independent menu artwork: all paths, no character or background images. */
 public final class FusionChrome {
-    public static final int INK=0xffedf6ff, MINT=0xff66f2da, RED=0xffff617e, GOLD=0xffffd078, EDGE=0xff7f99b8;
+    public static final int INK=0xffedf6ff, MINT=0xff66f2da, RED=0xffff617e, GOLD=0xffffd078, EDGE=0xffbed3f4;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path(), segment=new Path();
     private final PathMeasure measure=new PathMeasure();
     private final Matrix matrix=new Matrix();
     private final RectF rect=new RectF();
-    private final LinearGradient face=new LinearGradient(0,0,0,1,new int[]{0xff2b3e5c,0xff15243d},null,Shader.TileMode.CLAMP);
-    private final LinearGradient focus=new LinearGradient(0,0,0,1,new int[]{0xff2b6172,0xff1a334f},null,Shader.TileMode.CLAMP);
+    private final LinearGradient face=new LinearGradient(0,0,0,1,new int[]{0xff4876c5,0xff2c4e9d},null,Shader.TileMode.CLAMP);
+    private final LinearGradient focus=new LinearGradient(0,0,0,1,new int[]{0xff5c79cd,0xff654eac},null,Shader.TileMode.CLAMP);
     private final LinearGradient muted=new LinearGradient(0,0,0,1,new int[]{0xff1a273d,0xff142037},null,Shader.TileMode.CLAMP);
-    private final LinearGradient space=new LinearGradient(0,0,1,1,new int[]{0xff091223,0xff142c43,0xff101729},null,Shader.TileMode.CLAMP);
+    private final LinearGradient space=new LinearGradient(0,0,1,1,new int[]{0xff173a79,0xff2866b1,0xff413b82},null,Shader.TileMode.CLAMP);
     private final RadialGradient glow=new RadialGradient(0,0,1,new int[]{0x3651cbbc,0x0051cbbc},null,Shader.TileMode.CLAMP);
     private final LinearGradient[] battleFaces={
         new LinearGradient(0,0,0,1,new int[]{0xffff7441,0xffe52c58,0xff9d165e},null,Shader.TileMode.CLAMP),
@@ -27,10 +27,8 @@ public final class FusionChrome {
     };
 
     private void shape(RectF r,float cut) {
-        cut=Math.min(cut,Math.min(r.width(),r.height())*.25f);path.reset();
-        path.moveTo(r.left+cut,r.top);path.lineTo(r.right-cut,r.top);path.lineTo(r.right,r.top+cut);
-        path.lineTo(r.right,r.bottom-cut);path.lineTo(r.right-cut,r.bottom);path.lineTo(r.left+cut,r.bottom);
-        path.lineTo(r.left,r.bottom-cut);path.lineTo(r.left,r.top+cut);path.close();
+        path.reset();float radius=Math.min(11,r.height()*.28f);
+        path.addRoundRect(r,radius,radius,Path.Direction.CW);
     }
     private void fill(Canvas c,int color) {p.setStyle(Paint.Style.FILL);p.setColor(color);p.setShader(null);c.drawPath(path,p);}
     private void stroke(Canvas c,int color,float width) {p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(width);p.setColor(color);p.setShader(null);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);}
@@ -39,25 +37,22 @@ public final class FusionChrome {
         p.setShader(gradient);p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);c.drawPath(path,p);p.setShader(null);
     }
     public void panel(Canvas c,RectF r,boolean active,boolean enabled,boolean down,int accent,long time) {
-        c.save();c.translate(0,3);shape(r,7);fill(c,0x88020712);c.restore();
-        shape(r,7);fill(c,enabled?0xff071324:0xff101a2c);
-        stroke(c,active?accent:0xff506684,active?1.5f:.8f);
-        rect.set(r);rect.inset(2,2);if(down)rect.top+=1.5f;shape(rect,5);shader(c,rect,!enabled?muted:active?focus:face);
-        stroke(c,active?0x774de8d3:0x274f749e,.7f);
-        p.setColor(enabled?0x587fa3cc:0x286080a0);p.setStrokeWidth(.7f);
-        c.drawLine(r.left+8,r.top+3,r.right-8,r.top+3,p);
-        // An inset corner and separate lower lip give a tactile, shaped face.
-        p.setColor(active?accent:0xff526b90);p.setStrokeWidth(1.2f);
-        c.drawLine(r.right-17,r.bottom-3,r.right-8,r.bottom-3,p);
-        c.drawLine(r.right-8,r.bottom-3,r.right-3,r.bottom-8,p);
-        if(active && enabled) {
-            p.setColor(accent);c.drawRoundRect(r.left+4,r.top+8,r.left+6,r.bottom-8,1,1,p);
-            if(UiMotion.enabled()) {
-                shape(r,7);measure.setPath(path,true);float length=measure.getLength();
-                float start=(time%2400)/2400f*length;segment.reset();measure.getSegment(start,Math.min(length,start+length*.16f),segment,true);
-                if(start+length*.16f>length)measure.getSegment(0,start+length*.16f-length,segment,true);
-                p.setColor(0xffd6fff7);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);c.drawPath(segment,p);p.setStyle(Paint.Style.FILL);
-            }
+        c.save();c.translate(0,down?1:4);shape(r,0);fill(c,0xff10234c);c.restore();
+        shape(r,0);fill(c,0xff10234c);stroke(c,0xff10234c,3.4f);
+        rect.set(r);rect.inset(2.2f,2.2f);if(down)rect.offset(0,1.8f);shape(rect,0);
+        shader(c,rect,!enabled?muted:active?focus:face);
+        if(enabled){p.setColor((accent&0x00ffffff)|0x22000000);c.drawPath(path,p);}
+        stroke(c,enabled?0xffd6ebff:0xff58709b,1.1f);
+        c.save();c.clipPath(path);p.setColor(enabled?0x28ffffff:0x08ffffff);
+        c.drawOval(r.left-8,r.top-r.height()*.45f,r.right+8,r.top+r.height()*.45f,p);
+        c.restore();
+        if(active&&enabled){shape(r,0);stroke(c,accent,2.4f);
+          p.setColor(0xfff8fbff);c.drawCircle(r.left+8,r.top+8,2,p);
+          if(UiMotion.enabled()){
+            shape(r,0);measure.setPath(path,true);float length=measure.getLength();
+            float start=(time%2400)/2400f*length;segment.reset();measure.getSegment(start,Math.min(length,start+length*.16f),segment,true);
+            p.setColor(0xfffcf6ce);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawPath(segment,p);p.setStyle(Paint.Style.FILL);
+          }
         }
     }
     private void battleShape(RectF r,String id) {
@@ -73,10 +68,10 @@ public final class FusionChrome {
     }
     public void battlePanel(Canvas c,RectF r,int color,boolean active,boolean enabled,boolean down,String crest,long time) {
         c.save();c.translate(0,3);battleShape(r,crest);fill(c,0xaa020916);c.restore();
-        battleShape(r,crest);fill(c,0xff091324);stroke(c,enabled?color:EDGE,active?2.1f:1.0f);
+        battleShape(r,crest);fill(c,0xff091324);stroke(c,0xff10234c,3.4f);
         rect.set(r);rect.inset(3,3);if(down)rect.top+=1.5f;battleShape(rect,crest);
         int index=crest.equals("FIGHT")?0:crest.equals("BAG")?1:crest.equals("POKEMON")?2:3;
-        shader(c,rect,enabled?battleFaces[index]:muted);stroke(c,enabled?0xaaffffff:0x336d87a3,.6f);
+        shader(c,rect,enabled?battleFaces[index]:muted);stroke(c,enabled?0xfff8eddd:0xff58709b,1.2f);
         c.save();c.clipPath(path);
         float tilt=UiMotion.enabled()?(float)Math.sin(time/2100.0)*4*UiMotion.amount():0;
         p.setColor(enabled?0x23ffffff:0x0affffff);path.reset();path.moveTo(r.left-20,r.bottom);path.lineTo(r.right-18+tilt,r.top);path.lineTo(r.right+10,r.top);path.lineTo(r.left+8+tilt,r.bottom);path.close();c.drawPath(path,p);
@@ -97,17 +92,17 @@ public final class FusionChrome {
         float drift=UiMotion.enabled()?(float)Math.sin(time/5000.0)*8*UiMotion.amount():0;
         matrix.setScale(w*.75f,w*.75f);matrix.postTranslate(w*.75f+drift,h*.23f);glow.setLocalMatrix(matrix);
         p.setColor(Color.WHITE);p.setShader(glow);c.drawRect(0,0,w,h,p);p.setShader(null);
-        // Broken orbital arcs and offset rails, never a flashing screen overlay.
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.6f);p.setColor(0x124cb4ca);
-        for(float x=-h;x<w;x+=28)c.drawLine(x,0,x+h,h,p);
-        float radius=Math.min(w,h)*.58f;rect.set(w*.78f-radius,h*.50f-radius,w*.78f+radius,h*.50f+radius);
-        p.setStrokeWidth(.9f);p.setColor(0x2355bdc7);c.drawArc(rect,-40+drift,210,false,p);
-        rect.inset(10,10);p.setColor(0x21496995);c.drawArc(rect,160-drift,155,false,p);
-        p.setStyle(Paint.Style.FILL);p.setColor(0x304acec7);
-        for(int i=0;i<7;i++) {
-            float x=(i*67+31)%(int)Math.max(1,w), y=(i*41+53)%(int)Math.max(1,h);
-            float offset=UiMotion.enabled()?(float)Math.sin(time/1800.0+i)*3*UiMotion.amount():0;
-            c.drawCircle(x,y+offset,i%3==0?1.1f:.65f,p);
+        // Comic-book circles and glints, rendered as paths instead of images.
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);p.setColor(0x305bdbef);
+        c.drawCircle(w*.8f,h*.47f,Math.min(w,h)*.6f+drift,p);
+        p.setStrokeWidth(1);p.setColor(0x24ffffff);c.drawCircle(w*.8f,h*.47f,Math.min(w,h)*.51f-drift,p);
+        p.setStyle(Paint.Style.FILL);
+        for(int i=0;i<18;i++){
+          float x=(i*67+31)%Math.max(1,w),y=(i*41+53)%Math.max(1,h);
+          float offset=UiMotion.enabled()?(float)Math.sin(time/2100.0+i)*2*UiMotion.amount():0;
+          p.setColor(i%3==0?0x40fff2b0:0x2154e7ed);
+          if(i%3==0){c.drawRoundRect(x-3,y+offset-.7f,x+3,y+offset+.7f,1,1,p);c.drawRoundRect(x-.7f,y+offset-3,x+.7f,y+offset+3,1,1,p);}
+          else c.drawCircle(x,y+offset,1.2f,p);
         }
     }
     /** Abstract, code-drawn crests. Real game sprites can still be used by the caller. */

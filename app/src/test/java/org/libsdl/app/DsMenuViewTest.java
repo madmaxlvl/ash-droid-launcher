@@ -70,7 +70,7 @@ public class DsMenuViewTest {
               "PLAYER|Trainer",
               "SAVE|Save",
               "OPTIONS|Options",
-              "MENU|More"
+              "MENU|Game Menu"
             }));
     draw(720, 480);
   }
@@ -166,7 +166,7 @@ public class DsMenuViewTest {
     Bitmap image=draw(720,480);
     assertFalse(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
     assertTrue(commands.isEmpty());
-    tap(360,450);draw(720,480); // Switch PAD: TOP to PAD: TOUCH.
+    tap(100,450);draw(720,480); // Switch PAD: TOP to PAD: TOUCH.
     assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
     // First touch-pad control is the ABC tab; physical handling cannot type twice.
     assertTrue(commands.isEmpty());
@@ -186,11 +186,17 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void pendingActionKeepsTheSelectionColorAndRuntimeControlsWork() {
+  public void pendingActionKeepsTheSelectionColorAndRuntimeControlsWork() throws Exception {
     field();
     view.runtimeSettings(100,0,true);draw(720,480);
-    tap(110,450);assertEquals("runtime-speed:",commands.get(0));commands.clear();
-    tap(620,450);assertEquals("runtime-fit:",commands.get(0));commands.clear();
+    tap(590,450);assertEquals("runtime-refresh:",commands.get(0));commands.clear();draw(720,480);
+    tap(360,150);Bitmap runtime=draw(720,480); // Runtime tab lives in Game Menu.
+    assertTrue(mint(runtime,250,145,258,160));assertFalse(mint(runtime,37,145,43,160));
+    tap(145,224);assertEquals("runtime-speed:",commands.get(0));commands.clear();
+    tap(575,224);assertEquals("runtime-fit:",commands.get(0));commands.clear();
+    save("game-menu-runtime-landscape.png",draw(1080,720));
+    save("game-menu-runtime-portrait.png",draw(720,1080));
+    draw(720,480);tap(360,395);draw(720,480);
     view.busy(true);draw(720,480);tap(140,138);assertTrue(commands.isEmpty());
     view.busy(false);draw(720,480);tap(140,138);assertEquals("open:POKEMON",commands.get(0));
   }
@@ -207,11 +213,39 @@ public class DsMenuViewTest {
     java.lang.reflect.Field open=DsMenuView.class.getDeclaredField("infoOpen");open.setAccessible(true);assertTrue(open.getBoolean(view));
     save("opponent-off-landscape.png",draw(1080,720));
     view.opponentDetails(true);save("opponent-on-landscape.png",draw(1080,720));
-    draw(720,480);tap(540,275);draw(720,480);assertTrue(commands.isEmpty()); // Next opponent stays local.
+    draw(720,480);tap(648,110);draw(720,480);assertTrue(commands.isEmpty()); // Next opponent stays local.
     java.lang.reflect.Field page=DsMenuView.class.getDeclaredField("opponentPage");page.setAccessible(true);assertEquals(1,page.getInt(view));
     tap(360,395);assertEquals(Collections.singletonList("stats-toggle:"),commands);commands.clear();
     draw(720,480);tap(50,40);assertFalse(open.getBoolean(view));assertTrue(commands.isEmpty());
     draw(720,480);tap(650,40);assertEquals(Collections.singletonList("home:"),commands);
+  }
+
+  @Test public void enemyMovesAndAbilityPagesNeverEmitGameplayCommands() throws Exception {
+    view.update(new DsMenuState("battle","123-52",new String[]{"0","Choose","0","Fight","Bag","Pokémon","Run",BattleDetails.MARKER,
+      "1\tENEMY\t19\t23\t53\tNONE\t71\t49\t83\t62\t46\tFIRE\tBlaze",
+      "A\t1\tPowers up Fire-type moves when HP is low.\tCharcoal\ttrue",
+      "M\t1\t0\tEmber\tFIRE\t7\t25\t40\t100\t1\t0\tMay burn the target."}));
+    view.opponentDetails(true);draw(720,480);tap(560,40);draw(720,480);
+    tap(350,150);save("enemy-moves.png",draw(1080,720));draw(720,480);tap(360,200);save("enemy-move-detail.png",draw(1080,720));
+    java.lang.reflect.Field selected=DsMenuView.class.getDeclaredField("moveDetail");selected.setAccessible(true);assertEquals(0,selected.getInt(view));
+    draw(720,480);tap(560,150);save("enemy-ability.png",draw(1080,720));assertTrue(commands.isEmpty());
+  }
+  @Test public void formerMoreTileOpensBottomGameMenuWithoutOpeningTheNativePauseMenu() throws Exception {
+    field();tap(350,355);draw(720,480);
+    assertEquals(Collections.singletonList("runtime-refresh:"),commands);
+    java.lang.reflect.Field menu=DsMenuView.class.getDeclaredField("gameMenu");menu.setAccessible(true);assertTrue(menu.getBoolean(view));
+  }
+  @Test public void gameMenuControllerBackAndExitNeedExplicitSelection() throws Exception {
+    field();tap(590,450);commands.clear();draw(720,480);
+    assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_START,0));assertTrue(commands.isEmpty());
+    assertTrue(view.controller(KeyEvent.KEYCODE_W,0));draw(720,480);
+    java.lang.reflect.Field tab=DsMenuView.class.getDeclaredField("toolsTab");tab.setAccessible(true);assertEquals(1,tab.getInt(view));
+    assertTrue(view.controller(KeyEvent.KEYCODE_Q,0));draw(720,480);assertEquals(0,tab.getInt(view));
+    assertTrue(view.controller(KeyEvent.KEYCODE_X,0));draw(720,480);assertTrue(commands.isEmpty());
+    tap(590,450);draw(720,480);tap(590,150);draw(720,480); // Help
+    tap(575,313);draw(720,480);assertFalse(commands.contains("runtime-exit:"));
+    tap(150,330);draw(720,480);assertFalse(commands.contains("runtime-exit:"));
+    tap(575,313);draw(720,480);tap(530,330);assertTrue(commands.contains("runtime-exit:"));
   }
 
   @Test
@@ -236,6 +270,9 @@ public class DsMenuViewTest {
     for(int i=0;i<24;i++) {save(String.format(Locale.ROOT,"motion/frame-%03d.png",i),draw(720,480));org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100));}
   }
 
+  private boolean mint(Bitmap image,int left,int top,int right,int bottom){
+    for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xff66f2da)return true;return false;
+  }
   @Test
   public void onlyOneHoveredOrGameSelectedFrameIsHighlighted() {
     field();
@@ -243,18 +280,18 @@ public class DsMenuViewTest {
     MotionEvent hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,140,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap first=draw(720,480);
-    assertEquals(0xff66f2da,first.getPixel(44,110));
-    assertNotEquals(0xff66f2da,first.getPixel(261,110));
+    assertTrue(mint(first,32,110,38,160));
+    assertFalse(mint(first,249,110,255,160));
     hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,350,138,0);
     view.onHoverEvent(hover);hover.recycle();
     Bitmap second=draw(720,480);
-    assertNotEquals(0xff66f2da,second.getPixel(44,110));
-    assertEquals(0xff66f2da,second.getPixel(261,110));
+    assertFalse(mint(second,32,110,38,160));
+    assertTrue(mint(second,249,110,255,160));
     view.update(new DsMenuState("menu","123-2",new String[]{"2","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));
     Bitmap actual=draw(720,480);
-    assertNotEquals(0xff66f2da,actual.getPixel(44,110));
-    assertNotEquals(0xff66f2da,actual.getPixel(261,110));
-    assertEquals(0xff66f2da,actual.getPixel(479,110));
+    assertFalse(mint(actual,32,110,38,160));
+    assertFalse(mint(actual,249,110,255,160));
+    assertTrue(mint(actual,467,110,473,160));
   }
 
   @Test
@@ -274,7 +311,7 @@ public class DsMenuViewTest {
   public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
     view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
     Bitmap initial = draw(720,480);
-    assertEquals(0xff66f2da, initial.getPixel(56,210));
+    assertTrue(mint(initial,44,210,50,230));
     tap(360,210);
     assertEquals(Collections.singletonList("choose:1"),commands);
     commands.clear();tap(360,395);assertTrue(commands.isEmpty());

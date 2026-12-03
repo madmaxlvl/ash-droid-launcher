@@ -24,25 +24,50 @@ module PFDBattle026
     end
   end
 
+  def pfd_detail_object(object, key)
+    object.public_send(key) if object && object.respond_to?(key)
+  rescue StandardError
+    nil
+  end
+
   def pfd_opponent_fields(index)
     return [] unless @battle && @battle.respond_to?(:battlers)
-    @battle.battlers.each_with_index.filter_map do |battler, position|
+    rows = []
+    count = 0
+    @battle.battlers.each_with_index do |battler, position|
       next unless battler && battler.respond_to?(:opposes?) && battler.opposes?(index)
       next if battler.respond_to?(:fainted?) && battler.fainted?
-      read = lambda do |key|
-        battler.respond_to?(key) ? PFDScene.safe(battler.public_send(key))[0, 120] : ''
+      break if count >= 3
+      count += 1
+      read = lambda do |object, key, limit = 120|
+        object && object.respond_to?(key) ? PFDScene.safe(object.public_send(key))[0, limit] : ''
       rescue StandardError
         ''
       end
       types = if battler.respond_to?(:pbTypes)
         battler.pbTypes.map { |type| defined?(GameData::Type) ? GameData::Type.get(type).name : type.to_s }.join(' / ')
       else
-        [read.call(:type1), read.call(:type2)].reject(&:empty?).uniq.join(' / ')
+        [read.call(battler, :type1), read.call(battler, :type2)].reject(&:empty?).uniq.join(' / ')
       end
-      [position.to_s, read.call(:name), read.call(:level), read.call(:hp), read.call(:totalhp),
-       read.call(:status), read.call(:attack), read.call(:defense), read.call(:spatk),
-       read.call(:spdef), read.call(:speed), PFDScene.safe(types), read.call(:abilityName)].join("\t")
-    end.first(3)
+      rows << [position.to_s, *[:name, :level, :hp, :totalhp, :status, :attack, :defense,
+        :spatk, :spdef, :speed].map { |key| read.call(battler, key) },
+        PFDScene.safe(types)[0, 120], read.call(battler, :abilityName)].join("\t")
+      ability = pfd_detail_object(battler, :ability)
+      rows << ['A', position, read.call(ability, :description, 240), read.call(battler, :itemName),
+        read.call(battler, :abilityActive?)].join("\t")
+      Array(pfd_detail_object(battler, :moves)).first(4).each_with_index do |move, slot|
+        next unless move && move.respond_to?(:id) && move.id && !read.call(move, :name).empty?
+        data = begin
+          defined?(GameData::Move) ? GameData::Move.try_get(move.id) : nil
+        rescue StandardError
+          nil
+        end
+        description = read.call(data, :description, 240)
+        rows << ['M', position, slot, *[:name, :type, :pp, :total_pp, :baseDamage, :accuracy,
+          :category, :priority].map { |key| read.call(move, key) }, description].join("\t")
+      end
+    end
+    rows
   rescue StandardError => error
     PFDScene.warn_once('opponent details', error)
     []

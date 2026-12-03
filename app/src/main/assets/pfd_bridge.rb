@@ -139,7 +139,7 @@ module PFDScene
       items << 'PLAYER|Trainer'
       items << 'SAVE|Save' unless scene.send(:pbInSafari?) || scene.send(:pbInBugContest?) || $game_system.save_disabled
       items << 'OPTIONS|Options'
-      items << 'MENU|More'
+      items << 'MENU|Game Menu'
       publish('field', @field, *items)
       actions(@field).each do |op, value|
         next unless op == 'open' && items.any? { |item| item.split('|', 2)[0] == value }

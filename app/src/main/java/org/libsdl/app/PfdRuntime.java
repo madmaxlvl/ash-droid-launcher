@@ -15,7 +15,7 @@ public final class PfdRuntime {
   private static Receiver receiver;
   private static String session = "", context = "";
   private static SharedPreferences preferences;
-  private static int speed = 100, fit;
+  private static int speed = 100, fit, boost = 200;
   private static boolean nativeReady, speedAvailable;
   private PfdRuntime() {}
 
@@ -24,6 +24,7 @@ public final class PfdRuntime {
   public static synchronized void begin(Context c) {
     preferences = c.getSharedPreferences("pfd-runtime-" + GameLibrary.active(c), 0);
     speedAvailable = !"1".equals(android.system.Os.getenv("PFD_SAFE_LAUNCH")) && io.github.afsenovilla.ashdroid.launcher.FusionSceneBridge.status(c).contains("Speed: installed");
+    boost = validSpeed(preferences.getInt("boost",preferences.getInt("speed",200)));if(boost==100)boost=200;
     speed = speedAvailable ? validSpeed(preferences.getInt("speed", 100)) : 100;
     fit = preferences.getInt("fit", 0) == 1 ? 1 : 0;
     configure();
@@ -35,6 +36,9 @@ public final class PfdRuntime {
   static int validSpeed(int value) { return value == 150 || value == 200 || value == 300 ? value : 100; }
   public static synchronized boolean speedAvailable() { return speedAvailable; }
   public static synchronized int speed() { return speed; }
+  public static synchronized int boost(){return boost;}
+  public static synchronized void toggleSpeed(){setSpeed(speed==100?boost:100);}
+  public static synchronized void cycleBoost(){boost=boost==150?200:boost==200?300:150;if(preferences!=null)preferences.edit().putInt("boost",boost).apply();if(speed!=100)setSpeed(boost);}
   public static synchronized int fit() { return fit; }
   public static synchronized void setSpeed(int value) {
     if (!speedAvailable) return;

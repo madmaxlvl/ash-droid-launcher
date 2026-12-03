@@ -11,6 +11,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import io.github.afsenovilla.ashdroid.ui.BattlePrefs;
+import io.github.afsenovilla.ashdroid.ui.UiMotion;
+import io.github.afsenovilla.ashdroid.ui.TouchPrefs;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Same view for every snapshot. Slow removable-media I/O never blocks Android's UI thread. */
@@ -20,6 +22,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   }
 
   private final File game;
+  private final Activity host;
   private final Context activityContext;
   private final DsMenuView view;
   private final NativeInput input;
@@ -44,7 +47,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
 
 
   FusionSceneSurface(Activity a, Context c, NativeInput input) {
-    this.input = input;
+    this.input = input;host=a;
     activityContext = a;
     game = GameInstaller.gameDir(a);
     view = new DsMenuView(c);
@@ -62,14 +65,8 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
               syncStats(displayed,true);return;
             }
             homeWanted=false;ui.removeCallbacks(homeTask);
-            if (op.equals("runtime-speed")) {
-              int current = PfdRuntime.speed();
-              PfdRuntime.setSpeed(current == 100 ? 150 : current == 150 ? 200 : current == 200 ? 300 : 100);
-              view.runtimeSettings(PfdRuntime.speed(), PfdRuntime.fit(), PfdRuntime.speedAvailable());
-            } else if (op.equals("runtime-fit")) {
-              PfdRuntime.setFit(1 - PfdRuntime.fit());
-              view.runtimeSettings(PfdRuntime.speed(), PfdRuntime.fit(), PfdRuntime.speedAvailable());
-            } else if (op.equals("input")) input.tap(arg);
+            if(op.startsWith("runtime-")){runtimeCommand(op);return;}
+            if (op.equals("input")) input.tap(arg);
             else send(op, arg);
           }
 
@@ -77,6 +74,37 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
             return cached(id);
           }
         });
+  }
+
+  private void refreshTools(){
+    android.media.AudioManager audio=(android.media.AudioManager)host.getSystemService(Context.AUDIO_SERVICE);
+    view.runtimeSettings(PfdRuntime.speed(),PfdRuntime.fit(),PfdRuntime.speedAvailable());
+    view.toolSettings(PfdRuntime.boost(),audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC),audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC),(host.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)!=0);
+  }
+  private void runtimeCommand(String op){
+    android.media.AudioManager audio=(android.media.AudioManager)host.getSystemService(Context.AUDIO_SERVICE);
+    switch(op){
+      case "runtime-speed":PfdRuntime.toggleSpeed();break;
+      case "runtime-boost":PfdRuntime.cycleBoost();break;
+      case "runtime-fit":PfdRuntime.setFit(1-PfdRuntime.fit());break;
+      case "runtime-motion":UiMotion.set(host,(UiMotion.read(host)+2)%3);break;
+      case "runtime-sound":TouchPrefs.toggle(host,"sound");break;
+      case "runtime-haptic":TouchPrefs.toggle(host,"haptic");break;
+      case "runtime-volume-up":audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.ADJUST_RAISE,0);break;
+      case "runtime-volume-down":audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.ADJUST_LOWER,0);break;
+      case "runtime-mute":audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.ADJUST_TOGGLE_MUTE,0);break;
+      case "runtime-awake":
+        boolean keep=(host.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)==0;
+        host.getSharedPreferences("pfd-touch-feedback",0).edit().putBoolean("awake",keep).apply();
+        if(keep)host.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else host.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);break;
+      case "runtime-diagnostics":if(worker!=null)worker.post(()->{
+        try{String report=StartupReport.current(host);ui.post(()->{((android.content.ClipboardManager)host.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("PokéFusionDS diagnostics",report));android.widget.Toast.makeText(host,"Diagnostic report copied",android.widget.Toast.LENGTH_SHORT).show();});}
+        catch(IOException e){ui.post(()->android.widget.Toast.makeText(host,"No current report available",android.widget.Toast.LENGTH_SHORT).show());}
+      });break;
+      case "runtime-exit":host.finish();return;
+      default:break;
+    }
+    refreshTools();
   }
 
   private final Runnable task =
@@ -102,6 +130,9 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
           : report;
       ui.post(() -> { if (running) view.diagnostics(detail); });
     });
+    android.content.SharedPreferences touch=host.getSharedPreferences("pfd-touch-feedback",0);
+    if(touch.contains("awake")){if(touch.getBoolean("awake",false))host.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else host.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+    refreshTools();
     worker.post(task);
   }
 

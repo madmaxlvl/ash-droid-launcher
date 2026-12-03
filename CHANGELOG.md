@@ -1,3 +1,13 @@
+## 0.3.3 — Cartoon Game Menu and expanded enemy details
+
+- Rename More to Game Menu and add a persistent bottom-screen entry with Play, Runtime and Help tabs. Consolidate Fill Screen and Speed Toggle there; add remembered boost, audio, feedback, motion, keep-awake and copy-report controls.
+- Add enemy Moves and Ability pages with actual PP, type, base power, accuracy, category, priority, descriptions, held item and ability-active state. Keep the opt-in setting, current-battler scope and native battle validators.
+- Restyle shared application surfaces with rounded cartoon frames, bold outlines, bright tinted faces, gloss, press depth and bounded motion. Add mapped controller navigation and explicit exit confirmation.
+- Preserve the 0.3.2 UTF-8 runtime correction, original top-screen menus, game/save paths, signing identity and reversible script backups. The owner confirmed 0.3.2 worked; new 0.3.3 features still require Thor confirmation.
+- Expand pinned Kanto/Hoenn API checks, opponent-data regressions, packet validation and Android interaction/render checks. Full PokéDaisy parity remains incomplete; see the feature matrix.
+
+See [0.3.3 controls, compatibility and Thor checks](docs/DS-0.3.3.md).
+
 ## 0.3.2 — Ruby Unicode-path startup recovery
 
 - Map the owner's 0.3.1 native backtrace to recursive `require`, path expansion and transcoder loading. Reproduce the failure with the exact pinned Ruby source: ASCII paths pass while `PokéFusionDS` overflows the stack.

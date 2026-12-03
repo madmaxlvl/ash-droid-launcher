@@ -24,6 +24,11 @@ public final class GameReferenceTest {
       String battler=Files.readString(reference.resolve(edition).resolve("001_PokeBattle_Battler.rb"));
       for(String getter:new String[]{"def opposes?(i = 0)","def defense","def spdef","def pbTypes(","def abilityName","attr_accessor :attack","attr_accessor :spatk","attr_accessor :speed"})
         if(!battler.contains(getter))throw new AssertionError(edition+" opponent API changed: "+getter);
+      String move=Files.readString(reference.resolve(edition).resolve("001_PokeBattle_Move.rb"));
+      for(String getter:new String[]{"attr_reader   :baseDamage","attr_reader   :accuracy","attr_reader   :category","attr_reader   :priority","attr_accessor :pp"})
+        if(!move.contains(getter))throw new AssertionError(edition+" move API changed: "+getter);
+      for(String name:new String[]{"004_Ability.rb","005_Move.rb"})
+        if(!Files.readString(reference.resolve(edition).resolve(name)).contains("def description"))throw new AssertionError(edition+" description API missing: "+name);
       for (int i = 0; i < names.length; i++) {
         String source = Files.readString(reference.resolve(edition).resolve(names[i]));
         String next;

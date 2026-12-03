@@ -20,8 +20,10 @@ public final class DsMenuView extends View {
   private static final int INK = FusionChrome.INK, BLUE = FusionChrome.MINT, RED = FusionChrome.RED, EDGE = FusionChrome.EDGE;
   private final FusionChrome chrome=new FusionChrome();
   private long frameTime;
-  private boolean infoOpen, opponentStats, ambientScheduled;
-  private int opponentPage;
+  private boolean infoOpen, opponentStats, ambientScheduled, localController;
+  private int opponentPage, infoTab, moveDetail=-1, toolsTab, toolsPage, boostPercent=200, volume, maxVolume=1;
+  private boolean gameMenu, guide, exitConfirm, muted, awake;
+  public void toolSettings(int boost,int v,int max,boolean mute,boolean keep){boostPercent=boost;volume=v;maxVolume=Math.max(1,max);muted=mute;awake=keep;invalidate();}
   private final android.content.SharedPreferences.OnSharedPreferenceChangeListener styleListener=(prefs,key)->{UiMotion.read(getContext());restartAmbient();invalidate();};
   private final Runnable ambientTick=()->{ambientScheduled=false;if(canAnimate()){invalidate();scheduleAmbient();}};
   private boolean canAnimate(){return isAttachedToWindow() && isShown() && getWindowVisibility()==VISIBLE && UiMotion.enabled();}
@@ -108,7 +110,7 @@ public final class DsMenuView extends View {
 
   public void update(DsMenuState next) {
     if (!state.context.equals(next.context) || !state.mode.equals(next.mode)) {
-      infoOpen=false;opponentPage=0;
+      infoOpen=false;opponentPage=0;infoTab=0;moveDetail=-1;gameMenu=guide=exitConfirm=false;
       sceneStart = SystemClock.uptimeMillis();
       hits.clear();
       pressed = hover = -1;
@@ -188,7 +190,7 @@ public final class DsMenuView extends View {
   }
 
   private boolean active(int index, int actual) {
-    return index == (pressed >= 0 ? pressed : hover >= 0 ? hover : naming() && keyboardController ? keyFocus : actual);
+    return index == (pressed >= 0 ? pressed : hover >= 0 ? hover : ((gameMenu || infoOpen) && localController || naming() && keyboardController) ? keyFocus : actual);
   }
 
   private void button(
@@ -374,7 +376,8 @@ public final class DsMenuView extends View {
     String scene=naming()?"NAME":state.mode.equals("field")?"FIELD":state.mode.equals("settings")?"OPTIONS":state.mode.toUpperCase(Locale.ROOT);
     text(c,scene.length()>11?"BATTLE":scene,w-116,24,9,EDGE,true);
     rect(c,new RectF(15,35,w-15,36),0xff304c68,0);
-    if(infoOpen && MenuNavigation.battle(state.mode)) battleDetails(c,w,h);
+    if(gameMenu) gameMenu(c,w,h);
+    else if(infoOpen && MenuNavigation.battle(state.mode)) battleDetails(c,w,h);
     else if (naming()) keyboard(c, w, h);
     else if (state.mode.equals("party")) party(c, w, h);
     else if (state.mode.equals("bag")) bag(c, w, h);
@@ -391,43 +394,115 @@ public final class DsMenuView extends View {
       button(c, new RectF(20, h - 62, w - 20, h - 30), "CONTINUE", "input", "confirm", true, -1);
     }
     rect(c, new RectF(15, h - 25, w - 15, h - 24), 0xff304c68, 0);
-    button(c, new RectF(16, h - 23, 105, h - 5), "SPEED " + (speedPercent == 150 ? "1.5" : "" + speedPercent / 100) + "x", "runtime-speed", "", speedAvailable, -1);
-    button(c, new RectF(w - 105, h - 23, w - 16, h - 5), fitMode == 0 ? "FIT SCREEN" : "STRETCH", "runtime-fit", "", true, -1);
-    if (naming()) button(c, new RectF(110,h-23,w-110,h-5),keyboardController ? "PAD: TOUCH" : "PAD: TOP","keyboard-pad","",true,-1);
-    else text(c, loading ? "GAME LOADING" : busy ? "CONFIRMING" : "TOUCH MENU", w / 2, h - 11, 9, 0xffa5bed2, true);
+    button(c,new RectF(w-122,h-23,w-16,h-5),"GAME MENU","game-menu","",true,-1);
+    if(naming())button(c,new RectF(16,h-23,105,h-5),keyboardController?"PAD: TOUCH":"PAD: TOP","keyboard-pad","",true,-1);
+    else text(c,loading?"GAME LOADING":busy?"CONFIRMING":"TOUCH ADVENTURE",16,h-11,8,EDGE,false);
     navigation(c,w,h);
     motion(c);
     c.restore();
   }
 
   private void navigation(Canvas c,float w,float h) {
-    button(c,new RectF(12,10,36,31),"‹",infoOpen?"local-close":"back","",infoOpen||MenuNavigation.canBack(state),-1);
+    button(c,new RectF(12,10,36,31),"‹",gameMenu?"tools-close":infoOpen?"local-close":"back","",gameMenu||infoOpen||MenuNavigation.canBack(state),-1);
     if(MenuNavigation.battle(state.mode))button(c,new RectF(w-99,10,w-60,31),"INFO","local-info","",!loading,-1);
     button(c,new RectF(w-56,10,w-12,31),"HOME","home","",infoOpen||MenuNavigation.root(state)||MenuNavigation.canBack(state),-1);
   }
 
+  private void wrap(Canvas c,String value,float x,float y,float width,float size,int lines,int color){
+    String rest=value==null?"":value.trim();p.setTypeface(font);p.setTextSize(size);
+    for(int i=0;i<lines&&!rest.isEmpty();i++){
+      int n=p.breakText(rest,true,width,null);if(n<1)break;
+      if(n<rest.length()){int space=rest.lastIndexOf(' ',n);if(space>n/2)n=space;}
+      String line=rest.substring(0,n);rest=rest.substring(n).trim();
+      if(i==lines-1&&!rest.isEmpty())line=line.substring(0,Math.max(0,line.length()-2))+"…";
+      text(c,line,x,y+i*(size+3),size,color,false);
+    }
+  }
   private void battleDetails(Canvas c,float w,float h) {
     chrome.panel(c,new RectF(18,43,w-18,h-60),false,true,false,BLUE,frameTime);
-    text(c,"OPPONENT DETAILS",w/2,59,14,INK,true);
-    if(!opponentStats) {
-      text(c,"DETAILS ARE OFF",w/2,h*.43f,17,BLUE,true);
-      text(c,"Optional information from the active battle.",w/2,h*.43f+18,10,EDGE,true);
-      text(c,"Turning this on does not change the battle rules.",w/2,h*.43f+33,10,EDGE,true);
-    } else if(state.battle.opponents.isEmpty()) {
-      text(c,"No active opponent details available",w/2,h*.48f,13,EDGE,true);
-    } else {
+    if(!opponentStats){
+      text(c,"ENEMY DETAILS ARE OFF",w/2,74,16,INK,true);
+      wrap(c,"Opt in to see active opponents' actual stats, moves, held items and abilities.",30,103,w-60,11,4,EDGE);
+    }else if(state.battle.opponents.isEmpty())text(c,"Waiting for active enemy data",w/2,h*.48f,12,EDGE,true);
+    else{
       opponentPage=Math.min(opponentPage,state.battle.opponents.size()-1);
       BattleDetails.Opponent o=state.battle.opponents.get(opponentPage);
-      fitText(c,o.field(1)+(o.field(2).isEmpty()?"":"  ·  Lv "+o.field(2)),w/2,77,15,w-64,BLUE);
-      fitText(c,"HP "+known(o.field(3))+" / "+known(o.field(4))+"  ·  "+known(o.field(5)),w/2,91,10,w-64,INK);
-      String[] labels={"ATTACK","DEFENSE","SP. ATK","SP. DEF","SPEED"};
-      float top=106,rh=Math.min(19,(h-176)/4);
-      for(int i=0;i<5;i++){float x=27+(i%2)*(w-54)/2,y=top+(i/2)*rh;String value=known(o.field(i+6));text(c,labels[i],x,y,8,EDGE,false);text(c,value,x+(w-54)/4,y,10,INK,false);}
-      fitText(c,known(o.field(11))+"  ·  "+known(o.field(12)),w/2,top+rh*3,9,w-64,BLUE);
-      text(c,"Battle attributes; stages and move effects apply in game.",w/2,h-65,7,EDGE,true);
-      if(state.battle.opponents.size()>1)button(c,new RectF(w/2+5,top+rh*2-11,w-27,top+rh*2+6),"NEXT OPPONENT","info-page","",true,-1);
+      fitText(c,o.field(1)+" · Lv "+known(o.field(2)),w/2-8,59,14,w-105,INK);
+      if(state.battle.opponents.size()>1)button(c,new RectF(w-48,46,w-24,63),"›","info-page","",true,-1);
+      String[] tabs={"STATS","MOVES","ABILITY"};
+      for(int i=0;i<3;i++)button(c,new RectF(25+i*(w-50)/3,67,22+(i+1)*(w-50)/3,85),tabs[i],"info-tab",""+i,true,infoTab==i?hits.size():-1);
+      if(infoTab==0){
+        fitText(c,"HP "+known(o.field(3))+" / "+known(o.field(4))+" · "+known(o.field(5)),w/2,100,11,w-60,BLUE);
+        String[] labels={"ATTACK","DEFENSE","SP. ATK","SP. DEF","SPEED"};
+        for(int i=0;i<5;i++){float x=29+(i%2)*(w-58)/2,y=115+(i/2)*15; text(c,labels[i],x,y,8,EDGE,false);text(c,known(o.field(i+6)),x+(w-58)/3.3f,y,11,INK,false);}
+        fitText(c,known(o.field(11)),w/2,162,10,w-60,BLUE);
+      }else if(infoTab==1){
+        if(moveDetail>=0&&moveDetail<o.moves.size()){
+          BattleDetails.Move m=o.moves.get(moveDetail);
+          fitText(c,m.field(3)+" · "+m.field(4),w/2,100,12,w-65,BLUE);
+          fitText(c,"PP "+known(m.field(5))+"/"+known(m.field(6))+"   POWER "+known(m.field(7))+"   ACC "+known(m.field(8)),w/2,115,9,w-65,INK);
+          String category=m.field(9).equals("0")?"PHYSICAL":m.field(9).equals("1")?"SPECIAL":m.field(9).equals("2")?"STATUS":"CATEGORY UNKNOWN";
+          fitText(c,category+" · Priority "+known(m.field(10)),w/2,128,9,w-65,EDGE);
+          wrap(c,known(m.field(11)),30,142,w-60,10,Math.max(1,Math.min(7,(int)((h-207)/13))),INK);
+        }else if(o.moves.isEmpty())text(c,"Moves unavailable in this game version",w/2,115,10,EDGE,true);
+        else{
+          float rh=Math.min(21,(h-154)/4);
+          for(int i=0;i<o.moves.size();i++){BattleDetails.Move m=o.moves.get(i);RectF r=new RectF(26,91+i*rh,w-26,89+(i+1)*rh);
+            button(c,r,m.field(3)+" · "+m.field(4)+"  "+known(m.field(5))+"/"+known(m.field(6)),"move-detail",""+i,true,-1);}
+        }
+      }else{
+        fitText(c,known(o.field(12)),w/2,101,14,w-65,BLUE);
+        wrap(c,known(o.abilityDescription()),30,117,w-60,10,Math.max(1,Math.min(8,(int)((h-211)/13)+1)),INK);
+        fitText(c,"Held item: "+known(o.heldItem()),w/2,h-80,9,w-65,EDGE);
+        if(o.abilityActive().equals("false"))fitText(c,"Ability currently suppressed",w/2,h-66,8,w-65,RED);
+      }
     }
-    button(c,new RectF(18,h-54,w-18,h-30),opponentStats?"TURN DETAILS OFF":"ENABLE DETAILS","stats-toggle","",!loading,-1);
+    boolean movePage=opponentStats&&infoTab==1&&moveDetail>=0;
+    button(c,new RectF(18,h-54,w-18,h-30),movePage?"BACK TO MOVES":opponentStats?"TURN DETAILS OFF":"ENABLE DETAILS",movePage?"move-list":"stats-toggle","",!loading,-1);
+  }
+  private boolean available(String key){for(String value:state.fields)if(value.startsWith(key+"|"))return state.mode.equals("field");return false;}
+  private void toolCard(Canvas c,RectF r,String title,String value,String op,String arg,boolean enabled){
+    int hit=hits.size();hits.add(new Hit(r,op,arg,enabled));
+    int tint=op.contains("speed")||op.contains("boost")?RED:op.contains("fit")||op.contains("awake")?FusionChrome.GOLD:op.contains("volume")||op.contains("mute")?0xff7acbff:op.contains("motion")||op.contains("sound")?0xffca9cff:BLUE;
+    chrome.panel(c,r,active(hit,-1),enabled,pressed==hit,tint,frameTime);
+    fitText(c,title,r.centerX(),r.centerY()-2,12,r.width()-12,enabled?INK:EDGE);
+    fitText(c,value,r.centerX(),r.centerY()+11,9,r.width()-12,enabled?BLUE:EDGE);
+  }
+  private void gameMenu(Canvas c,float w,float h){
+    fitText(c,"GAME MENU",w/2,57,17,w-55,INK);
+    if(exitConfirm){
+      wrap(c,"Return to the launcher? Save in the game first; unsaved progress will be lost.",25,96,w-50,13,4,INK);
+      button(c,new RectF(23,h-91,w/2-4,h-58),"KEEP PLAYING","exit-cancel","",true,-1);
+      button(c,new RectF(w/2+4,h-91,w-23,h-58),"EXIT GAME","exit-confirm","",true,-1);return;
+    }
+    if(guide){
+      String[] lines={"CONTROLLER GUIDE","D-pad: move between these buttons","A: select   B: close this panel","L / R: change Game Menu tabs","Native game controls stay active on resume.","Home returns through cancellable game menus.","Game Menu changes no battle turn."};
+      for(int i=0;i<lines.length;i++)fitText(c,lines[i],w/2,83+i*17,i==0?14:10,w-48,i==0?BLUE:INK);
+      button(c,new RectF(23,h-54,w-23,h-30),"BACK TO GAME MENU","guide-close","",true,-1);return;
+    }
+    String[] tabs={"PLAY","RUNTIME","HELP"};
+    for(int i=0;i<3;i++)button(c,new RectF(20+i*(w-40)/3,65,17+(i+1)*(w-40)/3,85),tabs[i],"tools-tab",""+i,true,toolsTab==i?hits.size():-1);
+    ArrayList<String[]> items=new ArrayList<>();
+    if(toolsTab==0){
+      String[][] values={{"MENU","Original Menu"},{"POKEMON","Pokémon"},{"BAG","Bag"},{"POKEDEX","Pokédex"},{"PLAYER","Trainer Card"},{"SAVE","Save Game"},{"OPTIONS","Game Options"},{"POKENAV","Pokégear"}};
+      for(String[] v:values)items.add(new String[]{v[1],available(v[0])?"Open in game":"Available in the overworld","tools-game",v[0],available(v[0])?"1":"0"});
+    }else if(toolsTab==1){
+      String[][] values={{"Speed Toggle",speedPercent==100?"OFF · Normal speed":speedPercent/100f+"x · ON","runtime-speed"},{"Boost Speed",boostPercent/100f+"x","runtime-boost"},{"Fill Screen",fitMode==1?"ON · Stretched":"OFF · Preserve aspect","runtime-fit"},{"Enemy Details",opponentStats?"ON · Live battle data":"OFF","stats-toggle"},{"Menu Motion",UiMotion.label(getContext()),"runtime-motion"},{"Tap Sound",TouchPrefs.get(getContext(),"sound")?"ON":"OFF","runtime-sound"},{"Touch Feedback",TouchPrefs.get(getContext(),"haptic")?"ON":"OFF","runtime-haptic"},{"Volume Down",volume+" / "+maxVolume,"runtime-volume-down"},{"Volume Up",volume+" / "+maxVolume,"runtime-volume-up"},{"Mute Game Audio",muted?"MUTED":"AUDIO ON","runtime-mute"},{"Keep Game Awake",awake?"ON":"OFF","runtime-awake"},{"Copy Diagnostics","Current startup report","runtime-diagnostics"}};
+      for(String[] v:values)items.add(new String[]{v[0],v[1],v[2],"",(v[2].equals("runtime-speed")||v[2].equals("runtime-boost"))&&!speedAvailable?"0":"1"});
+    }else{
+      items.add(new String[]{"Resume","Return to the current game","tools-close","","1"});
+      items.add(new String[]{"Controller Guide","Bottom-screen navigation","tools-guide","","1"});
+      items.add(new String[]{"Battle INFO","Stats, moves and abilities","tools-info","",MenuNavigation.battle(state.mode)?"1":"0"});
+      items.add(new String[]{"Back One Menu","Game cancellation rules apply","tools-back","",MenuNavigation.canBack(state)?"1":"0"});
+      items.add(new String[]{"Home","Overworld / battle command grid","home","",MenuNavigation.root(state)||MenuNavigation.canBack(state)?"1":"0"});
+      items.add(new String[]{"Return to Launcher","Save before exiting","tools-exit","","1"});
+    }
+    int pages=(items.size()+5)/6;toolsPage=Math.min(toolsPage,pages-1);int start=toolsPage*6,count=Math.min(6,items.size()-start),cols=h>w*.9f?2:3,rows=(count+cols-1)/cols;
+    float cw=(w-40)/cols,ch=(h-151)/Math.max(1,rows);
+    for(int i=0;i<count;i++){String[] v=items.get(start+i);toolCard(c,new RectF(20+i%cols*cw,92+i/cols*ch,16+(i%cols+1)*cw,88+(i/cols+1)*ch),v[0],v[1],v[2],v[3],v[4].equals("1"));}
+    button(c,new RectF(20,h-54,89,h-30),"PREV","tools-page","-1",toolsPage>0,-1);
+    button(c,new RectF(95,h-54,w-95,h-30),"RESUME","tools-close","",true,-1);
+    button(c,new RectF(w-89,h-54,w-20,h-30),"NEXT","tools-page","1",toolsPage+1<pages,-1);
   }
   private String known(String value){return value.isEmpty()?"—":value;}
 
@@ -449,7 +524,7 @@ public final class DsMenuView extends View {
         {"SAVE", "Save"},
         {"OPTIONS", "Options"},
         {"POKENAV", "Pokégear"},
-        {"MENU", "More"}
+        {"MENU", "Game Menu"}
       };
       for (String[] slot : slots) {
         String title = slot[1];
@@ -481,7 +556,7 @@ public final class DsMenuView extends View {
               39 + (i / cols + 1) * ch);
       boolean enabled = item[3].equals("1");
       int n = hits.size();
-      hits.add(new Hit(r, menu ? "choose" : "open", item[2], enabled && !busy));
+      hits.add(new Hit(r, !menu && item[0].equals("MENU") ? "game-menu" : menu ? "choose" : "open", item[2], enabled && !busy));
       frame(c, r, active(n, selected - start), enabled);
       float size = Math.min(31, r.height() * .47f);
       p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.7f);p.setColor(enabled?0x694eabc2:0x295d7597);
@@ -871,10 +946,27 @@ public final class DsMenuView extends View {
     if (i < 0 || i >= hits.size() || !hits.get(i).enabled) return;
     Hit h = hits.get(i);
     rippleBounds.set(h.r); rippleStart=SystemClock.uptimeMillis();
-    if(h.op.equals("local-info")){infoOpen=!infoOpen;hover=pressed=-1;hits.clear();}
+    if(TouchPrefs.get(getContext(),"sound"))playSoundEffect(SoundEffectConstants.CLICK);
+    if(TouchPrefs.get(getContext(),"haptic"))performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    if(h.op.equals("game-menu")){gameMenu=!gameMenu;infoOpen=false;toolsPage=0;if(listener!=null)listener.command("runtime-refresh","");}
+    else if(h.op.equals("tools-close")){gameMenu=guide=exitConfirm=false;}
+    else if(h.op.equals("tools-tab")){toolsTab=parse(h.arg,0);toolsPage=0;}
+    else if(h.op.equals("tools-page")){toolsPage=Math.max(0,toolsPage+parse(h.arg,0));}
+    else if(h.op.equals("tools-guide")){guide=true;}
+    else if(h.op.equals("guide-close")){guide=false;}
+    else if(h.op.equals("tools-exit")){exitConfirm=true;}
+    else if(h.op.equals("exit-cancel")){exitConfirm=false;}
+    else if(h.op.equals("exit-confirm")){if(listener!=null)listener.command("runtime-exit","");}
+    else if(h.op.equals("tools-info")){gameMenu=false;infoOpen=true;}
+    else if(h.op.equals("tools-game")){gameMenu=false;if(listener!=null)listener.command("open",h.arg);}
+    else if(h.op.equals("tools-back")){gameMenu=false;if(listener!=null)listener.command("back","");}
+    else if(h.op.equals("info-tab")){infoTab=parse(h.arg,0);moveDetail=-1;}
+    else if(h.op.equals("move-detail")){moveDetail=parse(h.arg,-1);}
+    else if(h.op.equals("move-list")){moveDetail=-1;}
+    else if(h.op.equals("local-info")){infoOpen=!infoOpen;hover=pressed=-1;hits.clear();}
     else if(h.op.equals("local-close")){infoOpen=false;hover=pressed=-1;hits.clear();}
-    else if(h.op.equals("info-page")){opponentPage=(opponentPage+1)%Math.max(1,state.battle.opponents.size());}
-    else if(h.op.equals("home")){infoOpen=false;if(listener!=null)listener.command("home","");}
+    else if(h.op.equals("info-page")){opponentPage=(opponentPage+1)%Math.max(1,state.battle.opponents.size());moveDetail=-1;}
+    else if(h.op.equals("home")){gameMenu=guide=exitConfirm=false;infoOpen=false;if(listener!=null)listener.command("home","");}
     else if (h.op.equals("keytab")) { keyboardTab = parse(h.arg, 0); extraPage = 0; hover = pressed = -1; hits.clear(); }
     else if (h.op.equals("keyboard-pad")) keyboardController = !keyboardController;
     else if (h.op.equals("extra")) { extraPage++; hover = pressed = -1; hits.clear(); }
@@ -885,6 +977,7 @@ public final class DsMenuView extends View {
       hover = pressed = -1;
       hits.clear();
     } else if (listener != null) listener.command(h.op, h.arg);
+    if(h.op.startsWith("tools-")||h.op.equals("game-menu")||h.op.startsWith("info-")||h.op.startsWith("move-")||h.op.startsWith("exit-")){hits.clear();pressed=hover=-1;keyFocus=0;}
     invalidate();
   }
 
@@ -898,6 +991,7 @@ public final class DsMenuView extends View {
   public boolean onTouchEvent(MotionEvent e) {
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
+        localController=false;
         pointer = e.getPointerId(0);
         pressed = hit(e.getX(), e.getY());
         hover = -1;
@@ -933,13 +1027,22 @@ public final class DsMenuView extends View {
 
   @Override
   public boolean onHoverEvent(MotionEvent e) {
+    localController=false;
     hover = e.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT ? -1 : hit(e.getX(), e.getY());
     invalidate();
     return true;
   }
 
   public boolean controller(int key, int repeat) {
-    if (!naming() || !keyboardController) return false;
+    if(gameMenu||infoOpen){
+      // MainActivity translates the user's mapping into RGSS keyboard keys.
+      if(key==KeyEvent.KEYCODE_X||key==KeyEvent.KEYCODE_DEL)key=KeyEvent.KEYCODE_BUTTON_B;
+      if(key==KeyEvent.KEYCODE_Q)key=KeyEvent.KEYCODE_BUTTON_L1;
+      if(key==KeyEvent.KEYCODE_W)key=KeyEvent.KEYCODE_BUTTON_R1;
+      localController=true;
+      if(key==KeyEvent.KEYCODE_BUTTON_B){if(repeat==0){if(guide||exitConfirm){guide=exitConfirm=false;}else{gameMenu=infoOpen=false;}hits.clear();invalidate();}return true;}
+      if(key==KeyEvent.KEYCODE_BUTTON_L1||key==KeyEvent.KEYCODE_BUTTON_R1){if(repeat==0){int delta=key==KeyEvent.KEYCODE_BUTTON_R1?1:2;if(gameMenu){toolsTab=(toolsTab+delta)%3;toolsPage=0;keyFocus=toolsTab;guide=exitConfirm=false;}else{infoTab=(infoTab+delta)%3;moveDetail=-1;keyFocus=infoTab;}hits.clear();invalidate();}return true;}
+    }else if (!naming() || !keyboardController) return false;
     if (key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_RIGHT) {
       if (!hits.isEmpty()) {
         int from = Math.min(keyFocus, hits.size() - 1), best = from;
@@ -966,6 +1069,7 @@ public final class DsMenuView extends View {
         || key == KeyEvent.KEYCODE_C
         || key == KeyEvent.KEYCODE_ENTER) {
       if (repeat == 0) activate(keyFocus);
+    } else if(gameMenu||infoOpen){return true;
     } else if (key == KeyEvent.KEYCODE_BUTTON_B
         || key == KeyEvent.KEYCODE_DEL
         || key == KeyEvent.KEYCODE_X) {

@@ -2,19 +2,18 @@
 
 An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.3.2 corrects a reproduced Ruby startup failure in Unicode game folders.** The owner's 0.3.1 backtrace identifies recursive library loading and encoding conversion before Zlib initialization. The pinned Android Ruby build incorrectly selected US-ASCII for filesystem paths. The correction and a real-Ruby regression are included; full game startup still requires Thor confirmation. [Recovery evidence and test steps](docs/RECOVERY-0.3.2.md).
-
-Animated touch controls, Back/Home navigation and opt-in opponent information from [0.3.0](docs/DS-0.3.0.md) remain included. The larger PokéDaisy-style companion expansion is pending runtime recovery.
+**0.3.3 adds a cartoon-styled Game Menu and expanded enemy details.** The owner confirmed that 0.3.2 worked after the Unicode-path runtime correction. This release retains that correction, adds game-backed Moves and Ability pages, and consolidates speed, Fill Screen and other runtime controls on the bottom screen. [Controls, feature matrix and test steps](docs/DS-0.3.3.md).
 
 ## Downloads and testing
 
-[Download PokeFusionDS-0.3.2.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.2/PokeFusionDS-0.3.2.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+[Download PokeFusionDS-0.3.3.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.3/PokeFusionDS-0.3.3.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
-- Install the published APK over the standard-package 0.2.4–0.3.1 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload, folder rename or uninstall is needed.
+- Install the published APK over the standard-package 0.2.4–0.3.2 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload, folder rename or uninstall is needed.
 - Press Play with the existing folder. If Play closes again, send the new current runtime report. The startup log now records all four Ruby encodings before loading bindings. Safe launch once is available in diagnostics.
 - Linked microSD saves persist beside the installation. Existing private saves are copied only when there is no conflict. Automatic snapshots and restoration are under **Runtime diagnostics & DS mode**. Uninstalling can still remove app-private data; export before uninstalling.
 - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
-- In battle, **INFO** opens optional opponent details; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
+- **Game Menu** replaces More and opens a local bottom-screen panel. Speed Toggle, remembered Boost Speed, Fill Screen, audio, feedback and motion controls are under Runtime. Play follows native game unlocks; Help provides Resume, Back/Home and a confirmed Return to Launcher.
+- In battle, **INFO** opens optional Stats, Moves and Ability pages; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
 - **Menu motion** in launcher settings offers Dynamic, Reduced and Still modes; presentation animation is separate from game speed.
 - The first launch after an app/game/resource change may still need a full filename scan. Later launches can reuse an app-private index. Game scenes are not run or saves advanced before Play.
 - The owner reported gameplay on Thor, followed by flicker, slow loading and selection problems in earlier releases. The owner reports native menu/visual corruption in 0.2.8. Pixel tests reproduce two runtime defects corrected in 0.2.9; the affected Thor screens still require verification. Passing CI does not prove gameplay stability.

@@ -36,6 +36,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'@PFD030_STATS' in z.read('assets/adapters/battle.rb'), 'Missing opt-in live opponent information'
     dex = b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
     assert b'FusionChrome' in dex and b'MenuNavigation' in dex, 'Missing dynamic UI/navigation'
+    assert b'TouchPrefs' in dex and b'GAME MENU' in dex and b'BACK TO MOVES' in dex, 'Missing Game Menu or enemy pages'
+    assert b'abilityActive?' in z.read('assets/adapters/battle.rb'), 'Missing live ability metadata'
     assert b'NativeCrashTrace' in dex and b'SaveBackups' in dex, 'Missing crash trace or save snapshot support'
     assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')
     assert z.testzip() is None
