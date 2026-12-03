@@ -31,12 +31,15 @@ git -C "$source_root" archive "$revision" | tar -x -C "$work/source"
 # Generate transcoder tables first: the static-extension submake does not pass
 # MINIRUBY to enc.mk, so a clean serial build cannot generate missing tables there.
 make -C "$work/build" -j1 miniruby srcs-enc > "$work/control-build.log" 2>&1
-make -C "$work/build" -j1 >> "$work/control-build.log" 2>&1
+# Pass MINIRUBY as a command-line variable so every recursive static-extension
+# make inherits it, including when enc.mk switches to absolute source paths.
+host_mini='./miniruby -I'"$work/source/lib"' -I. -I.ext/common'
+make -C "$work/build" -j1 MINIRUBY="$host_mini" >> "$work/control-build.log" 2>&1
 python3 "$root/ci/tests/ruby_utf8_startup.py" control "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
 (cd "$work/source" && git apply "$root/ci/patches/ruby-android-utf8.patch")
 rm -f "$work/build/localeinit.o"
 # Select Android branches ONLY in the production locale implementation. The host
 # VM keeps its native Linux threading/GC ABI; no Android library is executed here.
 make -C "$work/build" localeinit.o CC='cc -D__ANDROID__' > "$work/patched-build.log" 2>&1
-make -C "$work/build" -j1 >> "$work/patched-build.log" 2>&1
+make -C "$work/build" -j1 MINIRUBY="$host_mini" >> "$work/patched-build.log" 2>&1
 python3 "$root/ci/tests/ruby_utf8_startup.py" fixed "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
