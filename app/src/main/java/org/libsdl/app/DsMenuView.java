@@ -1034,9 +1034,10 @@ public final class DsMenuView extends View {
   }
 
   public boolean controller(int key, int repeat) {
+    if(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_MUTE||key==KeyEvent.KEYCODE_HEADSETHOOK)return false;
     if(gameMenu||infoOpen){
       // MainActivity translates the user's mapping into RGSS keyboard keys.
-      if(key==KeyEvent.KEYCODE_X||key==KeyEvent.KEYCODE_DEL)key=KeyEvent.KEYCODE_BUTTON_B;
+      if(key==KeyEvent.KEYCODE_X||key==KeyEvent.KEYCODE_DEL||key==KeyEvent.KEYCODE_BACK)key=KeyEvent.KEYCODE_BUTTON_B;
       if(key==KeyEvent.KEYCODE_Q)key=KeyEvent.KEYCODE_BUTTON_L1;
       if(key==KeyEvent.KEYCODE_W)key=KeyEvent.KEYCODE_BUTTON_R1;
       localController=true;
