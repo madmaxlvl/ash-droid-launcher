@@ -1,0 +1,30 @@
+name: Apply reviewed 0.3.2 recovery source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Apply checked recovery patch
+        run: |
+          set -euo pipefail
+          printf '%s\n' '1a574532d15fd26d943c394fc3f0d8d74ee6b66fcd0d6a4ab8c15432a5c764b2  pfd032-source.patch' | sha256sum --check
+          git apply --check pfd032-source.patch
+          git apply pfd032-source.patch
+          rm pfd032-source.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app ci docs README.md CHANGELOG.md
+          git add -u pfd032-source.patch
+          git commit -m 'Fix Android Ruby Unicode path recursion for 0.3.2'
+          git push origin HEAD:main
+      - name: Build applied source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pokefusionds-build.yml --ref main
