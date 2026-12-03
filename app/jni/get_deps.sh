@@ -128,8 +128,11 @@ if [[ $(git -C ruby rev-parse HEAD) != "$ruby_revision" ]]; then
   git -C ruby fetch --depth 1 origin "$ruby_revision"
   git -C ruby checkout --detach "$ruby_revision"
 fi
-signal_patch="$(cd ../../ci/patches && pwd)/ruby-android-signals.patch"
-if ! git -C ruby apply --reverse --check "$signal_patch" 2>/dev/null; then
-  git -C ruby apply "$signal_patch"
-fi
+patch_root="$(cd ../../ci/patches && pwd)"
+for patch_name in ruby-android-signals.patch ruby-android-utf8.patch; do
+  ruby_patch="$patch_root/$patch_name"
+  if ! git -C ruby apply --reverse --check "$ruby_patch" 2>/dev/null; then
+    git -C ruby apply "$ruby_patch"
+  fi
+done
 echo "Done!"

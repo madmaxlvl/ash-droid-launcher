@@ -27,6 +27,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'PFD031 renderer probe not requested' in runtime, 'Normal startup must bypass optional GPU probe'
     assert b'RGSS thread requested stack 8 MiB' in runtime, 'Missing explicit Ruby thread stack'
     assert b'Kernel bindings ready; RPG module begin' in runtime, 'Missing fine-grained startup markers'
+    assert b'PFD032 Ruby encodings locale=' in runtime, 'Missing Ruby encoding diagnostic guard'
+    assert b'Ruby filesystem encoding must be UTF-8' in runtime, 'Missing filesystem encoding guard'
     assert b'PFD029 renderer:' in runtime, 'Missing renderer recovery'
     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()

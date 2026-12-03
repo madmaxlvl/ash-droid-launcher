@@ -2,16 +2,16 @@
 
 An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
 
-**0.3.1 is a recovery test build:** native crash traces, finer Ruby startup markers, an explicit Ruby thread stack, persistent microSD saves and automatic save snapshots. The owner's 0.3.0 build crashes before game scripts. The exact native fault is under investigation; this release does **not** certify a fixed boot. [Recovery evidence and test steps](docs/RECOVERY-0.3.1.md).
+**0.3.2 corrects a reproduced Ruby startup failure in Unicode game folders.** The owner's 0.3.1 backtrace identifies recursive library loading and encoding conversion before Zlib initialization. The pinned Android Ruby build incorrectly selected US-ASCII for filesystem paths. The correction and a real-Ruby regression are included; full game startup still requires Thor confirmation. [Recovery evidence and test steps](docs/RECOVERY-0.3.2.md).
 
 Animated touch controls, Back/Home navigation and opt-in opponent information from [0.3.0](docs/DS-0.3.0.md) remain included. The larger PokéDaisy-style companion expansion is pending runtime recovery.
 
 ## Downloads and testing
 
-[Download PokeFusionDS-0.3.1.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.1/PokeFusionDS-0.3.1.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+[Download PokeFusionDS-0.3.2.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.2/PokeFusionDS-0.3.2.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
 
-- Install the published APK over the standard-package 0.2.4–0.3.0 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
-- Before Play, copy the current runtime report: 0.3.1 can decode a retained native trace from 0.3.0. If Play closes again, send the new report. Safe launch once is available in diagnostics.
+- Install the published APK over the standard-package 0.2.4–0.3.1 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload, folder rename or uninstall is needed.
+- Press Play with the existing folder. If Play closes again, send the new current runtime report. The startup log now records all four Ruby encodings before loading bindings. Safe launch once is available in diagnostics.
 - Linked microSD saves persist beside the installation. Existing private saves are copied only when there is no conflict. Automatic snapshots and restoration are under **Runtime diagnostics & DS mode**. Uninstalling can still remove app-private data; export before uninstalling.
 - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
 - In battle, **INFO** opens optional opponent details; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
@@ -42,7 +42,7 @@ Animated touch controls, Back/Home navigation and opt-in opponent information fr
 
 CI produces release APKs. Without private release secrets it uses a disposable artifact signer; published downloads are re-signed and verified with the persistent 0.2.4 recovery key. Raw CI artifacts cannot replace an installed signed release. Never commit private signing material.
 
-`ci/build-recovery-test.sh` produces the separate test package and restores the primary application ID afterward. DS adapter/display tests run through `ci/test-ds.sh`; Android interaction/layout and reversible-adapter tests run through `testDebugUnitTest`. Save-preservation checks run through `ci/test-save-files.sh`. These are developer scripts; Thor users do not need development tools.
+`ci/build-recovery-test.sh` produces the separate test package and restores the primary application ID afterward. DS adapter/display tests run through `ci/test-ds.sh`; Android interaction/layout and reversible-adapter tests run through `testDebugUnitTest`. Save-preservation checks run through `ci/test-save-files.sh`. `ci/test-ruby-utf8.sh` reproduces the Unicode-path failure with the pinned Ruby source and exercises the corrected Android locale implementation in a host VM. These are developer scripts; Thor users do not need development tools.
 
 ## Credits and licensing
 

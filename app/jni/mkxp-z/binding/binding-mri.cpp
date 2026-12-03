@@ -299,13 +299,9 @@ static void mriBindingInit()
 	startupStage("configuration bindings ready; Zlib begin");
 	// Load Zlib like upstream mkxp-z does: RGSS1 had it built in and
 	// Essentials (PluginManager) uses it without require. (ash-droid-launcher)
-	{
-		int zstate;
-		rb_eval_string_protect("require('zlib') if !Kernel.const_defined?(:Zlib)", &zstate);
-		if (zstate) {
-			Debug() << "Could not load Zlib (Ruby built without static zlib extension?)";
-		}
-	}
+	// The outer rb_protect reports a real failure. Infinite Fusion needs Zlib;
+	// carrying on with a hidden LoadError only delays the error until game load.
+	rb_require("zlib");
 
 	startupStage("Zlib initialization complete");
 	// Set $stdout and its ilk accordingly on Windows
@@ -1107,6 +1103,10 @@ static void mriBindingExecute() {
         words.emplace_back("--jit-max-cache=" + std::to_string(conf.jit.maxCache));
         words.emplace_back("--jit-min-calls=" + std::to_string(conf.jit.minCalls));
     }
+#ifdef MKXPZ_BUILD_ANDROID
+    // Set defaults during VM bootstrap, before Ruby labels paths and ENV strings.
+    words.emplace_back("-EUTF-8:UTF-8");
+#endif
     words.emplace_back("-e");
     words.emplace_back("nil");
     std::vector<char *> args;
@@ -1152,6 +1152,20 @@ static void mriBindingExecute() {
     }
     rb_enc_set_default_internal(rb_enc_from_encoding(rb_utf8_encoding()));
     rb_enc_set_default_external(rb_enc_from_encoding(rb_utf8_encoding()));
+#ifdef MKXPZ_BUILD_ANDROID
+    const std::string encodings = std::string("PFD032 Ruby encodings locale=") +
+        rb_enc_name(rb_locale_encoding()) + " filesystem=" + rb_enc_name(rb_filesystem_encoding()) +
+        " external=" + rb_enc_name(rb_default_external_encoding()) +
+        " internal=" + rb_enc_name(rb_default_internal_encoding());
+    startupStage(encodings.c_str());
+    if (rb_filesystem_encindex() != rb_utf8_encindex()) {
+        startupStage("LAUNCH FAILED: Ruby filesystem encoding must be UTF-8 on Android");
+        showMsg("The Ruby runtime has an incompatible filesystem encoding. Your game folder and saves were kept. Export the startup report from Runtime diagnostics.");
+        ruby_cleanup(1);
+        shState->rtData().rqTermAck.set();
+        return;
+    }
+#endif
 #else
     ruby_init();
     rb_eval_string("$KCODE='U'");
@@ -1186,7 +1200,7 @@ static void mriBindingExecute() {
         for (size_t i = 0; i < conf.rubyLoadpaths.size(); ++i) {
             std::string &path = conf.rubyLoadpaths[i];
             
-            VALUE pathv = rb_str_new(path.c_str(), path.size());
+            VALUE pathv = rb_utf8_str_new(path.c_str(), path.size());
             rb_ary_push(lpaths, pathv);
         }
     }

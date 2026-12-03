@@ -1,3 +1,13 @@
+## 0.3.2 — Ruby Unicode-path startup recovery
+
+- Map the owner's 0.3.1 native backtrace to recursive `require`, path expansion and transcoder loading. Reproduce the failure with the exact pinned Ruby source: ASCII paths pass while `PokéFusionDS` overflows the stack.
+- Select UTF-8 for Android's locale and filesystem encodings, including API 24 builds without `langinfo.h`. Set external/internal defaults during Ruby bootstrap and label configured load paths as UTF-8. Existing folder names and locations remain valid.
+- Log the four encodings before native bindings and stop with an actionable error if an incompatible Ruby library is packaged. Report required Zlib initialization failures through the existing protected startup handler.
+- Add a real-Ruby CI regression with negative controls, six patched path/locale scenarios, actual binary Zlib round trips, transcoding, Unicode library loading and binary save read/write checks.
+- Preserve the existing package, release certificate, external saves, automatic snapshots, settings, original game interfaces and animated bottom-screen controls. Physical Thor boot and full Infinite Fusion gameplay still require confirmation.
+
+See [root cause, reproduction and Thor test steps](docs/RECOVERY-0.3.2.md). Install over 0.3.1; do not uninstall or rename the game folder.
+
 ## 0.3.1 — Native startup investigation and persistent saves
 
 - Narrow the reported 0.3.0 native crash to binding bootstrap after HTTP registration and before game scripts. Add stage markers and a bounded Android native tombstone decoder with faulting PCs, function names and build IDs. The device crash is not yet verified fixed.
