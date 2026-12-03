@@ -83,7 +83,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
   }
   private void runtimeCommand(String op){
     android.media.AudioManager audio=(android.media.AudioManager)host.getSystemService(Context.AUDIO_SERVICE);
-    switch(op){
+    try { switch(op){
       case "runtime-speed":PfdRuntime.toggleSpeed();break;
       case "runtime-boost":PfdRuntime.cycleBoost();break;
       case "runtime-fit":PfdRuntime.setFit(1-PfdRuntime.fit());break;
@@ -103,7 +103,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
       });break;
       case "runtime-exit":host.finish();return;
       default:break;
-    }
+    } } catch(SecurityException denied){android.widget.Toast.makeText(host,"Android blocked this audio setting",android.widget.Toast.LENGTH_SHORT).show();}
     refreshTools();
   }
 
