@@ -7,7 +7,11 @@ test "$(git -C "$source_root" rev-parse HEAD)" = "$revision"
 work=$(mktemp -d)
 cleanup() {
   code=$?
-  if [ "$code" -ne 0 ]; then tail -70 "$work"/*.log 2>/dev/null || true; fi
+  if [[ -n "${GITHUB_WORKSPACE:-}" ]]; then
+    mkdir -p "$GITHUB_WORKSPACE/ci-logs/ruby-utf8-build"
+    cp "$work"/*.log "$GITHUB_WORKSPACE/ci-logs/ruby-utf8-build/" 2>/dev/null || true
+  fi
+  if [ "$code" -ne 0 ]; then tail -n 70 "$work"/*.log 2>/dev/null || true; fi
   rm -rf "$work"
   exit "$code"
 }
