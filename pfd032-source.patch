@@ -1,0 +1,393 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ce95731..6b113ac 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,13 @@
++## 0.3.2 — Ruby Unicode-path startup recovery
++
++- Map the owner's 0.3.1 native backtrace to recursive `require`, path expansion and transcoder loading. Reproduce the failure with the exact pinned Ruby source: ASCII paths pass while `PokéFusionDS` overflows the stack.
++- Select UTF-8 for Android's locale and filesystem encodings, including API 24 builds without `langinfo.h`. Set external/internal defaults during Ruby bootstrap and label configured load paths as UTF-8. Existing folder names and locations remain valid.
++- Log the four encodings before native bindings and stop with an actionable error if an incompatible Ruby library is packaged. Report required Zlib initialization failures through the existing protected startup handler.
++- Add a real-Ruby CI regression with negative controls, six patched path/locale scenarios, actual binary Zlib round trips, transcoding, Unicode library loading and binary save read/write checks.
++- Preserve the existing package, release certificate, external saves, automatic snapshots, settings, original game interfaces and animated bottom-screen controls. Physical Thor boot and full Infinite Fusion gameplay still require confirmation.
++
++See [root cause, reproduction and Thor test steps](docs/RECOVERY-0.3.2.md). Install over 0.3.1; do not uninstall or rename the game folder.
++
+ ## 0.3.1 — Native startup investigation and persistent saves
+ 
+ - Narrow the reported 0.3.0 native crash to binding bootstrap after HTTP registration and before game scripts. Add stage markers and a bounded Android native tombstone decoder with faulting PCs, function names and build IDs. The device crash is not yet verified fixed.
+diff --git a/README.md b/README.md
+index 4c2857b..66d58ef 100644
+--- a/README.md
++++ b/README.md
+@@ -2,16 +2,16 @@
+ 
+ An Android ARM64 mkxp-z player for Pokémon Infinite Fusion Kanto and Hoenn on the AYN Thor.
+ 
+-**0.3.1 is a recovery test build:** native crash traces, finer Ruby startup markers, an explicit Ruby thread stack, persistent microSD saves and automatic save snapshots. The owner's 0.3.0 build crashes before game scripts. The exact native fault is under investigation; this release does **not** certify a fixed boot. [Recovery evidence and test steps](docs/RECOVERY-0.3.1.md).
++**0.3.2 corrects a reproduced Ruby startup failure in Unicode game folders.** The owner's 0.3.1 backtrace identifies recursive library loading and encoding conversion before Zlib initialization. The pinned Android Ruby build incorrectly selected US-ASCII for filesystem paths. The correction and a real-Ruby regression are included; full game startup still requires Thor confirmation. [Recovery evidence and test steps](docs/RECOVERY-0.3.2.md).
+ 
+ Animated touch controls, Back/Home navigation and opt-in opponent information from [0.3.0](docs/DS-0.3.0.md) remain included. The larger PokéDaisy-style companion expansion is pending runtime recovery.
+ 
+ ## Downloads and testing
+ 
+-[Download PokeFusionDS-0.3.1.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.1/PokeFusionDS-0.3.1.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
++[Download PokeFusionDS-0.3.2.apk](https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.2/PokeFusionDS-0.3.2.apk) · [Releases and verification reports](https://github.com/madmaxlvl/ash-droid-launcher/releases)
+ 
+-- Install the published APK over the standard-package 0.2.4–0.3.0 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload or uninstall is needed.
+-- Before Play, copy the current runtime report: 0.3.1 can decode a retained native trace from 0.3.0. If Play closes again, send the new report. Safe launch once is available in diagnostics.
++- Install the published APK over the standard-package 0.2.4–0.3.1 release. Package `com.pokefusionds.player`, existing settings, extracted game folders and save paths are retained. No game redownload, folder rename or uninstall is needed.
++- Press Play with the existing folder. If Play closes again, send the new current runtime report. The startup log now records all four Ruby encodings before loading bindings. Safe launch once is available in diagnostics.
+ - Linked microSD saves persist beside the installation. Existing private saves are copied only when there is no conflict. Automatic snapshots and restoration are under **Runtime diagnostics & DS mode**. Uninstalling can still remove app-private data; export before uninstalling.
+ - Enable **DS touch menus** for game-backed overworld, pause, party, bag, choice, Options, battle and naming controls. Original game menus remain visible on the top display. Screen arrangement supports manual display selection and either launcher display.
+ - In battle, **INFO** opens optional opponent details; they default off and are saved per game. **Back** returns one menu; **Home** returns through cancellable game menus to the overworld grid or battle commands. Forced choices and active turns remain controlled by the game.
+@@ -42,7 +42,7 @@ Animated touch controls, Back/Home navigation and opt-in opponent information fr
+ 
+ CI produces release APKs. Without private release secrets it uses a disposable artifact signer; published downloads are re-signed and verified with the persistent 0.2.4 recovery key. Raw CI artifacts cannot replace an installed signed release. Never commit private signing material.
+ 
+-`ci/build-recovery-test.sh` produces the separate test package and restores the primary application ID afterward. DS adapter/display tests run through `ci/test-ds.sh`; Android interaction/layout and reversible-adapter tests run through `testDebugUnitTest`. Save-preservation checks run through `ci/test-save-files.sh`. These are developer scripts; Thor users do not need development tools.
++`ci/build-recovery-test.sh` produces the separate test package and restores the primary application ID afterward. DS adapter/display tests run through `ci/test-ds.sh`; Android interaction/layout and reversible-adapter tests run through `testDebugUnitTest`. Save-preservation checks run through `ci/test-save-files.sh`. `ci/test-ruby-utf8.sh` reproduces the Unicode-path failure with the pinned Ruby source and exercises the corrected Android locale implementation in a host VM. These are developer scripts; Thor users do not need development tools.
+ 
+ ## Credits and licensing
+ 
+diff --git a/app/build.gradle b/app/build.gradle
+index 7aaa69e..d1a8245 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId "com.pokefusionds.player"
+         minSdk 24
+         targetSdk 36
+-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "13")
+-        versionName System.getenv("VERSION_NAME") ?: "0.3.1"
++        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "14")
++        versionName System.getenv("VERSION_NAME") ?: "0.3.2"
+         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
+         archivesBaseName = "pokefusionds-$versionName"
+         ndk {
+diff --git a/app/jni/get_deps.sh b/app/jni/get_deps.sh
+index 0b79d8b..18ee7b3 100644
+--- a/app/jni/get_deps.sh
++++ b/app/jni/get_deps.sh
+@@ -128,8 +128,11 @@ if [[ $(git -C ruby rev-parse HEAD) != "$ruby_revision" ]]; then
+   git -C ruby fetch --depth 1 origin "$ruby_revision"
+   git -C ruby checkout --detach "$ruby_revision"
+ fi
+-signal_patch="$(cd ../../ci/patches && pwd)/ruby-android-signals.patch"
+-if ! git -C ruby apply --reverse --check "$signal_patch" 2>/dev/null; then
+-  git -C ruby apply "$signal_patch"
+-fi
++patch_root="$(cd ../../ci/patches && pwd)"
++for patch_name in ruby-android-signals.patch ruby-android-utf8.patch; do
++  ruby_patch="$patch_root/$patch_name"
++  if ! git -C ruby apply --reverse --check "$ruby_patch" 2>/dev/null; then
++    git -C ruby apply "$ruby_patch"
++  fi
++done
+ echo "Done!"
+diff --git a/app/jni/mkxp-z/binding/binding-mri.cpp b/app/jni/mkxp-z/binding/binding-mri.cpp
+index c290834..2d05908 100644
+--- a/app/jni/mkxp-z/binding/binding-mri.cpp
++++ b/app/jni/mkxp-z/binding/binding-mri.cpp
+@@ -299,13 +299,9 @@ static void mriBindingInit()
+ 	startupStage("configuration bindings ready; Zlib begin");
+ 	// Load Zlib like upstream mkxp-z does: RGSS1 had it built in and
+ 	// Essentials (PluginManager) uses it without require. (ash-droid-launcher)
+-	{
+-		int zstate;
+-		rb_eval_string_protect("require('zlib') if !Kernel.const_defined?(:Zlib)", &zstate);
+-		if (zstate) {
+-			Debug() << "Could not load Zlib (Ruby built without static zlib extension?)";
+-		}
+-	}
++	// The outer rb_protect reports a real failure. Infinite Fusion needs Zlib;
++	// carrying on with a hidden LoadError only delays the error until game load.
++	rb_require("zlib");
+ 
+ 	startupStage("Zlib initialization complete");
+ 	// Set $stdout and its ilk accordingly on Windows
+@@ -1107,6 +1103,10 @@ static void mriBindingExecute() {
+         words.emplace_back("--jit-max-cache=" + std::to_string(conf.jit.maxCache));
+         words.emplace_back("--jit-min-calls=" + std::to_string(conf.jit.minCalls));
+     }
++#ifdef MKXPZ_BUILD_ANDROID
++    // Set defaults during VM bootstrap, before Ruby labels paths and ENV strings.
++    words.emplace_back("-EUTF-8:UTF-8");
++#endif
+     words.emplace_back("-e");
+     words.emplace_back("nil");
+     std::vector<char *> args;
+@@ -1152,6 +1152,20 @@ static void mriBindingExecute() {
+     }
+     rb_enc_set_default_internal(rb_enc_from_encoding(rb_utf8_encoding()));
+     rb_enc_set_default_external(rb_enc_from_encoding(rb_utf8_encoding()));
++#ifdef MKXPZ_BUILD_ANDROID
++    const std::string encodings = std::string("PFD032 Ruby encodings locale=") +
++        rb_enc_name(rb_locale_encoding()) + " filesystem=" + rb_enc_name(rb_filesystem_encoding()) +
++        " external=" + rb_enc_name(rb_default_external_encoding()) +
++        " internal=" + rb_enc_name(rb_default_internal_encoding());
++    startupStage(encodings.c_str());
++    if (rb_filesystem_encindex() != rb_utf8_encindex()) {
++        startupStage("LAUNCH FAILED: Ruby filesystem encoding must be UTF-8 on Android");
++        showMsg("The Ruby runtime has an incompatible filesystem encoding. Your game folder and saves were kept. Export the startup report from Runtime diagnostics.");
++        ruby_cleanup(1);
++        shState->rtData().rqTermAck.set();
++        return;
++    }
++#endif
+ #else
+     ruby_init();
+     rb_eval_string("$KCODE='U'");
+@@ -1186,7 +1200,7 @@ static void mriBindingExecute() {
+         for (size_t i = 0; i < conf.rubyLoadpaths.size(); ++i) {
+             std::string &path = conf.rubyLoadpaths[i];
+             
+-            VALUE pathv = rb_str_new(path.c_str(), path.size());
++            VALUE pathv = rb_utf8_str_new(path.c_str(), path.size());
+             rb_ary_push(lpaths, pathv);
+         }
+     }
+diff --git a/ci/patches/ruby-android-utf8.patch b/ci/patches/ruby-android-utf8.patch
+new file mode 100644
+index 0000000..e8ca322
+--- /dev/null
++++ b/ci/patches/ruby-android-utf8.patch
+@@ -0,0 +1,38 @@
++--- a/localeinit.c
+++++ b/localeinit.c
++@@ -90,7 +90,10 @@
++ VALUE
++ rb_locale_charmap(VALUE klass)
++ {
++-#if NO_LOCALE_CHARMAP
+++#if defined(__ANDROID__)
+++    /* Android paths from Java/SDL are UTF-8, including before API 26. */
+++    return rb_usascii_str_new_cstr("UTF-8");
+++#elif NO_LOCALE_CHARMAP
++     return rb_usascii_str_new_cstr("US-ASCII");
++ #else
++     return locale_charmap(rb_usascii_str_new_cstr);
++@@ -108,7 +111,9 @@
++ int
++ rb_locale_charmap_index(void)
++ {
++-#if NO_LOCALE_CHARMAP
+++#if defined(__ANDROID__)
+++    return ENCINDEX_UTF_8;
+++#elif NO_LOCALE_CHARMAP
++     return ENCINDEX_US_ASCII;
++ #else
++     return (int)locale_charmap(enc_find_index);
++@@ -119,7 +124,11 @@
++ Init_enc_set_filesystem_encoding(void)
++ {
++     int idx;
++-#if NO_LOCALE_CHARMAP
+++#if defined(__ANDROID__)
+++    /* Do not turn UTF-8 paths into US-ASCII when langinfo.h is absent.
+++     * Converter autoload would re-enter require while expanding $LOAD_PATH. */
+++    idx = ENCINDEX_UTF_8;
+++#elif NO_LOCALE_CHARMAP
++     idx = ENCINDEX_US_ASCII;
++ #elif defined _WIN32
++     char cp[SIZEOF_CP_NAME];
+diff --git a/ci/test-ruby-utf8.sh b/ci/test-ruby-utf8.sh
+new file mode 100755
+index 0000000..c482716
+--- /dev/null
++++ b/ci/test-ruby-utf8.sh
+@@ -0,0 +1,31 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd "$(dirname "$0")/.." && pwd)
++source_root=${PFD_RUBY_SOURCE:-$root/app/jni/ruby}
++revision=a2d396ea42e1ec778bc516489afe7fde6f0cef5d
++test "$(git -C "$source_root" rev-parse HEAD)" = "$revision"
++work=$(mktemp -d)
++cleanup() {
++  code=$?
++  if [ "$code" -ne 0 ]; then tail -70 "$work"/*.log 2>/dev/null || true; fi
++  rm -rf "$work"
++  exit "$code"
++}
++trap cleanup EXIT
++mkdir -p "$work/source" "$work/build"
++# Use the exact unpatched source for the negative control. Android native sources
++# stay untouched; their patch is already installed independently by get_deps.sh.
++git -C "$source_root" archive "$revision" | tar -x -C "$work/source"
++(cd "$work/source" && autoreconf -i) > "$work/configure.log" 2>&1
++(cd "$work/build" && CPPFLAGS=-DNO_LOCALE_CHARMAP=1 "$work/source/configure" \
++  --prefix="$work/install" --enable-shared --disable-install-doc --disable-rubygems \
++  --with-static-linked-ext --with-ext=zlib --without-gmp) >> "$work/configure.log" 2>&1
++make -C "$work/build" -j4 > "$work/control-build.log" 2>&1
++python3 "$root/ci/tests/ruby_utf8_startup.py" control "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
++(cd "$work/source" && git apply "$root/ci/patches/ruby-android-utf8.patch")
++rm -f "$work/build/localeinit.o"
++# Select Android branches ONLY in the production locale implementation. The host
++# VM keeps its native Linux threading/GC ABI; no Android library is executed here.
++make -C "$work/build" localeinit.o CC='cc -D__ANDROID__' > "$work/patched-build.log" 2>&1
++make -C "$work/build" -j4 >> "$work/patched-build.log" 2>&1
++python3 "$root/ci/tests/ruby_utf8_startup.py" fixed "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
+diff --git a/ci/tests/ruby_utf8_startup.py b/ci/tests/ruby_utf8_startup.py
+new file mode 100644
+index 0000000..7e7c2ad
+--- /dev/null
++++ b/ci/tests/ruby_utf8_startup.py
+@@ -0,0 +1,34 @@
++#!/usr/bin/env python3
++"""Bounded regression runner for the actual pinned MRI CLI, not a mock VM."""
++import os, pathlib, resource, subprocess, sys, tempfile
++mode, build, fixture = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), pathlib.Path(sys.argv[3]).resolve()
++base = pathlib.Path(tempfile.mkdtemp(prefix='pfd-ruby-paths-'))
++def run(name, locale, action):
++    directory=base/name;directory.mkdir(parents=True,exist_ok=True)
++    environment=os.environ.copy()
++    for key in ('RUBYOPT','RUBYLIB','RUBYGEMS_GEMDEPS'):environment.pop(key,None)
++    environment.update(LC_ALL=locale,LD_LIBRARY_PATH=str(build)+os.pathsep+environment.get('LD_LIBRARY_PATH',''))
++    result=subprocess.run([str(build/'ruby'),'--disable-gems','-EUTF-8:UTF-8',str(fixture),action],
++        cwd=directory,env=environment,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=20,
++        preexec_fn=lambda:resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
++    output=result.stdout.decode('utf-8',errors='replace')
++    print(name,locale,'exit',result.returncode,flush=True)
++    print(output[:2500],flush=True)
++    return result.returncode,output
++if mode=='control':
++    code,out=run('ASCII-game','C','control')
++    assert code==0 and '100 binary Zlib round trips passed' in out,out
++    assert 'filesystem=US-ASCII' in out,out
++    code,out=run('PokéFusionDS','C','control')
++    assert code!=0 and 'stack level too deep' in out,out
++    print('Ruby Unicode control: ASCII succeeds; UTF-8 directory reproduces require/converter stack overflow',flush=True)
++elif mode=='fixed':
++    cases=[('ASCII-game','C'),('PokéFusionDS','C'),('融合/game','C'),
++        ('ROMs/Pokemon Infinite Fusion/PokéFusionDS/kanto/game','C'),
++        ('ROMs/Pokemon Infinite Fusion/PokéFusionDS/hoenn/game','C.UTF-8'),('PokéFusionDS café','C.UTF-8')]
++    for name,locale in cases:
++        code,out=run(name,locale,'fixed')
++        assert code==0 and 'Unicode require and binary save round trips passed' in out,out
++        assert 'filesystem=UTF-8 locale=UTF-8 external=UTF-8 internal=UTF-8' in out,out
++    print('Ruby Unicode bootstrap: 2 controls and 6 patched scenarios passed',flush=True)
++else:raise ValueError(mode)
+diff --git a/ci/tests/ruby_utf8_startup.rb b/ci/tests/ruby_utf8_startup.rb
+new file mode 100644
+index 0000000..04f4e09
+--- /dev/null
++++ b/ci/tests/ruby_utf8_startup.rb
+@@ -0,0 +1,33 @@
++# Runs on the actual pinned MRI build, never substitutes game/network responses.
++# Mirror the native embedding's UTF-8 defaults and game-only $LOAD_PATH.
++STDOUT.sync = true
++mode = ARGV.shift || 'fixed'
++path = Dir.pwd.dup.force_encoding(Encoding::UTF_8)
++$LOAD_PATH.replace([path])
++puts "Ruby filesystem=#{Encoding.find('filesystem')} locale=#{Encoding.find('locale')} external=#{Encoding.default_external} internal=#{Encoding.default_internal}"
++require 'zlib'
++puts 'Zlib loaded'
++if mode == 'fixed'
++  raise 'filesystem encoding mismatch' unless Encoding.find('filesystem') == Encoding::UTF_8
++  raise 'locale encoding mismatch' unless Encoding.find('locale') == Encoding::UTF_8
++  raise 'external/internal encoding mismatch' unless Encoding.default_external == Encoding::UTF_8 && Encoding.default_internal == Encoding::UTF_8
++end
++payload = (0..255).to_a.pack('C*') * 8
++100.times { raise 'Zlib round trip mismatch' unless Zlib::Inflate.inflate(Zlib::Deflate.deflate(payload)) == payload }
++puts '100 binary Zlib round trips passed'
++if mode == 'fixed'
++  text = "Pok\u00e9mon \u878d\u5408"
++  legacy = "Pok\xE9mon".b.force_encoding('Windows-1252')
++  raise 'real converter unavailable' unless legacy.encode('UTF-8') == "Pok\u00e9mon"
++  helper = "caf\u00e9_helper.rb"
++  File.write(helper, "PFD_UTF8_HELPER = 32\n", encoding: 'UTF-8')
++  require helper
++  raise 'local Unicode require failed' unless PFD_UTF8_HELPER == 32
++  file = "\u4fdd\u5b58.rxdata"
++  original = { 'name' => text, 'bytes' => payload, 'value' => 32 }
++  File.binwrite(file, Marshal.dump(original))
++  raise 'binary save mismatch' unless Marshal.load(File.binread(file)) == original
++  raise 'Unicode file listing failed' unless Dir.children('.').include?(file)
++  File.delete(helper, file)
++  puts 'UTF-8 locale/filesystem, real transcoder, Unicode require and binary save round trips passed'
++end
+diff --git a/ci/verify-apk.sh b/ci/verify-apk.sh
+index 12166fa..ec80e1a 100755
+--- a/ci/verify-apk.sh
++++ b/ci/verify-apk.sh
+@@ -27,6 +27,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
+     assert b'PFD031 renderer probe not requested' in runtime, 'Normal startup must bypass optional GPU probe'
+     assert b'RGSS thread requested stack 8 MiB' in runtime, 'Missing explicit Ruby thread stack'
+     assert b'Kernel bindings ready; RPG module begin' in runtime, 'Missing fine-grained startup markers'
++    assert b'PFD032 Ruby encodings locale=' in runtime, 'Missing Ruby encoding diagnostic guard'
++    assert b'Ruby filesystem encoding must be UTF-8' in runtime, 'Missing filesystem encoding guard'
+     assert b'PFD029 renderer:' in runtime, 'Missing renderer recovery'
+     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
+     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
+diff --git a/docs/README.md b/docs/README.md
+index 069d89a..ca56f90 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,5 +1,7 @@
+ # PokéFusionDS documentation
+ 
++Read [0.3.2 recovery notes](RECOVERY-0.3.2.md) for the reproduced Unicode-path startup crash, Android Ruby correction, verification scope and current Thor test steps.
++
+ Read [0.2.4 recovery notes](RECOVERY-0.2.4.md) for runtime findings, signing and save migration limits, the acceptance checklist and minimal AYN Thor testing steps.
+ 
+ Read [0.2.5 DS touch menu notes](DS-0.2.5.md) for display routing, real-game adapters, automated evidence, remaining features and Thor testing steps.
+diff --git a/docs/RECOVERY-0.3.2.md b/docs/RECOVERY-0.3.2.md
+new file mode 100644
+index 0000000..4bf66ac
+--- /dev/null
++++ b/docs/RECOVERY-0.3.2.md
+@@ -0,0 +1,53 @@
++# PokéFusionDS 0.3.2: Unicode-path startup recovery
++
++This release addresses a reproduced native Ruby startup defect. Full Infinite Fusion gameplay on AYN Thor remains unverified until a device test confirms it. The broader companion feature expansion remains unfinished.
++
++## Evidence and root cause
++
++The owner's 0.3.1 report names build `5927064657853de72a0a32ec327eb375f65aa282`. Startup reaches `configuration bindings ready; Zlib begin`, before game scripts and DS adapters execute. Android reports SIGSEGV, a stack pointer outside writable memory and repeated library-loader/transcoder frames despite the explicit 8 MiB RGSS thread stack.
++
++The retained 0.3.1 `libruby.so` symbols match the packaged library's executable bytes. Symbolication maps the repeated frames to `get_loaded_features_index`, `rb_feature_p`, `search_required`, `require_internal`, `load_transcoder_entry`, `str_cat_conv_enc_opts`, `file_path_convert` and `rb_construct_expanded_load_path`.
++
++The pinned Android dependency build targets API 24 and configures `ac_cv_header_langinfo_h=no`. Ruby's `NO_LOCALE_CHARMAP` fallback selects US-ASCII for both locale and filesystem encodings. Changing the default external/internal encoding to UTF-8 does not replace that fallback. A UTF-8 load path containing `PokéFusionDS` then needs conversion while Ruby expands `$LOAD_PATH`. Loading that converter re-enters `require` and expands the same path recursively. The stack overflows before Zlib can load.
++
++This mechanism was reproduced using the exact pinned Ruby revision, `a2d396ea42e1ec778bc516489afe7fde6f0cef5d`, compiled with the same no-locale-charmap condition. An ASCII working folder loads the actual statically linked Zlib extension and passes binary compression checks; `PokéFusionDS` produces `SystemStackError` in the loader. The host VM reports the Ruby exception; the owner's Android build instead terminates with the recorded native stack overflow. The tests reproduce the recursion mechanism, not the complete Android signal handler.
++
++## Correction
++
++- Apply a small Android-only patch to the existing pinned Ruby dependency. Locale and filesystem encodings are UTF-8 even when `langinfo.h` is unavailable. Other platforms retain their existing behavior; the runtime and licenses are unchanged.
++- Supply `-EUTF-8:UTF-8` during VM bootstrap and label configured Ruby load paths as UTF-8.
++- Emit `PFD032 Ruby encodings locale=UTF-8 filesystem=UTF-8 external=UTF-8 internal=UTF-8` before native bindings. Reject an incompatible filesystem encoding before it can enter the recursive loader.
++- Require real Zlib inside the existing protected startup call. Surface a real initialization failure instead of hiding it and continuing into game scripts.
++
++No game-folder renaming, moving, duplication or game download is needed. This change does not alter save storage, delete files, disable certificate validation or fabricate network responses. Existing 0.3.1 persistent saves and snapshots remain included, alongside the animated controls, Back/Home navigation and optional opponent information from 0.3.0.
++
++## Regression and build verification
++
++`ci/test-ruby-utf8.sh` archives the exact pinned unpatched source, compiles a host Ruby VM with static Zlib and reproduces the failure. It then compiles the production `localeinit.c` Android branch into that VM and repeats the tests. Only that translation unit selects Android code; the host VM keeps Linux's native threading and GC ABI. This is a real Ruby runtime regression, not an Android emulator or a mocked encoding API.
++
++The two controls cover ASCII success and accented-path failure. Six patched scenarios cover ASCII, accented, Japanese, the reported Kanto path shape, Hoenn and a second accented folder under C and C.UTF-8 locales. Every patched scenario checks the four encodings, 100 binary Zlib round trips, a real Windows-1252-to-UTF-8 conversion, a Unicode-named required library, a binary Marshal save round trip and directory listing.
++
++The workflow runs this regression before compiling the ARM64 Android dependencies. Existing adapter, save-preservation, native GLES pixel, Android interaction, APK signature and architecture checks remain required. The release verification report records actual build results; source notes do not substitute for a successful build.
++
++## Minimal Thor test
++
++1. Install `PokeFusionDS-0.3.2.apk` over the standard-package 0.3.1 release. Keep the existing app, extracted microSD folder and saves.
++2. Press Play once using the existing linked folder. Wait for the first filename scan if required.
++3. If it closes, copy the new **Runtime diagnostics & DS mode → current report**. The four encoding values and the last startup stage will identify whether this failure was passed.
++4. If the title screen opens, load a save and check the previously affected Options, party and pause menus. Then test one battle and save/load before relying on the build for extended play.
++
++## Acceptance status
++
++| Item | Status / evidence |
++|---|---|
++| Ruby Unicode-path failure | Verified: reproduced with exact pinned Ruby source and no-locale condition |
++| Corrected Android locale implementation | Verified in real host Ruby runtime: two controls and six patched scenarios |
++| Actual Zlib, text conversion and binary save round trips | Verified in the six patched host scenarios |
++| Android ARM64 APK, signature and source identity | Recorded in the release verification report after build |
++| Existing folder/save configuration | Retained; no storage implementation changes in 0.3.2 |
++| Thor game boot, title screen and save loading | Requires physical AYN Thor testing |
++| Earlier menu corruption and missing sprites | Native fixes retained; affected Thor scenes require physical testing |
++| Battle, audio, sprite downloads and dual-display input | Implemented features remain unverified on physical Thor for this release |
++| Full custom Dex, summary, fusion and Pokégear pages | Not implemented in full |
++
++The root cause above is supported by the matching backtrace and reproduction. It does not establish that every later game scene, device-specific renderer issue or game version is correct.
