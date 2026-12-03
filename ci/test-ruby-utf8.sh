@@ -24,12 +24,16 @@ git -C "$source_root" archive "$revision" | tar -x -C "$work/source"
 (cd "$work/build" && CPPFLAGS=-DNO_LOCALE_CHARMAP=1 "$work/source/configure" \
   --prefix="$work/install" --enable-shared --disable-install-doc --disable-rubygems \
   --with-static-linked-ext --with-ext=zlib --without-gmp) >> "$work/configure.log" 2>&1
-make -C "$work/build" -j4 > "$work/control-build.log" 2>&1
+# This pinned MRI make graph can enter libtrans through two recursive targets.
+# Parallel host builds then rewrite enc/libtrans.a concurrently, leaving missing
+# Init_trans_* symbols after an otherwise successful link. Serialize both host
+# builds; the independent Android cross-build retains its normal parallelism.
+make -C "$work/build" -j1 > "$work/control-build.log" 2>&1
 python3 "$root/ci/tests/ruby_utf8_startup.py" control "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
 (cd "$work/source" && git apply "$root/ci/patches/ruby-android-utf8.patch")
 rm -f "$work/build/localeinit.o"
 # Select Android branches ONLY in the production locale implementation. The host
 # VM keeps its native Linux threading/GC ABI; no Android library is executed here.
 make -C "$work/build" localeinit.o CC='cc -D__ANDROID__' > "$work/patched-build.log" 2>&1
-make -C "$work/build" -j4 >> "$work/patched-build.log" 2>&1
+make -C "$work/build" -j1 >> "$work/patched-build.log" 2>&1
 python3 "$root/ci/tests/ruby_utf8_startup.py" fixed "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
