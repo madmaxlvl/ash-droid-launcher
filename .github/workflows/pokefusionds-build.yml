@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.3.2'
-      VERSION_CODE: '14'
+      VERSION_NAME: '0.3.3'
+      VERSION_CODE: '15'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -95,8 +95,8 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.3.2.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.3.2.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.3.3.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.3.3.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Preserve native debug symbols for crash analysis
         run: |
           mkdir -p native-symbols
@@ -106,26 +106,26 @@ jobs:
           sha256sum native-symbols/*.so > native-symbols/SHA256SUMS.txt
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-032-native-symbols
+          name: pokefusionds-033-native-symbols
           path: native-symbols/
           if-no-files-found: error
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-032-apk
+          name: pokefusionds-033-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-032-logs
+          name: pokefusionds-033-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-032-ui-checks
+          name: pokefusionds-033-ui-checks
           path: |
             app/build/reports/ds-ui/
             app/build/reports/tests/testDebugUnitTest/
