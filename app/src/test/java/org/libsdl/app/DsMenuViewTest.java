@@ -235,6 +235,12 @@ public class DsMenuViewTest {
     assertEquals(Collections.singletonList("runtime-refresh:"),commands);
     java.lang.reflect.Field menu=DsMenuView.class.getDeclaredField("gameMenu");menu.setAccessible(true);assertTrue(menu.getBoolean(view));
   }
+  @Test public void gameMenuKeepsAndroidVolumeKeysAndUsesSystemBackLocally() throws Exception {
+    field();tap(590,450);draw(720,480);commands.clear();
+    for(int key:new int[]{KeyEvent.KEYCODE_VOLUME_UP,KeyEvent.KEYCODE_VOLUME_DOWN,KeyEvent.KEYCODE_VOLUME_MUTE,KeyEvent.KEYCODE_HEADSETHOOK})assertFalse(view.controller(key,0));
+    assertTrue(view.controller(KeyEvent.KEYCODE_BACK,0));assertTrue(commands.isEmpty());
+    java.lang.reflect.Field panel=DsMenuView.class.getDeclaredField("gameMenu");panel.setAccessible(true);assertFalse(panel.getBoolean(view));
+  }
   @Test public void gameMenuControllerBackAndExitNeedExplicitSelection() throws Exception {
     field();tap(590,450);commands.clear();draw(720,480);
     assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_START,0));assertTrue(commands.isEmpty());
