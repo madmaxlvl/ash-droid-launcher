@@ -28,7 +28,10 @@ git -C "$source_root" archive "$revision" | tar -x -C "$work/source"
 # Parallel host builds then rewrite enc/libtrans.a concurrently, leaving missing
 # Init_trans_* symbols after an otherwise successful link. Serialize both host
 # builds; the independent Android cross-build retains its normal parallelism.
-make -C "$work/build" -j1 > "$work/control-build.log" 2>&1
+# Generate transcoder tables first: the static-extension submake does not pass
+# MINIRUBY to enc.mk, so a clean serial build cannot generate missing tables there.
+make -C "$work/build" -j1 miniruby srcs-enc > "$work/control-build.log" 2>&1
+make -C "$work/build" -j1 >> "$work/control-build.log" 2>&1
 python3 "$root/ci/tests/ruby_utf8_startup.py" control "$work/build" "$root/ci/tests/ruby_utf8_startup.rb"
 (cd "$work/source" && git apply "$root/ci/patches/ruby-android-utf8.patch")
 rm -f "$work/build/localeinit.o"
