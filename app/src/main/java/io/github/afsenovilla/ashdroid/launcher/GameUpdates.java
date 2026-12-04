@@ -108,8 +108,9 @@ public final class GameUpdates {
         if(!installed)r.installedVersion="Not installed";
         emit(progress,"Checking official "+(game==GameLibrary.Game.HOENN?"Hoenn":"Kanto")+" release…");
         try {
-            r.latestRevision=new JSONObject(fetch.get(API+"infinitefusion/"+game.repo+"/branches/releases",TEXT_LIMIT)).getJSONObject("commit").getString("sha");
-            if(!sha(r.latestRevision))throw new IOException("Official release response has no valid revision");
+            String revisionValue=new JSONObject(fetch.get(API+"infinitefusion/"+game.repo+"/branches/releases",TEXT_LIMIT)).getJSONObject("commit").getString("sha");
+            if(!sha(revisionValue))throw new IOException("Official release response has no valid revision");
+            r.latestRevision=revisionValue;
             r.latestVersion=version(content(fetch.get(API+"infinitefusion/"+game.repo+"/contents/Data/Scripts/001_Settings.rb?ref="+r.latestRevision,TEXT_LIMIT)),game);
             if(r.latestVersion.isEmpty())throw new IOException("Official game version could not be read");
             if(!installed){r.gameStatus="Official release available";r.gameDetail="This edition is not installed in this slot.";}
