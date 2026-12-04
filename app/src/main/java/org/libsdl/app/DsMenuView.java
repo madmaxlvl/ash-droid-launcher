@@ -81,7 +81,7 @@ public final class DsMenuView extends View {
     private boolean nativeMenuOpen;
     private String nativePageFocus;
     private int opponentPage;
-    private boolean opponentStats;
+    private boolean opponentStats = true;
     private final Paint p;
     private int page;
     private int pointer;
