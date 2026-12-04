@@ -17,6 +17,7 @@ for source in app/src/main/assets/adapters/*.rb; do ruby -c "$source"; done
 if [[ -f ci/tests/ds_adapters_test.rb ]]; then ruby ci/tests/ds_adapters_test.rb; fi
 ruby ci/tests/speed_adapter_test.rb
 ruby ci/tests/field_stability_test.rb
+ruby ci/tests/save_exit_test.rb
 ruby ci/tests/opponent_details_test.rb
 if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
   javac -cp "$work" -d "$work" ci/tests/GameReferenceTest.java

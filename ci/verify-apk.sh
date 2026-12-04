@@ -33,10 +33,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'PFD026 viewport:' in runtime, 'Missing physical viewport instrumentation'
     assert 'assets/adapters/battle.rb' in z.namelist() and 'assets/adapters/speed.rb' in z.namelist()
     assert 'assets/adapters/options.rb' in z.namelist()
-    assert b'@PFD030_STATS' in z.read('assets/adapters/battle.rb'), 'Missing opt-in live opponent information'
+    assert b'@PFD030_STATS' in z.read('assets/adapters/battle.rb'), 'Missing live battle information'
     dex = b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
     assert b'FusionChrome' in dex and b'MenuNavigation' in dex, 'Missing dynamic UI/navigation'
-    assert b'TouchPrefs' in dex and b'GAME MENU' in dex and b'BACK TO MOVES' in dex, 'Missing Game Menu or enemy pages'
+    assert b'TouchPrefs' in dex and b'APP OPTIONS' in dex and b'BACK TO INFO' in dex, 'Missing Game Menu or enemy pages'
+    assert 'assets/adapters/trainer.rb' in z.namelist() and 'assets/adapters/save_exit.rb' in z.namelist()
+    assert 'assets/fonts/PokemonSolid.ttf' in z.namelist() and 'assets/fonts/PokemonHollow.ttf' in z.namelist()
+    assert all(name.encode() in dex for name in ['RingSegment','AnimeIcons','GameRemoval','GameUpdates','LaunchProgress']), 'Missing 0.3.9 interfaces'
     assert b'abilityActive?' in z.read('assets/adapters/battle.rb'), 'Missing live ability metadata'
     assert b'NativeCrashTrace' in dex and b'SaveBackups' in dex, 'Missing crash trace or save snapshot support'
     assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')
