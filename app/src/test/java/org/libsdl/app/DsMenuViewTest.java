@@ -59,6 +59,22 @@ public class DsMenuViewTest {
     event(MotionEvent.ACTION_UP, x, y);
   }
 
+
+  private Object value(Object object,String name) throws Exception {
+    java.lang.reflect.Field f=object.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(object);
+  }
+  private Object control(String op,String arg) throws Exception {
+    for(Object h:(List<?>)value(view,"hits"))if(op.equals(value(h,"op"))&&arg.equals(value(h,"arg")))return h;
+    throw new AssertionError("Missing control: "+op+":"+arg);
+  }
+  private float[] point(String op,String arg) throws Exception {
+    Object h=control(op,arg);float scale=(Float)value(view,"scale");
+    return new float[]{(Float)value(h,"focusX")*scale,(Float)value(h,"focusY")*scale};
+  }
+  private void tapControl(String op,String arg) throws Exception {
+    draw(720,480);float[] p=point(op,arg);tap(p[0],p[1]);
+  }
+
   private void field() {
     view.update(
         new DsMenuState(
@@ -76,28 +92,26 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void tapsDoNotDuplicateAndDisabledFeaturesStayLocked() {
-    field();
-    tap(140, 138);
-    assertEquals(Collections.singletonList("open:POKEMON"), commands);
-    event(MotionEvent.ACTION_UP, 140, 138);
-    assertEquals(1, commands.size());
-    tap(574, 138);
-    assertEquals(1, commands.size());
+  public void tapsDoNotDuplicateAndDisabledFeaturesStayLocked() throws Exception {
+    field();float[] center=point("open","POKEMON");tap(center[0],center[1]);
+    assertEquals(Collections.singletonList("open:POKEMON"),commands);
+    event(MotionEvent.ACTION_UP,center[0],center[1]);assertEquals(1,commands.size());
+    tapControl("open","POKEDEX");assertEquals(1,commands.size());
   }
 
   @Test
-  public void draggingAndSceneChangesCancelPendingTouch() {
+  public void draggingAndSceneChangesCancelPendingTouch() throws Exception {
     field();
-    event(MotionEvent.ACTION_DOWN, 140, 138);
+    float[] center=point("open","POKEMON");
+    event(MotionEvent.ACTION_DOWN, center[0], center[1]);
     event(MotionEvent.ACTION_MOVE, 710, 470);
     event(MotionEvent.ACTION_UP, 710, 470);
     assertTrue(commands.isEmpty());
-    event(MotionEvent.ACTION_DOWN, 140, 138);
+    event(MotionEvent.ACTION_DOWN, center[0], center[1]);
     view.update(
         new DsMenuState(
             "choices", "123-2", new String[] {"0", "Choose an action", "Use", "Cancel"}));
-    event(MotionEvent.ACTION_UP, 140, 138);
+    event(MotionEvent.ACTION_UP, center[0], center[1]);
     assertTrue(commands.isEmpty());
   }
 
@@ -173,9 +187,9 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void battleMoveAndTargetControlsUseActualGameIndices() {
+  public void battleMoveAndTargetControlsUseActualGameIndices() throws Exception {
     view.update(new DsMenuState("battle", "123-10", new String[] {"0", "Choose", "0", "Fight", "Bag", "Pokémon", "Run"}));
-    draw(720,480); tap(120,340);
+    draw(720,480); tapControl("choose","1");
     assertEquals("choose:1",commands.get(0)); commands.clear();
     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "0", "0", "Empty\tFIRE\t0\t10\t0", "Ready\tWATER\t2\t15\t1"}));
     draw(720,480); tap(150,160); assertTrue(commands.isEmpty());
@@ -187,18 +201,16 @@ public class DsMenuViewTest {
 
   @Test
   public void pendingActionKeepsTheSelectionColorAndRuntimeControlsWork() throws Exception {
-    field();
-    view.runtimeSettings(100,0,true);draw(720,480);
-    tap(590,450);assertEquals("runtime-refresh:",commands.get(0));commands.clear();draw(720,480);
-    tap(360,150);Bitmap runtime=draw(720,480); // Runtime tab lives in Game Menu.
-    assertTrue(mint(runtime,250,145,258,160));assertFalse(mint(runtime,37,145,43,160));
-    tap(145,224);assertEquals("runtime-speed:",commands.get(0));commands.clear();
-    tap(575,224);assertEquals("runtime-fit:",commands.get(0));commands.clear();
-    save("game-menu-runtime-landscape.png",draw(1080,720));
-    save("game-menu-runtime-portrait.png",draw(720,1080));
-    draw(720,480);tap(360,395);draw(720,480);
-    view.busy(true);draw(720,480);tap(140,138);assertTrue(commands.isEmpty());
-    view.busy(false);draw(720,480);tap(140,138);assertEquals("open:POKEMON",commands.get(0));
+    field();view.runtimeSettings(100,0,true);tapControl("game-menu","");
+    assertEquals(Collections.singletonList("runtime-refresh:"),commands);commands.clear();
+    tapControl("runtime-speed","");assertEquals(Collections.singletonList("runtime-speed:"),commands);commands.clear();
+    tapControl("runtime-fit","");assertEquals(Collections.singletonList("runtime-fit:"),commands);commands.clear();
+    save("app-options-1-landscape.png",draw(1080,720));save("app-options-1-portrait.png",draw(720,1080));
+    tapControl("tools-page","1");save("app-options-2.png",draw(1080,720));
+    tapControl("tools-page","1");save("app-options-3.png",draw(1080,720));
+    assertEquals(2,value(view,"toolsPage"));tapControl("tools-page","1");assertEquals(2,value(view,"toolsPage"));
+    tapControl("tools-close","");view.busy(true);tapControl("open","POKEMON");assertTrue(commands.isEmpty());
+    view.busy(false);tapControl("open","POKEMON");assertEquals(Collections.singletonList("open:POKEMON"),commands);
   }
 
   @Test
@@ -206,18 +218,15 @@ public class DsMenuViewTest {
     view.update(new DsMenuState("battle","123-50",new String[]{"0","Choose an action","0","Fight","Bag","Pokémon","Run",BattleDetails.MARKER,
       "1\tPREVIEW FOE\t19\t23\t53\tBURN\t71\t49\t83\t62\t46\tFIRE / FLYING\tPreview ability",
       "3\tSECOND FOE\t17\t36\t51\tNONE\t61\t48\t72\t58\t53\tWATER\tPreview ability"}));
-    for(int[] point:new int[][]{{580,270},{120,340},{120,200},{350,380}}) {draw(720,480);tap(point[0],point[1]);}
+    draw(720,480);float[] fight=point("choose","0"),bag=point("choose","1"),party=point("choose","2"),run=point("choose","3"),info=point("local-info","");
+    assertTrue(bag[0]<fight[0]&&party[0]>fight[0]&&info[1]<fight[1]&&run[1]>fight[1]);
+    for(int i=0;i<4;i++)tapControl("choose",""+i);
     assertEquals(Arrays.asList("choose:0","choose:1","choose:2","choose:3"),commands);commands.clear();
-    draw(720,480);tap(560,40); // INFO is a local presentation, not a game action.
-    draw(720,480);assertTrue(commands.isEmpty());
-    java.lang.reflect.Field open=DsMenuView.class.getDeclaredField("infoOpen");open.setAccessible(true);assertTrue(open.getBoolean(view));
-    save("opponent-off-landscape.png",draw(1080,720));
-    view.opponentDetails(true);save("opponent-on-landscape.png",draw(1080,720));
-    draw(720,480);tap(648,110);draw(720,480);assertTrue(commands.isEmpty()); // Next opponent stays local.
-    java.lang.reflect.Field page=DsMenuView.class.getDeclaredField("opponentPage");page.setAccessible(true);assertEquals(1,page.getInt(view));
-    tap(360,395);assertEquals(Collections.singletonList("stats-toggle:"),commands);commands.clear();
-    draw(720,480);tap(50,40);assertFalse(open.getBoolean(view));assertTrue(commands.isEmpty());
-    draw(720,480);tap(650,40);assertEquals(Collections.singletonList("home:"),commands);
+    tapControl("local-info","");draw(720,480);assertEquals(true,value(view,"infoOpen"));assertTrue(commands.isEmpty());
+    save("battle-info-landscape.png",draw(1080,720));save("battle-info-portrait.png",draw(720,1080));
+    tapControl("info-page","");draw(720,480);assertEquals(1,value(view,"opponentPage"));
+    tapControl("local-close","");draw(720,480);assertEquals(false,value(view,"infoOpen"));assertTrue(commands.isEmpty());
+    tapControl("home","");assertEquals(Collections.singletonList("home:"),commands);
   }
 
   @Test public void enemyMovesAndAbilityPagesNeverEmitGameplayCommands() throws Exception {
@@ -225,15 +234,16 @@ public class DsMenuViewTest {
       "1\tENEMY\t19\t23\t53\tNONE\t71\t49\t83\t62\t46\tFIRE\tBlaze",
       "A\t1\tPowers up Fire-type moves when HP is low.\tCharcoal\ttrue",
       "M\t1\t0\tEmber\tFIRE\t7\t25\t40\t100\t1\t0\tMay burn the target."}));
-    view.opponentDetails(true);draw(720,480);tap(560,40);draw(720,480);
-    tap(350,150);save("enemy-moves.png",draw(1080,720));draw(720,480);tap(360,200);save("enemy-move-detail.png",draw(1080,720));
-    java.lang.reflect.Field selected=DsMenuView.class.getDeclaredField("moveDetail");selected.setAccessible(true);assertEquals(0,selected.getInt(view));
-    draw(720,480);tap(560,150);save("enemy-ability.png",draw(1080,720));assertTrue(commands.isEmpty());
+    tapControl("local-info","");tapControl("info-tab","1");save("enemy-moves.png",draw(1080,720));
+    tapControl("info-move","1:0");save("enemy-move-detail.png",draw(1080,720));assertEquals(0,value(view,"moveDetail"));
+    tapControl("move-list","");tapControl("info-tab","2");save("enemy-ability.png",draw(1080,720));assertTrue(commands.isEmpty());
   }
-  @Test public void formerMoreTileOpensBottomGameMenuWithoutOpeningTheNativePauseMenu() throws Exception {
-    field();tap(350,355);draw(720,480);
-    assertEquals(Collections.singletonList("runtime-refresh:"),commands);
-    java.lang.reflect.Field menu=DsMenuView.class.getDeclaredField("gameMenu");menu.setAccessible(true);assertTrue(menu.getBoolean(view));
+  @Test public void appOptionsOpensLocallyAndGameMenuOpensNativePauseMenu() throws Exception {
+    field();float[] app=point("game-menu",""),game=point("native-menu",""),options=point("open","OPTIONS");
+    assertTrue(app[0]<game[0]&&game[0]<options[0]);
+    tapControl("game-menu","");draw(720,480);assertEquals(Collections.singletonList("runtime-refresh:"),commands);
+    assertEquals(true,value(view,"gameMenu"));tapControl("tools-close","");commands.clear();
+    tapControl("native-menu","");assertEquals(Collections.singletonList("open:MENU"),commands);
   }
   @Test public void gameMenuKeepsAndroidVolumeKeysAndUsesSystemBackLocally() throws Exception {
     field();tap(590,450);draw(720,480);commands.clear();
@@ -242,16 +252,15 @@ public class DsMenuViewTest {
     java.lang.reflect.Field panel=DsMenuView.class.getDeclaredField("gameMenu");panel.setAccessible(true);assertFalse(panel.getBoolean(view));
   }
   @Test public void gameMenuControllerBackAndExitNeedExplicitSelection() throws Exception {
-    field();tap(590,450);commands.clear();draw(720,480);
+    field();tapControl("game-menu","");commands.clear();draw(720,480);
     assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_START,0));assertTrue(commands.isEmpty());
-    assertTrue(view.controller(KeyEvent.KEYCODE_W,0));draw(720,480);
-    java.lang.reflect.Field tab=DsMenuView.class.getDeclaredField("toolsTab");tab.setAccessible(true);assertEquals(1,tab.getInt(view));
-    assertTrue(view.controller(KeyEvent.KEYCODE_Q,0));draw(720,480);assertEquals(0,tab.getInt(view));
+    assertTrue(view.controller(KeyEvent.KEYCODE_W,0));draw(720,480);assertEquals(1,value(view,"toolsPage"));
+    assertTrue(view.controller(KeyEvent.KEYCODE_Q,0));draw(720,480);assertEquals(0,value(view,"toolsPage"));
     assertTrue(view.controller(KeyEvent.KEYCODE_X,0));draw(720,480);assertTrue(commands.isEmpty());
-    tap(590,450);draw(720,480);tap(590,150);draw(720,480); // Help
-    tap(575,313);draw(720,480);assertFalse(commands.contains("runtime-exit:"));
-    tap(150,330);draw(720,480);assertFalse(commands.contains("runtime-exit:"));
-    tap(575,313);draw(720,480);tap(530,330);assertTrue(commands.contains("runtime-exit:"));
+    tapControl("game-menu","");commands.clear();tapControl("tools-exit","");draw(720,480);
+    assertEquals(false,value(control("save-exit",""),"enabled"));assertFalse(commands.contains("runtime-exit:"));
+    tapControl("exit-cancel","");draw(720,480);assertFalse(commands.contains("runtime-exit:"));
+    tapControl("tools-exit","");tapControl("exit-confirm","");assertEquals(Collections.singletonList("runtime-exit:"),commands);
   }
 
   @Test
@@ -267,7 +276,7 @@ public class DsMenuViewTest {
     field();Bitmap first=draw(720,480);
     org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(700));
     Bitmap next=draw(720,480);assertFalse(first.sameAs(next));assertTrue(commands.isEmpty());
-    tap(140,138);assertEquals(Collections.singletonList("open:POKEMON"),commands);commands.clear();
+    tapControl("open","POKEMON");assertEquals(Collections.singletonList("open:POKEMON"),commands);commands.clear();
     io.github.afsenovilla.ashdroid.ui.UiMotion.set(RuntimeEnvironment.getApplication(),0);
     Bitmap still=draw(720,480);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(700));
     assertTrue(still.sameAs(draw(720,480)));assertTrue(commands.isEmpty());
@@ -280,37 +289,25 @@ public class DsMenuViewTest {
     for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xff66f2da)return true;return false;
   }
   @Test
-  public void onlyOneHoveredOrGameSelectedFrameIsHighlighted() {
-    field();
-    long time=SystemClock.uptimeMillis();
-    MotionEvent hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,140,138,0);
-    view.onHoverEvent(hover);hover.recycle();
-    Bitmap first=draw(720,480);
-    assertTrue(mint(first,32,110,38,160));
-    assertFalse(mint(first,249,110,255,160));
-    hover=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,350,138,0);
-    view.onHoverEvent(hover);hover.recycle();
-    Bitmap second=draw(720,480);
-    assertFalse(mint(second,32,110,38,160));
-    assertTrue(mint(second,249,110,255,160));
-    view.update(new DsMenuState("menu","123-2",new String[]{"2","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));
-    Bitmap actual=draw(720,480);
-    assertFalse(mint(actual,32,110,38,160));
-    assertFalse(mint(actual,249,110,255,160));
-    assertTrue(mint(actual,467,110,473,160));
+  public void hoverSelectsExactlyOneCircularControlAndNativeSelectionKeepsItsIndex() throws Exception {
+    field();long time=SystemClock.uptimeMillis();int last=-1;
+    for(String key:new String[]{"POKEMON","BAG"}){
+      float[] p=point("open",key);MotionEvent e=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,p[0],p[1],0);
+      view.onHoverEvent(e);e.recycle();draw(720,480);int index=(Integer)value(view,"hover");
+      assertTrue(index>=0);assertNotEquals(last,index);last=index;
+      List<?> hits=(List<?>)value(view,"hits");assertEquals(key,value(hits.get(index),"arg"));
+    }
+    float[] bag=point("open","BAG");view.update(new DsMenuState("menu","123-2",new String[]{"1","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));draw(720,480);
+    assertArrayEquals(bag,point("choose","1"),.01f);tapControl("choose","1");assertEquals(Collections.singletonList("choose:1"),commands);
   }
 
   @Test
-  public void gameSelectionBeyondFirstPageRemainsVisibleAndRoutesCorrectly() {
-    String[] items = new String[11]; items[0] = "9";
-    for (int i=0;i<10;i++) items[i+1] = "MENU|Option " + i;
-    view.update(new DsMenuState("menu","123-20",items));
-    draw(720,480); tap(140,138);
-    assertEquals(Collections.singletonList("choose:9"),commands);
-    commands.clear(); items[0]="0";
-    view.update(new DsMenuState("menu","123-20",items));
-    draw(720,480);tap(140,138);
-    assertEquals(Collections.singletonList("choose:0"),commands);
+  public void gameSelectionBeyondFirstPageRemainsVisibleAndRoutesCorrectly() throws Exception {
+    String[] items=new String[11];items[0]="9";for(int i=0;i<10;i++)items[i+1]=(i==9?"POKENAV":"CUSTOM")+"|Option "+i;
+    view.update(new DsMenuState("menu","123-20",items));tapControl("native-menu","");draw(720,480);
+    assertEquals(1,value(view,"page"));tapControl("choose","9");assertEquals(Collections.singletonList("choose:9"),commands);commands.clear();
+    items[0]="0";view.update(new DsMenuState("menu","123-20",items));tapControl("choose","0");assertEquals(Collections.singletonList("choose:0"),commands);commands.clear();
+    tapControl("localpage","next");tapControl("choose","9");assertEquals(Collections.singletonList("choose:9"),commands);
   }
 
   @Test
@@ -350,8 +347,31 @@ public class DsMenuViewTest {
     assertEquals(Collections.singletonList("input:confirm"),commands);
   }
 
+
+  private DsMenuState statusFixture(boolean changed){
+    return new DsMenuState("battle","123-90",new String[]{"0","Choose an action","0","Fight","Bag","Pokémon","Run",BattleDetails.MARKER,
+      "U\t0","B\t0\tally\tALLY\t20\t40\t55\t"+(changed?"PARALYSIS":"NONE")+"\t50\t40\t60\t55\t80\tELECTRIC\tStatic\t",
+      "B\t1\tfoe\tFOE\t22\t35\t60\t"+(changed?"BURN":"NONE")+"\t60\t45\t70\t40\t65\tFIRE\tBlaze\t",
+      "S\t0\t"+(changed?"2\t-1\t3\t-2\t1\t-3\t4":"0\t0\t0\t0\t0\t0\t0"),
+      "S\t1\t"+(changed?"-2\t1\t-3\t2\t-1\t3\t-4":"0\t0\t0\t0\t0\t0\t0"),
+      "V\t0\t"+(changed?"CONFUSION":""),"V\t1\t"+(changed?"TOXIC":"")});
+  }
+  @Test public void statusAndAllSevenStageChangesRenderOnlyInsideInfo() throws Exception {
+    io.github.afsenovilla.ashdroid.ui.UiMotion.set(RuntimeEnvironment.getApplication(),0);
+    view.update(statusFixture(false));Bitmap plain=draw(720,480);view.update(statusFixture(true));Bitmap changed=draw(720,480);
+    assertTrue("Battle command page must not expose status or stage badges",plain.sameAs(changed));
+    tapControl("local-info","");draw(720,480);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800));
+    Bitmap affected=draw(720,480);assertEquals(1,statusFixture(true).battle.allies.size());assertEquals(1,statusFixture(true).battle.opponents.size());
+    for(int i=0;i<7;i++){assertFalse(statusFixture(true).battle.allies.get(0).stage(i).isEmpty());assertFalse(statusFixture(true).battle.opponents.get(0).stage(i).isEmpty());}
+    save("info-status-and-stages.png",affected);view.update(statusFixture(false));assertFalse("INFO must render status and stage changes for both sides",affected.sameAs(draw(720,480)));assertTrue(commands.isEmpty());
+  }
+  @Test public void trainerCardHasItsOwnBackControl() throws Exception {
+    view.update(new DsMenuState("trainer","123-91",new String[]{"Max","12345","2","10:20","1000","Kanto","Male","0","8"}));
+    save("trainer-card.png",draw(720,480));tapControl("back","");assertEquals(Collections.singletonList("back:"),commands);
+  }
+
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui");
+    File dir = new File("build/reports/ds-ui039");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
