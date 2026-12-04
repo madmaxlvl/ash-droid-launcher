@@ -1,3 +1,13 @@
+## 0.3.9 — Circular menus and INFO-only battle status
+
+- Keep status conditions and all seven stat stages inside battle INFO; show both active sides with moves, abilities, type/status symbols and local Back controls.
+- Publish the current circular overworld/battle UI, stable curved menu positions, native Game Menu, paginated App Options, large animated artwork and type-colored moves. Retire duplicate app gameplay hooks.
+- Include loading stages, native acknowledged Save & Exit, save-preserving per-edition removal and read-only official game/sprite update checks. Reject malformed revision responses without crashing the dialog.
+- Compile the public APK from repository sources as 0.3.9/code 22 with the persistent release signer; retain the seven checksum-pinned native libraries and optional full source build.
+- Verify Android interactions, INFO isolation, update failures, removal/save recovery, native renderer pixels and pinned Kanto/Hoenn script hooks. Hardware/gameplay checks remain pending.
+
+See [controls, limitations and Thor checks](docs/DS-0.3.9.md) and [build instructions](docs/BUILDING.md).
+
 ## 0.3.3 — Cartoon Game Menu and expanded enemy details
 
 - Rename More to Game Menu and add a persistent bottom-screen entry with Play, Runtime and Help tabs. Consolidate Fill Screen and Speed Toggle there; add remembered boost, audio, feedback, motion, keep-awake and copy-report controls.

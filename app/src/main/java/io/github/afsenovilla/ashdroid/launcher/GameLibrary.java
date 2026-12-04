@@ -59,6 +59,22 @@ public final class GameLibrary {
     }
     static boolean linked(Context c) { return linkedPath(c, active(c)) != null; }
 
+    public static boolean linked(Context c,Game edition){return linkedPath(c,edition.id)!=null;}
+    public static File gameFolder(Context c,Game edition){return game(c,edition);}
+    public static void uninstall(Context c,Game edition,File reviewed,Progress progress)throws IOException {
+        try(Lease lease=new Lease(c)){
+            File target=game(c,edition);
+            if(!target.getCanonicalFile().equals(reviewed.getCanonicalFile()))throw new IOException("The game location changed. Reopen Uninstall to review it.");
+            if(linked(c,edition)){
+                if(!c.getSharedPreferences("pfd-storage",0).edit().remove("direct-"+edition.id).remove("saves-"+edition.id).commit())throw new IOException("Cannot remove the game link.");
+                return;
+            }
+            String save=c.getSharedPreferences("pfd-storage",0).getString("saves-"+edition.id,null);
+            if(save!=null&&new File(save).getCanonicalPath().startsWith(target.getCanonicalPath()+File.separator))throw new IOException("The selected saves are inside the game folder. Export them before uninstalling.");
+            GameRemoval.remove(slot(c,edition.id),reviewed,progress);
+        }
+    }
+
     /** Deterministic location lets a re-linked external installation rediscover its saves. */
     static File persistentSaves(Context c) {
         File game = activeGame(c);

@@ -9,20 +9,9 @@ import java.util.*;
 
 /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
 public final class FusionSceneBridge {
-  private static final String MARK = "# PFD_SCENE_033", PREFIX = "# PFD_SCENE_0";
-  private static final String[] PATHS = {
-    "Data/Scripts/003_Game processing/002_Scene_Map.rb",
-    "Data/Scripts/016_UI/001_UI_PauseMenu.rb",
-    "Data/Scripts/016_UI/024_UI_TextEntry.rb",
-    "Data/Scripts/016_UI/005_UI_Party.rb",
-    "Data/Scripts/016_UI/007_UI_Bag.rb",
-    "Data/Scripts/011_Battle/005_Battle scene/008_Scene_Commands.rb",
-    "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb",
-    "Data/Scripts/007_Objects and windows/011_Messages.rb",
-    "Data/Scripts/016_UI/015_UI_Options.rb",
-    "Data/Scripts/016_UI/013_UI_Load.rb"
-  };
-  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed", "Choices", "Options", "Load menu"};
+  private static final String MARK = "# PFD_SCENE_037", PREFIX = "# PFD_SCENE_0";
+  private static final String[] PATHS = {"Data/Scripts/003_Game processing/002_Scene_Map.rb", "Data/Scripts/016_UI/001_UI_PauseMenu.rb", "Data/Scripts/016_UI/024_UI_TextEntry.rb", "Data/Scripts/016_UI/005_UI_Party.rb", "Data/Scripts/016_UI/007_UI_Bag.rb", "Data/Scripts/011_Battle/005_Battle scene/008_Scene_Commands.rb", "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb", "Data/Scripts/007_Objects and windows/011_Messages.rb", "Data/Scripts/016_UI/015_UI_Options.rb", "Data/Scripts/016_UI/013_UI_Load.rb", "Data/Scripts/004_Game classes/010_Game_Player_Visuals.rb", "Data/Scripts/007_Objects and windows/002_MessageConfig.rb", "Data/Scripts/011_Battle/003_Battle/003_Battle_StartAndEnd.rb", "Data/Scripts/011_Battle/003_Battle/001_PokeBattle_BattleCommon.rb", "Data/Scripts/011_Battle/001_Battler/003_Battler_ChangeSelf.rb", "Data/Scripts/014_Pokemon/001_Pokemon.rb", "Data/Scripts/011_Battle/003_Battle/004_Battle_ExpAndMoveLearning.rb", "Data/Scripts/012_Overworld/002_Battle triggering/003_Overworld_WildEncounters.rb", "Data/Scripts/013_Items/001_Item_Utilities.rb", "Data/Scripts/012_Overworld/002_Battle triggering/004_Overworld_EncounterModifiers.rb", "Data/Scripts/011_Battle/003_Battle/007_Battle_Action_UseItem.rb", "Data/Scripts/052_InfiniteFusion/Fusion/Fusing_Unfusing/Unfusing.rb", "Data/Scripts/016_UI/PokemonStorage/PokemonStorageScreen_Fusing.rb", "Data/Scripts/016_UI/012_UI_TrainerCard.rb", "Data/Scripts/016_UI/014_UI_Save.rb"};
+  private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed", "Choices", "Options", "Load menu", "Auto-run", "Instant text", "Run battles", "Run catches", "Run faints", "Run HP", "EXP Share / caps", "Encounter control", "Reusable machines", "Shiny boost", "Catch validation", "Unfusion protection", "PC fusion protection", "Trainer Card", "Save before exit"};
   private FusionSceneBridge() {}
   public static boolean enabled(Context c) { return !new File(GameInstaller.gameDir(c), ".pfd-disable").exists(); }
   public static void setEnabled(Context c, boolean enabled) throws IOException {
@@ -73,74 +62,51 @@ public final class FusionSceneBridge {
     return found.isEmpty() ? null : found.get(0);
   }
   public static void prepare(Context c) throws IOException { prepare(c, enabled(c)); }
-  public static void prepare(Context c, boolean integrate) throws IOException {
-    File root = GameInstaller.gameDir(c);
-    String title = GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s", "");
-    String slot = GameLibrary.active(c);
-    if (!title.contains("infinitefusion") && !slot.equals("kanto") && !slot.equals("hoenn")) return;
-    StringBuilder report = new StringBuilder("PFD033 ").append(slot).append(" · JNI scene bridge\n");
-    File[] files = new File[PATHS.length];
-    String[] current = new String[PATHS.length], original = new String[PATHS.length];
-    for (int i = 0; i < PATHS.length; i++) {
-      try { files[i] = locate(root, PATHS[i]); }
-      catch (IOException e) { report.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n'); }
-      if (files[i] == null) continue;
-      current[i] = raw(files[i]);
-      if (current[i].contains(PREFIX)) {
-        if (!backup(root, i).isFile()) throw new IOException("Missing original script backup: " + files[i].getName());
-        original[i] = raw(backup(root, i));
-        if (original[i].contains(PREFIX)) throw new IOException("Invalid original script backup: " + files[i].getName());
-      } else original[i] = current[i];
-    }
-    String[] next = original.clone();
-    boolean on = integrate, core = on && original[0] != null && original[1] != null;
-    if (core) {
-      try {
-        next[0] = GameScriptHooks.map(original[0]);
-        if (!original[1].contains("class PokemonPauseMenu_Scene") || !original[1].contains("def pbShowCommands(commands)")) throw new IOException("Unsupported pause menu");
-        next[1] = original[1] + "\n" + asset(c, "pfd_bridge.rb");
-        report.append("Overworld / pause: installed\n");
-      } catch (IOException e) {
-        core = false; next = original.clone();
-        report.append("DS core unavailable: ").append(e.getMessage()).append('\n');
+  public static void prepare(Context c,boolean enabled)throws IOException {
+    File root=GameInstaller.gameDir(c);String title=GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s","");
+    String edition=GameLibrary.active(c);if(!title.contains("infinitefusion")&&!edition.equals("kanto")&&!edition.equals("hoenn"))return;
+    StringBuilder status=new StringBuilder("PFD037 "+edition+" · JNI scene bridge\n");
+    File[] files=new File[PATHS.length];String[] current=new String[PATHS.length],original=new String[PATHS.length];
+    for(int i=0;i<PATHS.length;i++){
+      try{files[i]=locate(root,PATHS[i]);}catch(IOException e){status.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n');}
+      if(files[i]==null)continue;current[i]=raw(files[i]);original[i]=current[i];
+      if(current[i].contains(PREFIX)){
+        if(!backup(root,i).isFile())throw new IOException("Missing original script backup: "+files[i].getName());
+        original[i]=raw(backup(root,i));if(original[i].contains(PREFIX))throw new IOException("Invalid original script backup: "+files[i].getName());
       }
-    } else report.append(on ? "DS core unavailable: missing map or pause script. Original game UI active.\n" : "DS menus disabled; original game UI active.\n");
-    if (core) {
-      for (int i = 2; i < PATHS.length; i++) {
-        if (original[i] == null) { report.append(LABELS[i]).append(": native UI (script unavailable)\n"); continue; }
-        try {
-          String script, adapter;
-          switch (i) {
-            case 2: script = GameScriptHooks.naming(original[i]); adapter = "naming"; break;
-            case 3: script = GameScriptHooks.party(original[i]); adapter = "party"; break;
-            case 4: script = GameScriptHooks.bag(original[i]); adapter = "bag"; break;
-            case 5: script = GameScriptHooks.battle(original[i]); adapter = "battle"; break;
-            case 7: script = GameScriptHooks.messages(original[i]); adapter = null; break;
-            case 8: script = GameScriptHooks.options(original[i]); adapter = "options"; break;
-            case 9: script = GameScriptHooks.loadMenu(original[i]); adapter = null; break;
-            default:
-              if (!original[i].contains("alias fast_forward_update update") || !original[i].contains("$CanToggle")) throw new IOException("Unsupported game speed adapter");
-              script = original[i]; adapter = "speed"; break;
-          }
-          next[i] = script + (adapter == null ? "" : "\n" + asset(c, "adapters/" + adapter + ".rb"));
-          report.append(LABELS[i]).append(": installed\n");
-        } catch (IOException e) { report.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n'); }
-      }
-      for (int i = 0; i < next.length; i++) if (next[i] != null && !next[i].equals(original[i])) next[i] += "\n" + MARK + "\n";
     }
-    File copies = new File(root, ".pfd-original");
-    if (core && !copies.isDirectory() && !copies.mkdirs()) throw new IOException("Cannot back up original game scripts");
-    try {
-      for (int i = 0; i < PATHS.length; i++) {
-        if (next[i] == null || next[i].equals(current[i])) continue;
-        if (next[i].contains(MARK) && !current[i].contains(PREFIX)) write(backup(root, i), original[i]);
-        write(files[i], next[i]);
-      }
-    } catch (IOException failure) {
-      for (int i = 0; i < PATHS.length; i++) if (current[i] != null) try { write(files[i], current[i]); } catch (IOException ignored) { }
-      throw failure;
+    String[] next=original.clone();boolean core=enabled&&original[0]!=null&&original[1]!=null;
+    if(core){try{
+      next[0]=GameScriptHooks.map(original[0]);
+      if(!original[1].contains("class PokemonPauseMenu_Scene")||!original[1].contains("def pbShowCommands(commands)"))throw new IOException("Unsupported pause menu");
+      next[1]=original[1]+"\n"+asset(c,"pfd_bridge.rb");status.append("Overworld / pause: installed\n");
+    }catch(IOException e){next=original.clone();core=false;status.append("DS core unavailable: ").append(e.getMessage()).append('\n');}}
+    else status.append(enabled?"DS core unavailable: missing map or pause script. Original game UI active.\n":"DS menus disabled; original game UI active.\n");
+    if(core)for(int i=2;i<PATHS.length;i++){
+      if(i>=10&&i<=22){if(original[i]!=null)status.append(LABELS[i]).append(": original game behavior restored\n");continue;}
+      if(original[i]==null){status.append(LABELS[i]).append(": native UI (script unavailable)\n");continue;}
+      try{
+        String transformed,adapter=null;
+        switch(i){
+          case 2:transformed=GameScriptHooks.naming(original[i]);adapter="naming";break;
+          case 3:transformed=GameScriptHooks.party(original[i]);adapter="party";break;
+          case 4:transformed=GameScriptHooks.bag(original[i]);adapter="bag";break;
+          case 5:transformed=GameScriptHooks.battle(original[i]);adapter="battle";break;
+          case 7:transformed=GameScriptHooks.messages(original[i]);break;
+          case 8:transformed=GameScriptHooks.options(original[i]);adapter="options";break;
+          case 9:transformed=GameScriptHooks.loadMenu(original[i]);break;
+          case 23:transformed=GameScriptHooks.trainerCard(original[i]);adapter="trainer";break;
+          case 24:transformed=GameScriptHooks.safeSave(original[i]);adapter="save_exit";break;
+          default:if(!original[i].contains("alias fast_forward_update update")||!original[i].contains("$CanToggle"))throw new IOException("Unsupported game speed adapter");transformed=original[i];adapter="speed";
+        }
+        next[i]=transformed+(adapter==null?"":"\n"+asset(c,"adapters/"+adapter+".rb"));status.append(LABELS[i]).append(": installed\n");
+      }catch(IOException e){status.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n');}
     }
-    write(new File(root, ".pfd-adapter-status"), report.toString());
-    Log.i("PokeFusionDS", report.toString());
+    if(core)for(int i=0;i<next.length;i++)if(next[i]!=null&&!next[i].equals(original[i]))next[i]+="\n"+MARK+"\n";
+    File directory=new File(root,".pfd-original");if(core&&!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot back up original game scripts");
+    try{for(int i=0;i<PATHS.length;i++)if(next[i]!=null&&!next[i].equals(current[i])){
+      if(next[i].contains(MARK)&&!current[i].contains(PREFIX))write(backup(root,i),original[i]);write(files[i],next[i]);
+    }}catch(IOException e){for(int i=0;i<PATHS.length;i++)if(current[i]!=null)try{write(files[i],current[i]);}catch(IOException ignored){}throw e;}
+    write(new File(root,".pfd-adapter-status"),status.toString());Log.i("PokeFusionDS",status.toString());
   }
 }

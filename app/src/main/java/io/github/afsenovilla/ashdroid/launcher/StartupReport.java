@@ -12,6 +12,7 @@ import android.util.Log;
 import android.view.Display;
 import io.github.afsenovilla.ashdroid.BuildConfig;
 import java.io.File;
+import java.io.RandomAccessFile;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -153,5 +154,29 @@ public final class StartupReport {
     static void clearPrevious(Context c) throws IOException {
         File previous = file(c, true);
         if (previous.exists() && !previous.delete()) throw new IOException("Cannot clear previous report");
+    }
+
+    public static LaunchProgress progress(Context context) {
+        try {
+            RandomAccessFile randomAccessFile = new RandomAccessFile(file(context, false), "r");
+            try {
+                int iMin = (int) Math.min(16384L, randomAccessFile.length());
+                byte[] bArr = new byte[iMin];
+                randomAccessFile.seek(randomAccessFile.length() - ((long) iMin));
+                randomAccessFile.readFully(bArr);
+                LaunchProgress launchProgress = LaunchProgress.parse(new String(bArr, StandardCharsets.UTF_8), SystemClock.elapsedRealtime());
+                randomAccessFile.close();
+                return launchProgress;
+            } catch (Throwable th) {
+                try {
+                    randomAccessFile.close();
+                } catch (Throwable th2) {
+                    th.addSuppressed(th2);
+                }
+                throw th;
+            }
+        } catch (IOException unused) {
+            return LaunchProgress.parse("", SystemClock.elapsedRealtime());
+        }
     }
 }

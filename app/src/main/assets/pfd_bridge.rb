@@ -26,6 +26,7 @@ module PFDScene
         @last = @field = @pending = @field_request = nil
       end
       @available = true
+      true
     rescue StandardError
       @available = false
     end
@@ -127,7 +128,7 @@ module PFDScene
       end
       unless $scene == scene && !$game_temp.in_menu && !$game_temp.message_window_showing && !$game_system.menu_disabled && !$game_temp.moving_furniture && !scene.send(:pbMapInterpreterRunning?) && $Trainer
         @field_request = nil
-        if @field; @field = nil; idle; end
+        if @field; @field = nil; idle unless $game_temp.in_menu || $game_temp.menu_calling; end
         return
       end
       @field ||= context
@@ -135,20 +136,31 @@ module PFDScene
       items << 'POKEDEX|Pokédex' if $Trainer.has_pokedex && !$Trainer.pokedex.accessible_dexes.empty?
       items << 'POKEMON|Pokémon' if $Trainer.party_count > 0
       items << 'BAG|Bag' unless scene.send(:pbInBugContest?)
-      items << 'POKENAV|PokéNav' if $Trainer.has_pokegear
       items << 'PLAYER|Trainer'
       items << 'SAVE|Save' unless scene.send(:pbInSafari?) || scene.send(:pbInBugContest?) || $game_system.save_disabled
+      items << 'SAVE_EXIT|Save & Exit' if defined?(PFDSaveExit036) && items.any?{|i|i.start_with?('SAVE|')}
       items << 'OPTIONS|Options'
       items << 'MENU|Game Menu'
       publish('field', @field, *items)
       actions(@field).each do |op, value|
-        next unless op == 'open' && items.any? { |item| item.split('|', 2)[0] == value }
+        if op=='save-exit' && value.match?(/\A[0-9a-f-]{36}\z/) && items.any?{|i|i.start_with?('SAVE_EXIT|')}
+          @field_request ||= ['save-exit',value]
+          break
+        end
+        next unless op == 'open' && value != 'SAVE_EXIT' && items.any? { |item| item.split('|', 2)[0] == value }
         @field_request ||= value
         break
       end
       # A touch during a step waits for a legal stationary frame. Walking never
       # clears the visible grid or changes its context. Events cancel the request.
       if @field_request && !$game_player.moving?
+        if @field_request.is_a?(Array)
+          request=@field_request
+          @field_request=@field=nil
+          idle
+          PFDSaveExit036.run(scene,request[1]) if defined?(PFDSaveExit036) && items.any?{|i|i.start_with?('SAVE_EXIT|')}
+          return
+        end
         if items.any? { |item| item.split('|', 2)[0] == @field_request }
           @pending = @field_request == 'MENU' ? nil : @field_request
           $game_temp.menu_calling = $game_temp.menu_beep = true
@@ -200,6 +212,7 @@ module PFDScene
 end
 module PFDPause025
   def pbShowCommands(commands)
+    @pfd_pause_closing = false
     return super unless PFDScene.ready?
     window = @sprites['cmdwindow']
     window.commands = commands
@@ -220,20 +233,28 @@ module PFDPause025
       ready = PFDScene.publish('menu', ctx, window.index, *items)
       if ready
         PFDScene.actions(ctx).each do |op, value|
-          return -1 if op == 'back'
+          if op == 'back'; @pfd_pause_closing = true; return -1; end
           next unless op == 'choose' && value.match?(/\A[0-9]+\z/) && value.to_i < commands.length
           $PokemonTemp.menuLastChoice = value.to_i
           window.index = value.to_i
           return value.to_i
         end
       end
-      return -1 if Input.trigger?(Input::BACK)
+      if Input.trigger?(Input::BACK); @pfd_pause_closing = true; return -1; end
       if Input.trigger?(Input::USE)
         $PokemonTemp.menuLastChoice = window.index
         return window.index
       end
     end
   ensure
+    # A closing pause menu still has native fade frames to draw.
+    # Hold the ring through that fade, then retire its context after teardown.
+    PFDScene.idle unless @pfd_pause_closing
+  end
+  def pbEndScene(*args)
+    super
+  ensure
+    @pfd_pause_closing = false
     PFDScene.idle
   end
 end

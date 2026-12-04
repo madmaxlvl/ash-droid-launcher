@@ -153,4 +153,15 @@ public final class GameScriptHooks {
     });
   }
 
+
+    public static String trainerCard(String str) throws IOException {
+        return method(str, "  def pbTrainerCard\n", "  def pbEndScene\n", new String[][]{new String[]{"      pbUpdate\n", "      pbUpdate\n      pfd_action = pfd_trainer_input\n"}, new String[]{"      if Input.trigger?(Input::LEFT)", "      if pfd_action == 'page' || Input.trigger?(Input::LEFT)"}, new String[]{"      if Input.trigger?(Input::USE)", "      if Input.trigger?(Input::USE) || pfd_action == 'actions'"}, new String[]{"      if Input.trigger?(Input::BACK)", "      if Input.trigger?(Input::BACK) || pfd_action == 'back'"}});
+    }
+
+    public static String safeSave(String str) throws IOException {
+        if (!str.contains("class PokemonSaveScreen\n") || !str.contains("  def pbSaveScreen\n") || !str.contains("    return ret\n")) {
+            throw new IOException("Unsupported save screen");
+        }
+        return once(once(str, "      if Game.save\n", "      if Game.save\n"), "        ret = true\n      else\n", "        ret = true\n      else\n");
+    }
 }

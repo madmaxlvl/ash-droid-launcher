@@ -1,0 +1,14 @@
+{
+  "release": "v0.3.2",
+  "url": "https://github.com/madmaxlvl/ash-droid-launcher/releases/download/v0.3.2/PokeFusionDS-0.3.2.apk",
+  "sha256": "f73be49eabe72b7395ccaa452c7745c581ba339ef6aca116a4a671d42bc1bb8f",
+  "libraries": {
+    "libSDL2.so": "3ff24bcb4afe3009f303f681d640b04c8221d87cb4062cd907f5895ff36efac3",
+    "libSDL2_image.so": "5a1b5be966a2ecfbf19ed93915d75a70adf2c992a2300313a6bcfacba39af3b1",
+    "libSDL2_sound.so": "5485ffd048272e81bd3d4317272cb04a3b082fef9fb025284312953d890d6564",
+    "libSDL2_ttf.so": "6dd652c2d9e62da2fde3712a491f1da16e31dabb978e766eb5987d4d218763fd",
+    "libmkxp-z.so": "6039f0c531a4653b9e3aa8bc0bed823e4a8082ada589c45d299b46db18052d72",
+    "libopenal.so": "fec74a4719b6d40487f4fe10d0f71e77f33869b842813b07ead2b5e999c68126",
+    "libruby.so": "c491aa85f7df0c07a527797d8a28f22d07d3a049b4635c1f1c0045677fc7b92a"
+  }
+}

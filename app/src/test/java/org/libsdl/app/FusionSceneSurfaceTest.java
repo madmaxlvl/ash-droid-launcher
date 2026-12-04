@@ -72,7 +72,7 @@ public class FusionSceneSurfaceTest {
     surface.stop();activity.finish();
   }
 
-  @Test public void homeCannotSkipForcedChoicesOrAnActiveTurnAndDetailsPreferenceIsInformational()throws Exception {
+  @Test public void homeCannotSkipForcedChoicesOrAnActiveTurnAndBattleInfoIsAlwaysAvailable()throws Exception {
     Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
     FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});set(surface,"running",true);
     String token=(String)get(surface,"token");PfdRuntime.listen(token,surface);
@@ -82,7 +82,7 @@ public class FusionSceneSurfaceTest {
     Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3000));assertEquals("",PfdRuntime.take("123-81"));assertEquals(false,get(surface,"homeWanted"));
     io.github.afsenovilla.ashdroid.ui.BattlePrefs.set(activity,false);
     PfdRuntime.publish(packet(token,"123-82","battle","0","Choose","0","Fight","Bag","Pokémon","Run"));Shadows.shadowOf(Looper.getMainLooper()).idle();
-    String flag=PfdRuntime.take("123-82");assertEquals("b3Bwb25lbnQtc3RhdHM=\nMA==\n",flag);assertEquals(false,get(surface,"blocked"));
+    String flag=PfdRuntime.take("123-82");assertEquals("b3Bwb25lbnQtc3RhdHM=\nMQ==\n",flag);assertEquals(false,get(surface,"blocked"));
     assertTrue(PfdRuntime.send(token,"123-82","choose","1"));assertTrue(PfdRuntime.take("123-82").startsWith("Y2hvb3Nl\n"));
     surface.stop();activity.finish();
   }

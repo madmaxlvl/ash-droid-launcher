@@ -17,7 +17,9 @@ public final class GameReferenceTest {
       "Spped Up.rb",
       "011_Messages.rb",
       "015_UI_Options.rb",
-      "013_UI_Load.rb"
+      "013_UI_Load.rb",
+      "012_UI_TrainerCard.rb",
+      "014_UI_Save.rb"
     };
     for (String edition : new String[] {"kanto", "hoenn"}) {
       Files.createDirectories(output.resolve(edition));
@@ -63,6 +65,8 @@ public final class GameReferenceTest {
           case 7: next = GameScriptHooks.messages(source); break;
           case 8: next = GameScriptHooks.options(source) + Files.readString(Paths.get("app/src/main/assets/adapters/options.rb")); break;
           case 9: next = GameScriptHooks.loadMenu(source); break;
+          case 10: next = GameScriptHooks.trainerCard(source) + Files.readString(Paths.get("app/src/main/assets/adapters/trainer.rb")); break;
+          case 11: next = GameScriptHooks.safeSave(source) + Files.readString(Paths.get("app/src/main/assets/adapters/save_exit.rb")); break;
           default:
             next = source + Files.readString(Paths.get("app/src/main/assets/adapters/speed.rb"));
             break;
@@ -70,6 +74,6 @@ public final class GameReferenceTest {
         Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
       }
     }
-    System.out.println("20 pinned Kanto/Hoenn script transformations and opponent API checks passed");
+    System.out.println("24 pinned Kanto/Hoenn script transformations and opponent API checks passed");
   }
 }
