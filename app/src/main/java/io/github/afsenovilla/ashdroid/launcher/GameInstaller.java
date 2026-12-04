@@ -290,20 +290,17 @@ public final class GameInstaller
     }
 
     /** Removes the game files. Saves are parked in userdata/ for the next import. */
-    public static void uninstall(Context ctx)
-    {
-        synchronized (LOCK) {
-            if (GameLibrary.linked(ctx)) { GameLibrary.unlink(ctx); return; }
-            recover(ctx);
-            File game = gameDir(ctx);
-            stashUserData(ctx, game);
-            Util.deleteRecursive(game);
+    public static void uninstall(Context c)throws IOException {
+        synchronized(LOCK){
+            for(GameLibrary.Game edition:GameLibrary.Game.values())if(edition.id.equals(GameLibrary.active(c))){GameLibrary.uninstall(c,edition,gameDir(c),message->{});return;}
+            try(GameLibrary.Lease lease=new GameLibrary.Lease(c)){
+                File saves=new File(GameLibrary.root(c),USER_DIR);
+                if(!SaveFiles.canSeed(gameDir(c),saves))throw new IOException("Legacy save copies conflict. Export your saves before uninstalling.");
+                SaveFiles.seed(gameDir(c),saves);GameRemoval.remove(GameLibrary.root(c),gameDir(c),message->{});
+            }
         }
     }
 
-    // ---- player data ----
-
-    /** True for entries directly under the game root that belong to the player. */
     private static boolean isUserData(File f)
     {
         return isUserDataName(f.getName(), f.isDirectory());
