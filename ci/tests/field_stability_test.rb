@@ -46,6 +46,11 @@ raise 'A tap from before dialogue was replayed' if $game_temp.menu_calling;check
 $game_player.moving=true;PFDNative.queue << [['open','POKEMON']];PFDScene.field($scene)
 $Trainer.party_count=0;$game_player.moving=false;PFDScene.field($scene)
 raise 'Game progression restrictions changed after queueing but were bypassed' if $game_temp.menu_calling;checks+=1
+$game_temp.menu_calling=false;PFDScene.pending=nil
+PFDNative.queue << [['open','MENU']];PFDScene.field($scene)
+raise 'Game Menu must open the native menu without choosing a command' unless $game_temp.menu_calling && PFDScene.pending.nil?;checks+=1
+$game_temp.menu_calling=false;PFDScene.field($scene)
+raise 'Native menu request repeated' if $game_temp.menu_calling;checks+=1
 PFDScene.publish('battle','123-999','0','Fight');count=PFDNative.packets.length
 $game_temp.in_battle=true;PFDScene.field($scene)
 raise 'Map refresh overwrote the current battle controls' unless PFDNative.packets.length==count;checks+=1
