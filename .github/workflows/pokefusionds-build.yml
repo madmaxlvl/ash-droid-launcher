@@ -1,6 +1,11 @@
 name: PokéFusionDS Android
 on:
   workflow_dispatch:
+    inputs:
+      full_native:
+        description: Rebuild the unchanged ARM64 runtime from native sources
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['app/**', 'ci/**', 'gradle/**', '*.gradle', 'gradle.properties', '.github/workflows/pokefusionds-build.yml']
@@ -15,8 +20,9 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.3.3'
-      VERSION_CODE: '15'
+      VERSION_NAME: '0.3.9'
+      VERSION_CODE: '22'
+      PFD_FULL_NATIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_native && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -31,7 +37,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y autoconf automake libtool bison gperf ruby xxd wget libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libpixman-1-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri zlib1g-dev
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-33' 'build-tools;33.0.2' "ndk;$NDK_VERSION"
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-33' 'build-tools;33.0.2'
+          if [[ "$PFD_FULL_NATIVE" == 1 ]]; then
+            "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
+          fi
           ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
@@ -47,9 +56,15 @@ jobs:
           PFD_RENDER_PREFIX: /usr
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: ci/run.sh native-render-pixels bash ci/test-render.sh
+      - name: Verify and stage unchanged ARM64 runtime
+        if: env.PFD_FULL_NATIVE != '1'
+        run: |
+          python3 ci/fetch-pinned-runtime.py "$RUNNER_TEMP/pfd-runtime"
+          echo "PFD_PREBUILT_RUNTIME_DIR=$RUNNER_TEMP/pfd-runtime" >> "$GITHUB_ENV"
       - name: Compile Android sources
         run: ci/run.sh java-check ./gradlew --no-daemon compileDebugJavaWithJavac
       - name: Fetch native dependencies
+        if: env.PFD_FULL_NATIVE == '1'
         working-directory: app/jni
         run: |
           for attempt in 1 2 3; do
@@ -58,8 +73,10 @@ jobs:
           done
           exit 1
       - name: Reproduce and verify Ruby Unicode startup
+        if: env.PFD_FULL_NATIVE == '1'
         run: ci/run.sh ruby-utf8-bootstrap bash ci/test-ruby-utf8.sh
       - name: Compile Android runtime
+        if: env.PFD_FULL_NATIVE == '1'
         working-directory: app/jni
         run: |
           "$GITHUB_WORKSPACE/ci/run.sh" native-deps make ARCH=linux-x86_64 API=24 ABI=arm64-v8a HOST=aarch64-linux-android TARGET=aarch64-linux-android
@@ -95,9 +112,10 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.3.3.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.3.3.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.3.9.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.3.9.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Preserve native debug symbols for crash analysis
+        if: env.PFD_FULL_NATIVE == '1'
         run: |
           mkdir -p native-symbols
           find app/build -type f -path '*/obj/local/arm64-v8a/*.so' -exec cp '{}' native-symbols/ \;
@@ -105,29 +123,30 @@ jobs:
           test -s native-symbols/libmkxp-z.so
           sha256sum native-symbols/*.so > native-symbols/SHA256SUMS.txt
       - uses: actions/upload-artifact@v5
+        if: env.PFD_FULL_NATIVE == '1'
         with:
-          name: pokefusionds-033-native-symbols
+          name: pokefusionds-039-native-symbols
           path: native-symbols/
           if-no-files-found: error
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-033-apk
+          name: pokefusionds-039-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-033-logs
+          name: pokefusionds-039-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-033-ui-checks
+          name: pokefusionds-039-ui-checks
           path: |
-            app/build/reports/ds-ui/
+            app/build/reports/ds-ui039/
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
