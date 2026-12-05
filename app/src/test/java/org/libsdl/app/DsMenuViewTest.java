@@ -393,7 +393,7 @@ public class DsMenuViewTest {
         "SAVE|Save","OPTIONS|Options","MENU|Game Menu","RETURN_TITLE|Return to Title","QUESTS|Quest Log",save?"SAVE_EXIT|Save & Exit":"", "LAST_SAVE|"+(System.currentTimeMillis()/1000-480)});
   }
 
-  @Test public void mainCardsHaveSeparateArtworkLabelsAndNonOverlappingTouchAreas() throws Exception {
+  @Test public void circularMenusContainArtworkLabelsAndHaveNonOverlappingTouchPaths() throws Exception {
     view.update(menuField(true));
     for(int[] size:new int[][]{{1240,1080},{720,480},{720,1080}}) {
       draw(size[0],size[1]);List<?> hits=(List<?>)value(view,"hits");assertEquals(9,hits.size());
@@ -401,9 +401,12 @@ public class DsMenuViewTest {
         Object hit=hits.get(i);
         io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment shape=(io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment)value(hit,"cardSegment");
         assertTrue(shape.contains(shape.focusX,shape.focusY));
-        assertTrue(shape.bounds.contains(shape.labelBounds));assertTrue(shape.bounds.contains(shape.artworkBounds));
+        assertTrue(shape.containsBox(shape.labelBounds));assertTrue(shape.containsBox(shape.artworkBounds));
         assertFalse("An icon must never extend beneath a label",RectF.intersects(shape.artworkBounds,shape.labelBounds));
-        for(int j=i+1;j<hits.size();j++)assertFalse("Visible menu cards must have disjoint hit areas",RectF.intersects(shape.bounds,(RectF)value(hits.get(j),"r")));
+        for(int j=i+1;j<hits.size();j++){
+          io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment other=(io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment)value(hits.get(j),"cardSegment");
+          Path overlap=new Path(shape.path);assertTrue(overlap.op(other.path,Path.Op.INTERSECT));assertTrue("Curved buttons must not share touch areas",overlap.isEmpty());
+        }
       }
       Object center=control("open","POKEMON");assertEquals(size[0]/(Float)value(view,"scale")/2,(Float)value(center,"focusX"),.1f);
     }
@@ -459,7 +462,7 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui0313");
+    File dir = new File("build/reports/ds-ui0314");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {

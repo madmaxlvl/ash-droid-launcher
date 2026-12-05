@@ -1036,10 +1036,10 @@ public final class DsMenuView extends View {
     }
 
     private void home(Canvas c,float w,float h) {
-        KantoMenu.Geometry layout=cards.layout(w,h);
+        KantoMenu.Geometry layout=cards.layout(w,h);cards.base(c,layout);
         String[][] actions={{"POKEMON","Pokémon"},{"POKEDEX","Pokédex"},{"BAG","Bag"},{"APP_OPTIONS","App Options"},
                 {"MENU","Game Menu"},{"PLAYER","Trainer ID"},{"SAVE","Save"},{"OPTIONS","Game Options"},{"QUESTS","Quest Log"}};
-        // Keep the Pokémon action first for controller focus; the cards have disjoint bounds.
+        // Keep Pokémon first for controller focus; curved paths have disjoint hit regions.
         int centerIndex=hits.size();hits.add(new Hit(layout.field.get("POKEMON"),"open","POKEMON",available("POKEMON")&&!busy));
         for(int i=1;i<actions.length;i++) {
             String id=actions[i][0],op="open",arg=id;boolean enabled=available(id);
@@ -1483,7 +1483,7 @@ public final class DsMenuView extends View {
     }
 
     private void battleCommands(Canvas canvas, float f, float f2, String[] strArr, int i, boolean z, boolean z2) {
-        KantoMenu.Geometry layout=cards.layout(f,z2?f2-24:f2);
+        KantoMenu.Geometry layout=cards.layout(f,z2?f2-24:f2);cards.base(canvas,layout);
         int center=hits.size();hits.add(new Hit(layout.battle.get("FIGHT"),"choose","0",z&&!busy));
         String[] ids={"BAG","POKEMON","RUN","INFO"};
         for(int action=0;action<ids.length;action++) {

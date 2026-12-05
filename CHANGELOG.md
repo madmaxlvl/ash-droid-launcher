@@ -9,6 +9,15 @@
 
 See [0.3.12 behavior and Thor checks](docs/DS-0.3.12.md).
 
+## 0.3.14 — Circular menus restored
+
+- Restore Pokémon-centered overworld menus with eight fixed curved segments, including Quest Log.
+- Restore Fight-centered circular battle commands with Info above, Run below, Bag left and Pokémon right.
+- Use curved paths for drawing and touch, with inscribed artwork/label areas and clipping to prevent neighboring images or labels intersecting.
+- Keep header-free secondary screens, native text contrast/window lifetime fixes, synchronized naming and native Quest Log/Pokédex integration from 0.3.13.
+
+See [0.3.14 behavior and Thor checks](docs/DS-0.3.14.md).
+
 ## 0.3.13 — Clear cards and native text contrast
 
 - Replace the infinity ribbon with nine fixed menu cards and a five-card battle cross. Keep artwork and labels in separate clipped areas and fit the actual display-font glyph bounds.
