@@ -1,3 +1,13 @@
+## 0.3.15 — Circular menus with motion and depth
+
+- Give circular menu buttons richer color shading, a metallic Poké Ball rim and cream label bands.
+- Animate rim lights, an opening sweep, selection glow, press compression and clipped touch ripples without moving the touch regions or text.
+- Give the detailed illustrations distinct actions: closed-ball double wobble and rest, sword impact, sneaker strides, bag sway, Pokédex glint, save bob and book sparkle.
+- Honor Dynamic, Reduced, Still and Android's animator setting; retain the existing visible-window animation scheduler.
+- Preserve all game scripts, assets, native libraries, text repairs, keyboard behavior, secondary pages and command mappings from 0.3.14.
+
+See [0.3.15 behavior and Thor checks](docs/DS-0.3.15.md).
+
 ## 0.3.12 — Matching Kanto menus, readable text and native books
 
 - Apply the Kanto palette, opaque light surfaces and readable body text across app menus and dialogs. Replace simplified main icons with detailed illustrated artwork and configurable motion.

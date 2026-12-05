@@ -95,6 +95,7 @@ public final class DsMenuView extends View {
     private final Map<String, RingSegment> ringCache;
     private final RectF rippleBounds;
     private long rippleStart;
+    private KantoMenu.Segment rippleSegment;
     private float scale;
     private long sceneStart;
     private final Path selectionArrow;
@@ -1036,7 +1037,7 @@ public final class DsMenuView extends View {
     }
 
     private void home(Canvas c,float w,float h) {
-        KantoMenu.Geometry layout=cards.layout(w,h);cards.base(c,layout);
+        KantoMenu.Geometry layout=cards.layout(w,h);cards.base(c,layout,frameTime);
         String[][] actions={{"POKEMON","Pokémon"},{"POKEDEX","Pokédex"},{"BAG","Bag"},{"APP_OPTIONS","App Options"},
                 {"MENU","Game Menu"},{"PLAYER","Trainer ID"},{"SAVE","Save"},{"OPTIONS","Game Options"},{"QUESTS","Quest Log"}};
         // Keep Pokémon first for controller focus; curved paths have disjoint hit regions.
@@ -1050,6 +1051,15 @@ public final class DsMenuView extends View {
         cards.button(c,layout.field.get("POKEMON"),"POKEMON","Pokémon",available("POKEMON"),active(centerIndex,-1),pressed==centerIndex,frameTime);
         for(int i=1;i<actions.length;i++)cards.label(c,layout.field.get(actions[i][0]),actions[i][0],actions[i][1],hits.get(centerIndex+i).enabled,active(centerIndex+i,-1));
         cards.label(c,layout.field.get("POKEMON"),"POKEMON","Pokémon",available("POKEMON"),active(centerIndex,-1));
+        circularFeedback(c,layout);
+    }
+
+    private void circularFeedback(Canvas c,KantoMenu.Geometry layout) {
+        if(frameTime<=0)return;
+        cards.opening(c,layout,frameTime-sceneStart);
+        if(rippleSegment!=null)for(Hit hit:hits)if(hit.cardSegment==rippleSegment) {
+            cards.feedback(c,rippleSegment,(frameTime-rippleStart)/300f);break;
+        }
     }
 
     private void menuCard(Canvas c,KantoMenu.Segment shape,String id,String label,String op,String arg,boolean enabled,int selected) {
@@ -1483,7 +1493,7 @@ public final class DsMenuView extends View {
     }
 
     private void battleCommands(Canvas canvas, float f, float f2, String[] strArr, int i, boolean z, boolean z2) {
-        KantoMenu.Geometry layout=cards.layout(f,z2?f2-24:f2);cards.base(canvas,layout);
+        KantoMenu.Geometry layout=cards.layout(f,z2?f2-24:f2);cards.base(canvas,layout,frameTime);
         int center=hits.size();hits.add(new Hit(layout.battle.get("FIGHT"),"choose","0",z&&!busy));
         String[] ids={"BAG","POKEMON","RUN","INFO"};
         for(int action=0;action<ids.length;action++) {
@@ -1497,6 +1507,7 @@ public final class DsMenuView extends View {
             cards.label(canvas,layout.battle.get(id),id,action==3?"INFO":strArr[command],action==3||z,active(index,i==command&&action<3?index:-1));
         }
         cards.label(canvas,layout.battle.get("FIGHT"),"FIGHT",strArr[0],z,active(center,i==0?center:-1));
+        circularFeedback(canvas,layout);
         if(z2)button(canvas,new RectF(20,f2-27,f-20,f2-9),"Back","back","",!busy,-1);
     }
 
@@ -1743,6 +1754,7 @@ public final class DsMenuView extends View {
         Hit hit = this.hits.get(i);
         this.rippleBounds.set(hit.r);
         this.rippleStart = SystemClock.uptimeMillis();
+        this.rippleSegment=hit.cardSegment;
         if (TouchPrefs.get(getContext(), "sound")) {
             playSoundEffect(0);
         }
@@ -1936,6 +1948,10 @@ public final class DsMenuView extends View {
             this.localController = false;
             this.pointer = motionEvent.getPointerId(0);
             this.pressed = hit(motionEvent.getX(), motionEvent.getY());
+            if(this.pressed>=0) {
+                this.rippleSegment=this.hits.get(this.pressed).cardSegment;
+                this.rippleStart=SystemClock.uptimeMillis();
+            }
             this.hover = -1;
             invalidate();
             return true;

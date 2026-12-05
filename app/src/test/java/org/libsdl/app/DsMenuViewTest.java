@@ -462,12 +462,35 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui0314");
+    File dir = new File("build/reports/ds-ui0315");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
       assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, out));
     }
+  }
+
+  @Test
+  public void captureCircularMotionAndKeepTouchTargetsFixed() throws Exception {
+    view.update(new DsMenuState("field","123-500",new String[]{"POKEMON|Pokémon","POKEDEX|Pokédex","BAG|Bag","PLAYER|Trainer ID","SAVE|Save","OPTIONS|Game Options","MENU|Game Menu","QUESTS|Quest Log"}));
+    draw(1240,1080);
+    float[] bagPoint=point("open","BAG");
+    for(int frame=0;frame<72;frame++) {
+      if(frame==18)event(MotionEvent.ACTION_HOVER_MOVE,bagPoint[0],bagPoint[1]);
+      if(frame==30)event(MotionEvent.ACTION_DOWN,bagPoint[0],bagPoint[1]);
+      if(frame==35)event(MotionEvent.ACTION_CANCEL,bagPoint[0],bagPoint[1]);
+      save(String.format(Locale.ROOT,"circular-main/frame-%03d.png",frame),draw(1240,1080));
+      assertArrayEquals(bagPoint,point("open","BAG"),0);
+      org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50));
+    }
+    assertTrue("Animation and cancellation must not activate game commands",commands.isEmpty());
+    view.update(new DsMenuState("battle","123-501",new String[]{"0","What will TEST do?","0","Fight","Bag","Pokémon","Run"}));
+    for(int frame=0;frame<72;frame++) {
+      if(frame==22)view.controller(KeyEvent.KEYCODE_DPAD_RIGHT,0);
+      save(String.format(Locale.ROOT,"circular-battle/frame-%03d.png",frame),draw(1240,1080));
+      org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50));
+    }
+    assertTrue(commands.isEmpty());
   }
 
   @Test
