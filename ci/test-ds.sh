@@ -7,7 +7,7 @@ c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/display_test.cpp -o "$work/display
 "$work/display-test"
 c++ -std=c++11 -I app/jni/mkxp-z/src ci/tests/path_cache_test.cpp -o "$work/path-cache-test"
 "$work/path-cache-test"
-javac -d "$work" app/src/main/java/org/libsdl/app/BattleDetails.java app/src/main/java/org/libsdl/app/MenuNavigation.java app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
+javac -d "$work" app/src/main/java/org/libsdl/app/NamingKeyboard.java app/src/main/java/org/libsdl/app/BattleDetails.java app/src/main/java/org/libsdl/app/MenuNavigation.java app/src/main/java/org/libsdl/app/DsMenuState.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/DisplayPolicy.java app/src/main/java/io/github/afsenovilla/ashdroid/launcher/GameScriptHooks.java ci/tests/DsBridgeTest.java
 java -cp "$work" org.libsdl.app.DsBridgeTest
 javac -d "$work" app/src/main/java/io/github/afsenovilla/ashdroid/launcher/RenderPolicy.java ci/tests/RenderPolicyTest.java
 java -cp "$work" RenderPolicyTest
