@@ -2,23 +2,22 @@
 
 Android ARM64 player for Pokémon Infinite Fusion Kanto and Hoenn, built around mkxp-z and the AYN Thor's two displays.
 
-**0.3.13 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.3.13.md). A source snapshot is not a claim that a matching public release has been published.
+**0.3.14 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.3.13.md). A source snapshot is not a claim that a matching public release has been published.
 
 The game runs on one display; game-aware touch menus run on the other. On a single display the game uses its native interface. Games and ROMs are not bundled. This is a public testing release: automated verification does not establish physical Thor gameplay stability.
 
-## What's in 0.3.13
+## What's in 0.3.14
 
-- Fixed main-menu cards with Pokémon centered; five isolated battle cards retain Fight/Info/Run/Bag/Pokémon positions. No infinity ribbon or background motifs.
-- Separate clipped image and label areas, with actual-glyph font fitting and disjoint touch regions.
-- Header-free secondary pages with shared footer navigation and matching Kanto colors. Remove the former branded banner and duplicate top/page-level navigation.
-- Opaque cream native text-window bodies and contrast-safe default/formatted text, preserving the original skin files, borders, cursors and game fonts.
-- Keep the synchronized keyboard, one Space key, native Quest Log and bottom-screen Pokédex controls from 0.3.12.
-- [0.3.13 behavior and Thor checks](docs/DS-0.3.13.md).
+- Circular main menu with Pokémon in the center and eight fixed curved options around it.
+- Circular battle menu with Fight centered, Info above, Run below, Bag left and Pokémon right.
+- Curved drawing/touch paths, inscribed content areas, separate clipped artwork and labels, and the existing Pokémon lettering and Kanto colors.
+- Retain 0.3.13's header-free secondary pages and native game text contrast/lifetime repairs, plus the synchronized keyboard, Quest Log and bottom-screen Pokédex controls.
+- [0.3.14 behavior and Thor checks](docs/DS-0.3.14.md).
 
 ## Included interface features
 
-- Three-by-three overworld menu with Pokémon in the center. **Game Menu**, between **App Options** and **Game Options**, opens the game's own commands with original indices and pagination.
-- Five-card battle menu with **Fight** in the center, **Bag** left, **Pokémon** right, **INFO** above and **Run** below. Status conditions and stat buffs/debuffs appear **inside INFO only**. INFO shows both active sides, all seven stat stages, moves, abilities and a symbol key.
+- Circular overworld menu with eight curved surrounding options; Pokémon stays in the center. **Game Menu**, between **App Options** and **Game Options**, opens the game's own commands with original indices and pagination.
+- Circular battle menu with **Fight** in the center, **Bag** left, **Pokémon** right, **INFO** above and **Run** below. Status conditions and stat buffs/debuffs appear **inside INFO only**. INFO shows both active sides, all seven stat stages, moves, abilities and a symbol key.
 - Clipped animated button artwork, crossing swords, a sneaker, closed Poké Ball wobble, Pokémon-font labels, type symbols, type-colored move cards and effectiveness indicators.
 - **App Options** has three clearly numbered pages: resume, return to launcher, speed, display, audio, feedback, animation, diagnostics and controller help. There are no Play/Runtime/Help tabs or duplicate app gameplay-rule overrides.
 - Save & Exit waits for the native save screen's successful result. Cancelled or failed saves keep the game open. Save is available only when the game permits it.
@@ -30,7 +29,7 @@ See [controls, compatibility and hardware checks](docs/DS-0.3.9.md).
 
 ## Installation
 
-Install the signed release APK over the standard-package 0.2.4–0.3.12 builds. Version 0.3.13 uses Android version code **26**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
+Install the signed release APK over the standard-package 0.2.4–0.3.13 builds. Version 0.3.14 uses Android version code **27**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
 
 Launch the existing extracted game folder. Kanto and Hoenn have separate installation slots. For an existing microSD installation, choose the complete extracted folder containing `Game.ini`, `Data`, `Graphics` and `Audio`. Export saves before uninstalling the Android application itself; removing the Android app can erase its private data. For old 0.2.3 installs, read the [signing migration notes](docs/RECOVERY-0.2.4.md).
 
@@ -41,7 +40,7 @@ Native Game Options remain the source of gameplay rules, including any Nuzlocke 
 | Path | Purpose |
 |---|---|
 | `app/src/main/java/.../launcher` | Installation library, safe removal, update checks, diagnostics and guarded script hooks |
-| `app/src/main/java/.../ui` | Animated artwork, type/status symbols, bounded menu cards and typography |
+| `app/src/main/java/.../ui` | Animated artwork, type/status symbols, curved menu geometry and typography |
 | `app/src/main/java/org/libsdl/app` | Android SDL/input/display integration and bottom-screen menus |
 | `app/src/main/assets` | Ruby bridge, adapters, fonts and app assets |
 | `app/jni/mkxp-z` | Native RPG Maker runtime and Ruby/HTTP bindings |
