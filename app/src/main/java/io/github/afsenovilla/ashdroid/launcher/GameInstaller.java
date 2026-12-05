@@ -194,6 +194,10 @@ public final class GameInstaller
      */
     public static void importZip(Context ctx, Uri uri, Progress progress, Verifier verifier) throws IOException
     {
+        try(GameLibrary.Lease lease=new GameLibrary.Lease(ctx)) { importZipInSlot(ctx,uri,progress,verifier); }
+    }
+    private static void importZipInSlot(Context ctx, Uri uri, Progress progress, Verifier verifier) throws IOException
+    {
         if (GameLibrary.linked(ctx)) throw new IOException("Detach the linked game before importing a ZIP.");
         ContentResolver cr = ctx.getContentResolver();
         long total = querySize(cr, uri);
@@ -247,6 +251,9 @@ public final class GameInstaller
             throw new IOException(ctx.getString(R.string.err_no_game));
         }
 
+        if(isFusion(ctx))for(GameLibrary.Game edition:GameLibrary.Game.values())
+            if(edition.id.equals(GameLibrary.active(ctx)))GameLibrary.validateGame(root,edition);
+
         String release = OfficialGames.lookup(hash[0]);
         if (release == null && verifier != null && !verifier.allowUnverified(hash[0])) {
             Util.deleteRecursive(tmp);
@@ -256,6 +263,7 @@ public final class GameInstaller
         if (release != null) Util.writeText(new File(root, VERIFIED), release);
 
         synchronized (LOCK) {
+            GameLibrary.checkCancelled();
             recover(ctx);
             File game = gameDir(ctx);
             File old = new File(GameLibrary.root(ctx), OLD_DIR);
@@ -382,6 +390,7 @@ public final class GameInstaller
         try (ZipInputStream zis = new ZipInputStream(counting, cs)) {
             ZipEntry e;
             while ((e = zis.getNextEntry()) != null) {
+                GameLibrary.checkCancelled();
                 if (seen.size() >= MAX_ENTRIES) throw new IOException(ctx.getString(R.string.err_zip_limits));
                 File out = new File(tmp, e.getName());
                 // Zip-slip protection
@@ -407,6 +416,7 @@ public final class GameInstaller
                     try (OutputStream os = new FileOutputStream(out)) {
                         int n;
                         while ((n = zis.read(buf)) > 0) {
+                            GameLibrary.checkCancelled();
                             written += n;
                             if (written > MAX_BYTES) throw new IOException(ctx.getString(R.string.err_zip_limits));
                             os.write(buf, 0, n);

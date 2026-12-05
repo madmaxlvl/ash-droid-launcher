@@ -41,6 +41,13 @@ public class LauncherActivity extends Activity
     private Button mPlayButton;
     private android.widget.FrameLayout mFrame;
     private boolean mStarting = false;
+    private int libraryPage;
+    private int appOptionsPage;
+    private String installationSource="Selected game files";
+    private GameLibrary.Game detailGame;
+    private String pendingZipProfile;
+    private Runnable pendingStorageAction;
+    private static final int REQ_SHARED_STORAGE=7, REQ_OLD_STORAGE=8;
 
     // Auto-start: on a fresh app launch, start the game after a short countdown.
     // Any button press or touch cancels it and stays in the menu.
@@ -70,6 +77,7 @@ public class LauncherActivity extends Activity
     protected void onCreate(Bundle savedInstanceState)
     {
         super.onCreate(savedInstanceState);
+        if(savedInstanceState!=null)pendingZipProfile=savedInstanceState.getString("zip-profile");
         mUi = new Ui(this);
         mRoot = mUi.column();
         mRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -78,7 +86,7 @@ public class LauncherActivity extends Activity
         mFrame = new android.widget.FrameLayout(this);
         mFrame.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xfffff2d9, 0xffd9e5ee }));
+                new int[] { 0xffd9ecff, 0xffedf5ff }));
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game
@@ -116,7 +124,7 @@ public class LauncherActivity extends Activity
         // No guessing from version numbers: the manual-reinstall notice is shown only if the
         // downloaded APK really is signed with another key (Updater.SignatureMismatch).
         if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this)
+            new AdventureDialog.Builder(this)
                     .setTitle(getString(R.string.update_title, info.version))
                     .setMessage(R.string.update_permission)
                     .setPositiveButton(R.string.ok, (d, w) -> {
@@ -130,7 +138,7 @@ public class LauncherActivity extends Activity
                     .show();
             return;
         }
-        final AlertDialog dlg = new AlertDialog.Builder(this)
+        final AlertDialog dlg = new AdventureDialog.Builder(this)
                 .setTitle(getString(R.string.update_title, info.version))
                 .setMessage(getString(R.string.update_downloading, 0))
                 .setCancelable(false)
@@ -166,7 +174,7 @@ public class LauncherActivity extends Activity
      */
     private void showSigningChange(Updater.Info info)
     {
-        new AlertDialog.Builder(this)
+        new AdventureDialog.Builder(this)
                 .setTitle(getString(R.string.update_title, info.version))
                 .setMessage(R.string.signing_change_msg)
                 .setPositiveButton(R.string.tile_export_saves, (d, w) -> pickExportSaves())
@@ -197,6 +205,9 @@ public class LauncherActivity extends Activity
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent evt)
     {
+        if(libraryPage==1&&evt.getAction()==android.view.KeyEvent.ACTION_DOWN&&(evt.getKeyCode()==android.view.KeyEvent.KEYCODE_BUTTON_L1||evt.getKeyCode()==android.view.KeyEvent.KEYCODE_BUTTON_R1)) {
+            appOptionsPage=Math.max(0,Math.min(2,appOptionsPage+(evt.getKeyCode()==android.view.KeyEvent.KEYCODE_BUTTON_R1?1:-1)));render();return true;
+        }
         if (mAutostartPending && evt.getAction() == android.view.KeyEvent.ACTION_DOWN) {
             cancelAutostart();
             return true; // swallow the press that cancelled
@@ -228,6 +239,27 @@ public class LauncherActivity extends Activity
         if (!mBusy) render();
         checkFusionVersions(false,false);
         checkLastLaunch();
+        if(pendingStorageAction!=null&&android.os.Build.VERSION.SDK_INT>=30) {
+            Runnable next=pendingStorageAction;pendingStorageAction=null;
+            if(android.os.Environment.isExternalStorageManager())next.run();
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);state.putString("zip-profile",pendingZipProfile);
+    }
+    @Override public void onBackPressed() {
+        if(operationRunning())return;
+        if(libraryPage!=0){libraryPage=0;detailGame=null;render();return;}
+        super.onBackPressed();
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] granted) {
+        super.onRequestPermissionsResult(request,permissions,granted);
+        if(request==REQ_OLD_STORAGE&&pendingStorageAction!=null) {
+            Runnable next=pendingStorageAction;pendingStorageAction=null;
+            if(granted.length>0&&granted[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)next.run();
+            else showError("Folder access","Shared storage was not allowed. You can still install into app storage.");
+        }
     }
 
     @Override
@@ -244,6 +276,7 @@ public class LauncherActivity extends Activity
         mDevice = DeviceProfile.detect(this);
         mScaleButton = null;
         mPlayButton = null;
+        if(mRoot.getParent() instanceof ScrollView)((ScrollView)mRoot.getParent()).scrollTo(0,0);
         mRoot.removeAllViews();
         mRoot.setOrientation(LinearLayout.VERTICAL);
         if (GameLibrary.busy(this)) {
@@ -253,130 +286,137 @@ public class LauncherActivity extends Activity
             return;
         }
 
-        if (!GameInstaller.isInstalled(this)) {
-            renderWelcome();
-        } else {
-            renderMain();
-        }
+        if(libraryPage==1)renderAppOptions();
+        else if(libraryPage==2&&detailGame!=null)renderEdition();
+        else renderLibrary();
     }
 
-    private void renderWelcome() {
-        mRoot.addView(mUi.hero("YOUR INFINITE FUSION LIBRARY"));
-        mRoot.addView(mUi.small("Choose an edition or link a game you already have."));
-        if(getResources().getConfiguration().screenWidthDp>=700) {
+    private void renderWelcome(){renderLibrary();}
+    private void renderMain(){renderLibrary();}
+
+    private void renderLibrary() {
+        mRoot.setOrientation(LinearLayout.VERTICAL);
+        mRoot.addView(mUi.hero("YOUR NEXT ADVENTURE STARTS HERE"));
+        if(GameInstaller.isInstalled(this)) {
+            String active=GameLibrary.active(this);
+            mPlayButton=mUi.primaryButton("Continue "+(active.equals("kanto")?"Kanto":active.equals("hoenn")?"Hoenn":GameInstaller.gameTitle(this)),v->{cancelAutostart();play();});
+            mRoot.addView(mPlayButton);
+        }
+        mRoot.addView(mUi.big("Choose your adventure"));
+        if(getResources().getConfiguration().screenWidthDp>=560) {
             LinearLayout cards=mUi.row();
             for(GameLibrary.Game game:GameLibrary.Game.values()) {
                 View card=gameCard(game);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
-                lp.setMargins(0,mUi.dp(10),game==GameLibrary.Game.KANTO?mUi.dp(14):0,mUi.dp(16));card.setLayoutParams(lp);cards.addView(card);
+                lp.setMargins(0,mUi.dp(6),game==GameLibrary.Game.KANTO?mUi.dp(12):0,mUi.dp(12));card.setLayoutParams(lp);cards.addView(card);
             }
             mRoot.addView(cards);
         } else addGameCards(mRoot);
-        mRoot.addView(mUi.button("Import a game ZIP",v->pickZip()));mRoot.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));addFusionLibrary(mRoot);
+        LinearLayout actions=mUi.row();
+        Button importGame=mUi.button("Import a ZIP",v->pickZip());
+        Button settings=mUi.button("App Options",v->{libraryPage=1;render();});
+        actions.addView(importGame);actions.addView(settings);mRoot.addView(actions);
+        mRoot.addView(mUi.small("Choose internal storage or your SD card during setup. Your saved adventures stay separate."));
+        if(mPlayButton!=null)mPlayButton.requestFocus();else settings.requestFocus();
     }
     private View gameCard(GameLibrary.Game game) {
-        return mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",GameLibrary.installed(this,game)?"Installed · ready to select":"Use an existing folder or install",game==GameLibrary.Game.KANTO?0xffff7b91:0xff66f2da,v->showFusionGame(game));
+        boolean present=GameLibrary.installed(this,game);
+        return mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",present?"Ready to play":"Choose how to install",game==GameLibrary.Game.KANTO?0xffef666b:0xff31b8b5,v->showFusionGame(game));
     }
-    private void addGameCards(LinearLayout parent) { for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(gameCard(game)); }
+    private void addGameCards(LinearLayout parent){for(GameLibrary.Game game:GameLibrary.Game.values())parent.addView(gameCard(game));}
 
-    private void renderMain()
-    {
-        boolean wide=getResources().getConfiguration().screenWidthDp>=700;
-        mRoot.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-
-        // ---- left: game + Play
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        left.setPadding(0,0,wide?mUi.dp(24):0,mUi.dp(12));
-        left.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
-
-        String verified = GameInstaller.verifiedRelease(this);
-        left.addView(mUi.hero(GameLibrary.active(this).equals("hoenn")?"INFINITE FUSION · HOENN":GameLibrary.active(this).equals("kanto")?"INFINITE FUSION · KANTO":GameInstaller.gameTitle(this)));
-        left.addView(mUi.small(verified != null
-                ? getString(R.string.game_verified, verified) : getString(R.string.game_unverified)));
-
-        if (mUpdate != null) {
-            Button up = mUi.button(getString(R.string.update_button, mUpdate.version), v -> { cancelAutostart(); startUpdate(); });
-            left.addView(up);
-        }
-        mPlayButton = mUi.primaryButton(getString(R.string.btn_play), v -> { cancelAutostart(); play(); });
-        left.addView(mPlayButton);
-        left.addView(mUi.small(DisplayRouter.summary(this)));
-        TextView autoHint = mUi.small(getString(R.string.autostart_hint));
-        autoHint.setVisibility(View.GONE);
-        left.addView(autoHint);
-
-        addGameCards(left);
-        addFusionLibrary(left);
-        mRoot.addView(left);
-
-        // ---- right: console-style settings list
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        right.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
-
-        TextView cap = mUi.caption(getString(R.string.settings).toUpperCase(java.util.Locale.getDefault()));
-        cap.setPadding(mUi.dp(4), 0, 0, mUi.dp(4));
-        right.addView(cap);
-        LinearLayout g1 = mUi.group();
-        mUi.item(g1, getString(R.string.tile_buttons), mUi.value(buttonsValue() + "  ›"), false, v ->
-                startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD));
-        mScaleButton = mUi.item(g1, getString(R.string.tile_display),
-                mUi.value("‹  " + ConfigWriter.scaleMode(this).label(this) + "  ›"), false, v -> cycleScaleMode());
-        mUi.item(g1, getString(R.string.tile_autostart), mUi.toggle(autostartEnabled()), false, v -> toggleAutostart());
-        mUi.item(g1, getString(R.string.tile_touch), mUi.toggle(ButtonMapping.touchControlsEnabled(this)), false, v -> {
-            ButtonMapping.setTouchControlsEnabled(this, !ButtonMapping.touchControlsEnabled(this));
-            render();
-            focusItem(3);
-        });
-        mUi.item(g1, getString(R.string.tile_touch_buttons), mUi.value("›"), false, v -> touchButtonsMenu());
-        mUi.item(g1,"DS touch menus",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
-        mUi.item(g1,"Menu motion",mUi.value(UiMotion.label(this)+"  ›"),false,v->showMotionSettings());
-        right.addView(g1);
-        right.addView(mUi.button("Screen arrangement",v->showDisplaySettings()));
-
-        TextView cap2 = mUi.caption(getString(R.string.game_section).toUpperCase(java.util.Locale.getDefault()));
-        cap2.setPadding(mUi.dp(4), mUi.dp(6), 0, mUi.dp(4));
-        right.addView(cap2);
-        LinearLayout g2 = mUi.group();
-        mUi.item(g2, getString(R.string.tile_reimport), mUi.value(getString(R.string.tile_reimport_value) + "  ›"),
-                false, v -> pickZip());
-        mUi.item(g2, getString(R.string.tile_export_saves), mUi.value("›"), false, v -> pickExportSaves());
-        mUi.item(g2, getString(R.string.tile_import_saves), mUi.value("›"), false, v -> pickImportSaves());
-        mUi.item(g2, getString(R.string.tile_delete), mUi.value(getString(R.string.tile_delete_value)), true,
-                v -> confirmDelete());
-        right.addView(g2);
-        mRoot.addView(right);
-
-        mPlayButton.requestFocus();
-
-        // Auto-start only when everything is ready (no wizard pending)
-        boolean ready = ButtonMapping.isConfigured(this) || !ButtonMapping.hasPhysicalGamepad();
-        if (mAutostartPending && ready) {
-            mCountdown = AUTOSTART_SECONDS;
-            mHandler.removeCallbacks(mTick);
-            mHandler.post(mTick);
-            autoHint.setVisibility(View.VISIBLE);
+    private void renderAppOptions() {
+        mRoot.setOrientation(LinearLayout.VERTICAL);mRoot.addView(mUi.hero("APP OPTIONS"));
+        mRoot.addView(mUi.button("‹ Back to Game Library",v->{libraryPage=0;render();}));
+        LinearLayout pages=mUi.row();Button previous=mUi.button("‹ Previous",v->{appOptionsPage--;render();});previous.setEnabled(appOptionsPage>0);pages.addView(previous);
+        TextView indicator=mUi.accent("PAGE "+(appOptionsPage+1)+" / 3");indicator.setGravity(android.view.Gravity.CENTER);pages.addView(indicator,new LinearLayout.LayoutParams(0,-2,1));
+        Button next=mUi.button("Next ›",v->{appOptionsPage++;render();});next.setEnabled(appOptionsPage<2);pages.addView(next);mRoot.addView(pages);
+        LinearLayout g1=mUi.group();g1.setTag("app-settings-list");
+        if(appOptionsPage==0) {
+            mRoot.addView(mUi.big("Controls & touch menus"));
+            mUi.item(g1,getString(R.string.tile_buttons),mUi.value(buttonsValue()+"  ›"),false,v->startActivityForResult(new Intent(this,ButtonWizardActivity.class),REQ_WIZARD));
+            mUi.item(g1,getString(R.string.tile_touch),mUi.toggle(ButtonMapping.touchControlsEnabled(this)),false,v->{ButtonMapping.setTouchControlsEnabled(this,!ButtonMapping.touchControlsEnabled(this));render();focusItem(1);});
+            mUi.item(g1,getString(R.string.tile_touch_buttons),mUi.value("›"),false,v->touchButtonsMenu());
+            mUi.item(g1,"DS touch menus",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
+        } else if(appOptionsPage==1) {
+            mRoot.addView(mUi.big("Display & presentation"));
+            mScaleButton=mUi.item(g1,getString(R.string.tile_display),mUi.value(ConfigWriter.scaleMode(this).label(this)+"  ›"),false,v->cycleScaleMode());
+            mUi.item(g1,"Menu motion",mUi.value(UiMotion.label(this)+"  ›"),false,v->showMotionSettings());
+            mUi.item(g1,"Screen arrangement",mUi.value("›"),false,v->showDisplaySettings());
+            mRoot.addView(mUi.small(DisplayRouter.summary(this)));
         } else {
-            mAutostartPending = false;
+            mRoot.addView(mUi.big("Updates & recovery"));
+            mUi.item(g1,"Game & sprite updates",mUi.value("›"),false,v->chooseGameUpdateCheck());
+            mUi.item(g1,"Diagnostics & recovery",mUi.value("›"),false,v->showFusionDiagnostics());
+            mUi.item(g1,"Artwork & credits",mUi.value("›"),false,v->showArtworkCredits());
         }
+        mRoot.addView(g1);mRoot.addView(mUi.small("L / R: change page  ·  D-pad: select  ·  A: confirm  ·  Back: Game Library"));
+    }
+    private void showArtworkCredits() {
+        new AdventureDialog.Builder(this).setTitle("Made for Pokémon fans")
+            .setMessage("Character artwork: the official-artwork collection hosted by PokéAPI. Pokémon characters and images belong to The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK.\n\nPokéFusionDS is an independent fan project. Built on Ash Droid Launcher and mkxp-z. Fonts and other artwork retain their included notices.\n\nhttps://github.com/PokeAPI/sprites")
+            .setPositiveButton("Back",null).show();
+    }
+
+    private void renderEdition() {
+        GameLibrary.Game game=detailGame;boolean present=GameLibrary.installed(this,game),linked=GameLibrary.linked(this,game);
+        mRoot.setOrientation(LinearLayout.VERTICAL);mRoot.addView(mUi.hero(game==GameLibrary.Game.KANTO?"KANTO ADVENTURE":"HOENN ADVENTURE"));
+        mRoot.addView(mUi.button("‹ Back to Game Library",v->{libraryPage=0;render();}));
+        boolean wide=getResources().getConfiguration().screenWidthDp>=560;
+        LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        LinearLayout cover=new LinearLayout(this);cover.setOrientation(LinearLayout.VERTICAL);
+        View art=mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",present?"Ready to play":"Choose how to install",0,v->{if(present)playEdition(game);else chooseInstallMethod(game);});cover.addView(art);
+        TextView location=mUi.small((linked?"Linked game":"Game files")+"\n"+GameLibrary.gameFolder(this,game).getAbsolutePath());location.setTextIsSelectable(true);cover.addView(location);
+        cover.addView(mUi.small("Saves and automatic backups are kept separately from replaceable game files."));
+        LinearLayout commands=new LinearLayout(this);commands.setOrientation(LinearLayout.VERTICAL);
+        if(present)commands.addView(mUi.primaryButton("Play "+(game==GameLibrary.Game.KANTO?"Kanto":"Hoenn"),v->playEdition(game)));
+        else if(!linked) {
+            commands.addView(mUi.action("Download official game","Choose the install folder before downloading","POKEMON",v->installFusionGame(game)));
+            commands.addView(mUi.action("Install from a ZIP","Pick an archive, then choose its destination","BAG",v->pickZipFor(game.id)));
+            commands.addView(mUi.action("Use an existing game folder","Play the original folder without copying it","POKEDEX",v->linkFusionGame(game)));
+            commands.addView(mUi.action("Copy an existing game","Choose a source and a new installation folder","SAVE",v->chooseFusionSource(game)));
+        }
+        commands.addView(mUi.action("Check game & sprite updates","Check this edition's release and sprite catalogs","INFO",v->checkGameAndSprites(game)));
+        if(present) {
+            if(!linked)commands.addView(mUi.action("Reinstall / update from ZIP","Review the destination and keep your saves","BAG",v->pickZipFor(game.id)));
+            commands.addView(mUi.action("Save files","Export, import or restore automatic backups","SAVE",v->{try{GameLibrary.select(this,game.id);showSaveActions();}catch(IOException e){showError("Save files",e.getMessage());}}));
+            commands.addView(mUi.action(linked?"Remove game link":"Uninstall game","Keep saves and backups","EXIT",v->confirmFusionUninstall(game)));
+        }
+        if(wide){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,.9f);lp.rightMargin=mUi.dp(20);body.addView(cover,lp);body.addView(commands,new LinearLayout.LayoutParams(0,-2,1.1f));}
+        else{body.addView(cover);body.addView(commands);}
+        mRoot.addView(body);
+    }
+    private void chooseInstallMethod(GameLibrary.Game game) {
+        new AdventureDialog.Builder(this).setTitle("Set up "+(game==GameLibrary.Game.KANTO?"Kanto":"Hoenn"))
+            .setItems(new String[]{"Download official game","Install from a ZIP","Use an existing folder","Copy an existing folder"},(d,which)->{
+                if(which==0)installFusionGame(game);else if(which==1)pickZipFor(game.id);else if(which==2)linkFusionGame(game);else chooseFusionSource(game);
+            }).setNegativeButton("Back",null).show();
+    }
+    private void playEdition(GameLibrary.Game game) {
+        if(operationRunning())return;
+        try{GameLibrary.select(this,game.id);play();}catch(IOException e){showError("Open adventure",e.getMessage());}
+    }
+    private void showSaveActions() {
+        new AdventureDialog.Builder(this).setTitle("Your saved adventure").setItems(new String[]{"Export saves & backups","Import saves","Restore automatic backup"},(d,i)->{if(i==0)pickExportSaves();else if(i==1)pickImportSaves();else showSaveBackups();}).setNegativeButton("Back",null).show();
+    }
+    private void linkFusionGame(GameLibrary.Game game) {
+        if(operationRunning())return;requestSharedStorage(()->fusionStorageRoots(folder->{
+            try{GameLibrary.link(this,game,folder);GameLibrary.select(this,game.id);render();}catch(Exception e){showError("Use existing game",e.getMessage());}
+        }));
     }
 
     /** Puts the focus back on a row of the settings list after re-rendering. */
     @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(!mBusy&&!mStarting){mDevice=DeviceProfile.detect(this);render();}}
-    private void showDisplaySettings(){cancelAutostart();android.view.Display[] all=DisplayRouter.screens(this);String[] labels=new String[all.length+1];labels[0]="Automatic · larger display for the game";for(int i=0;i<all.length;i++)labels[i+1]=DisplayRouter.label(all[i])+" · game screen";new AlertDialog.Builder(this).setTitle("Screen arrangement").setMessage("The library opens on either screen. The game uses your chosen display; touch menus use the other available display.").setPositiveButton("Choose game display",(d,w)->new AlertDialog.Builder(this).setTitle("Game display").setItems(labels,(dialog,index)->{DisplayRouter.choose(this,index==0?-1:all[index-1].getDisplayId());render();}).setNegativeButton("Back",null).show()).setNegativeButton("Close",null).show();}
+    private void showDisplaySettings(){cancelAutostart();android.view.Display[] all=DisplayRouter.screens(this);String[] labels=new String[all.length+1];labels[0]="Automatic · larger display for the game";for(int i=0;i<all.length;i++)labels[i+1]=DisplayRouter.label(all[i])+" · game screen";new AdventureDialog.Builder(this).setTitle("Screen arrangement").setMessage("The library opens on either screen. The game uses your chosen display; touch menus use the other available display.").setPositiveButton("Choose game display",(d,w)->new AdventureDialog.Builder(this).setTitle("Game display").setItems(labels,(dialog,index)->{DisplayRouter.choose(this,index==0?-1:all[index-1].getDisplayId());render();}).setNegativeButton("Back",null).show()).setNegativeButton("Close",null).show();}
     private void showMotionSettings() {
         String[] labels={"Still · no animation","Reduced · gentle effects","Dynamic · animated menus"};
-        new AlertDialog.Builder(this).setTitle("Menu motion").setSingleChoiceItems(labels,UiMotion.read(this),(dialog,which)->{UiMotion.set(this,which);dialog.dismiss();render();}).setNegativeButton("Back",null).show();
+        new AdventureDialog.Builder(this).setTitle("Menu motion").setSingleChoiceItems(labels,UiMotion.read(this),(dialog,which)->{UiMotion.set(this,which);dialog.dismiss();render();}).setNegativeButton("Back",null).show();
     }
     private void changeDsMode(){if(operationRunning())return;mBusy=true;new Thread(()->{String error=null;try{synchronized(GameInstaller.lock()){FusionSceneBridge.setEnabled(this,!FusionSceneBridge.enabled(this));FusionSceneBridge.prepare(this);}}catch(Exception e){error=e.getMessage();}String message=error;runOnUiThread(()->{mBusy=false;render();if(message!=null)showError("DS touch menus",message);});},"ds-menus").start();}
 
     private void focusItem(int index)
     {
         try {
-            LinearLayout right = (LinearLayout) mRoot.getChildAt(1);
-            LinearLayout g1 = (LinearLayout) right.getChildAt(1);
+            LinearLayout g1 = (LinearLayout)mRoot.findViewWithTag("app-settings-list");
             g1.getChildAt(index * 2).requestFocus(); // rows alternate with dividers
         } catch (RuntimeException ignored) {
         }
@@ -441,7 +481,7 @@ public class LauncherActivity extends Activity
         String reviewKey = "legacy-saves-reviewed-" + GameLibrary.active(this);
         android.content.SharedPreferences storage = getSharedPreferences("pfd-storage", MODE_PRIVATE);
         if (GameInstaller.hasUnassignedSaves(this) && !storage.getBoolean(reviewKey, false)) {
-            new AlertDialog.Builder(this)
+            new AdventureDialog.Builder(this)
                     .setTitle("Saves from an older version")
                     .setMessage("Older versions shared an Android save folder between games. Export these saves first, then import the relevant save into the selected game. The original files will be kept.")
                     .setPositiveButton(R.string.tile_export_saves, (d, w) -> pickExportSaves())
@@ -536,9 +576,14 @@ public class LauncherActivity extends Activity
         if (mScaleButton != null) mScaleButton.requestFocus();
     }
 
-    private void pickZip()
-    {
-        if (operationRunning()) return;
+    private void pickZip() {
+        if(operationRunning())return;
+        new AdventureDialog.Builder(this).setTitle("Which adventure is in this ZIP?")
+            .setItems(new String[]{"Infinite Fusion — Kanto","Infinite Fusion — Hoenn","Other compatible game"},(d,index)->pickZipFor(index==0?"kanto":index==1?"hoenn":"legacy"))
+            .setNegativeButton("Back",null).show();
+    }
+    private void pickZipFor(String profile) {
+        if(operationRunning())return;cancelAutostart();pendingZipProfile=profile;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -561,7 +606,7 @@ public class LauncherActivity extends Activity
             getString(R.string.touch_menu_layout),
             getString(R.string.touch_menu_reset),
         };
-        new AlertDialog.Builder(this)
+        new AdventureDialog.Builder(this)
                 .setTitle(R.string.tile_touch_buttons)
                 .setItems(items, (d, which) -> {
                     if (which == 0) touchActionsList();
@@ -588,7 +633,7 @@ public class LauncherActivity extends Activity
             rows[i] = getString(R.string.touch_row, slots[i],
                     o != null ? o.label(this) : getString(R.string.touch_opt_original));
         }
-        new AlertDialog.Builder(this)
+        new AdventureDialog.Builder(this)
                 .setTitle(R.string.touch_menu_actions)
                 .setItems(rows, (d, which) -> pickTouchAction(tm, slots[which]))
                 .setNegativeButton(R.string.ok, null)
@@ -606,7 +651,7 @@ public class LauncherActivity extends Activity
             labels[i] = opts[i].label(this);
             if (opts[i] == cur) checked = i;
         }
-        new AlertDialog.Builder(this)
+        new AdventureDialog.Builder(this)
                 .setTitle(getString(R.string.touch_pick_title, slot))
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     tm.set(slot, opts[which]);
@@ -668,7 +713,7 @@ public class LauncherActivity extends Activity
                 if (e2 != null) {
                     showError(getString(export ? R.string.err_export_saves : R.string.err_import_saves), e2);
                 } else {
-                    new AlertDialog.Builder(this)
+                    new AdventureDialog.Builder(this)
                             .setMessage(getString(export ? R.string.saves_exported : R.string.saves_imported, count))
                             .setPositiveButton(R.string.ok, null).show();
                 }
@@ -699,14 +744,14 @@ public class LauncherActivity extends Activity
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.setPadding(32, 16, 32, 16);
         sv.addView(tv);
-        new AlertDialog.Builder(this).setTitle(R.string.btn_diagnostics).setView(sv)
+        new AdventureDialog.Builder(this).setTitle(R.string.btn_diagnostics).setView(sv)
                 .setPositiveButton(R.string.ok, null).show();
     }
 
     private void confirmDelete()
     {
         if (operationRunning()) return;
-        new AlertDialog.Builder(this)
+        new AdventureDialog.Builder(this)
                 .setTitle(R.string.delete_title)
                 .setMessage(R.string.delete_msg)
                 .setPositiveButton(R.string.delete, (d, w) -> {
@@ -730,7 +775,10 @@ public class LauncherActivity extends Activity
             return;
         }
         if (requestCode == REQ_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            startImport(data.getData());
+            Uri archive=data.getData();String profile=pendingZipProfile;pendingZipProfile=null;installationSource="Selected ZIP: "+archive.getLastPathSegment();
+            if(profile==null){showError("Choose an edition","Choose Kanto or Hoenn and select the ZIP again.");return;}
+            try{getContentResolver().takePersistableUriPermission(archive,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
+            chooseInstallLocation(profile,"Install ZIP",()->startImport(archive));
         } else if (requestCode == REQ_EXPORT_SAVES && resultCode == RESULT_OK && data != null && data.getData() != null) {
             runSaveTransfer(data.getData(), true);
         } else if (requestCode == REQ_IMPORT_SAVES && resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -740,60 +788,49 @@ public class LauncherActivity extends Activity
         }
     }
 
-    private void startImport(Uri uri)
-    {
-        if (operationRunning()) return;
-        mBusy = true;
+    private interface InstallationTask { void run(GameLibrary.Progress progress)throws Exception; }
+    private void runInstallation(String title,java.io.File destination,InstallationTask task,Runnable success) {
+        if(operationRunning())return;mBusy=true;cancelAutostart();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        mRoot.removeAllViews();
-        mRoot.addView(mUi.title(getString(R.string.importing_title)));
-        mRoot.addView(mUi.small(getString(R.string.importing_hint)));
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setIndeterminate(true);
-        mRoot.addView(bar);
-        TextView status = mUi.small("");
-        mRoot.addView(status);
-
-        final long[] lastUi = { 0 };
-        new Thread(() -> {
-            String error = null;
-            try {
-                GameInstaller.importZip(this, uri, (done, total, file) -> {
-                    long now = System.currentTimeMillis();
-                    if (now - lastUi[0] < 150) return;
-                    lastUi[0] = now;
-                    runOnUiThread(() -> {
-                        if (total > 0) {
-                            bar.setIndeterminate(false);
-                            bar.setProgress((int) (done * 1000 / total));
-                            status.setText(getString(R.string.import_progress,
-                                    (int) (done >> 20), (int) (total >> 20), file));
-                        } else {
-                            status.setText(getString(R.string.import_progress_nototal, (int) (done >> 20), file));
-                        }
-                    });
-                }, this::askUnverified);
-                ConfigWriter.write(this, DeviceProfile.detect(this));
-            } catch (IOException e) {
-                error = e.getMessage();
-            } catch (Exception e) {
-                error = e.toString();
-            }
-            final String err = error;
-            runOnUiThread(() -> {
-                mBusy = false;
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                render();
-                if (err != null) {
-                    showError(getString(R.string.err_import_title), err);
-                } else if (!ButtonMapping.ensureConfigured(this, DeviceProfile.detect(this))
-                        && ButtonMapping.hasPhysicalGamepad()) {
-                    startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD);
-                }
+        InstallationProgress panel=new InstallationProgress(this,title,destination);
+        java.util.concurrent.atomic.AtomicBoolean stopping=new java.util.concurrent.atomic.AtomicBoolean();
+        AlertDialog dialog=new AdventureDialog.Builder(this).setTitle(title).setView(panel).setCancelable(false).setNegativeButton("Cancel installation",null).create();
+        final Thread[] worker=new Thread[1];
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{
+            if(stopping.compareAndSet(false,true)){panel.stopping();dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);if(worker[0]!=null)worker[0].interrupt();}
+        });
+        worker[0]=new Thread(()->{
+            String error=null;
+            try{task.run(message->runOnUiThread(()->{if(!stopping.get()&&!isFinishing()&&!isDestroyed())panel.update(message);}));}
+            catch(Exception e){error=e.getMessage()==null?e.toString():e.getMessage();}
+            final String failure=error;
+            runOnUiThread(()->{
+                mBusy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if(isFinishing()||isDestroyed())return;dialog.dismiss();render();
+                if(failure!=null) {
+                    if(stopping.get())new AdventureDialog.Builder(this).setTitle("Installation cancelled").setMessage("Installation stopped. Your existing game and saves were kept.").setPositiveButton("Back",null).show();
+                    else showError("Installation could not finish",failure);
+                }else success.run();
             });
-        }, "game-import").start();
+        },"adventure-install");worker[0].start();
+    }
+    private void installedAdventure() {
+        new AdventureDialog.Builder(this).setTitle("Your adventure is ready")
+            .setMessage("The game is installed in your chosen folder. You can play now or return to the library.")
+            .setPositiveButton("Play now",(d,w)->play()).setNegativeButton("Game Library",(d,w)->showFusionLibrary()).show();
+    }
+    private void startImport(Uri uri) {
+        runInstallation("Install game ZIP",GameLibrary.root(this),progress->{
+            final long[] last={0};
+            GameInstaller.importZip(this,uri,(done,total,file)->{
+                long now=System.currentTimeMillis();if(now-last[0]<150)return;last[0]=now;
+                progress.report(total>0?"Installing: "+Math.min(100,done*100/total)+"%\n"+(done>>20)+" / "+(total>>20)+" MiB read\n"+file:"Importing: "+(done>>20)+" MiB read\n"+file);
+            },this::askUnverified);
+            ConfigWriter.write(this,DeviceProfile.detect(this));progress.report("Installed game ZIP");
+        },()->{
+            if(!ButtonMapping.ensureConfigured(this,DeviceProfile.detect(this))&&ButtonMapping.hasPhysicalGamepad())startActivityForResult(new Intent(this,ButtonWizardActivity.class),REQ_WIZARD);
+            else installedAdventure();
+        });
     }
 
     /** Worker thread: asks on the UI thread whether to install a zip that isn't a known official release. */
@@ -801,7 +838,7 @@ public class LauncherActivity extends Activity
     {
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         final boolean[] allow = { false };
-        runOnUiThread(() -> new AlertDialog.Builder(this)
+        runOnUiThread(() -> new AdventureDialog.Builder(this)
                 .setTitle(R.string.unverified_title)
                 .setMessage(getString(R.string.unverified_msg, sha256))
                 .setCancelable(false)
@@ -819,7 +856,7 @@ public class LauncherActivity extends Activity
 
     private void showError(String title, String msg)
     {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton(R.string.ok, null).show();
+        new AdventureDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton(R.string.ok, null).show();
     }
     // PokéFusionDS library: the legacy slot remains available for existing imports.
     private final java.util.EnumMap<GameLibrary.Game,String> fusionRemote = new java.util.EnumMap<>(GameLibrary.Game.class);
@@ -858,47 +895,12 @@ public class LauncherActivity extends Activity
             });
         },"fusion-versions").start();
     }
-    private void showFusionLibrary() {
-        cancelAutostart();if(operationRunning())return;
-        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
-        for(GameLibrary.Game g:GameLibrary.Game.values()){
-            String local=GameLibrary.revision(this,g),remote=fusionRemote.get(g);
-            boolean present=GameLibrary.installed(this,g);
-            String state=!present?"Not installed":local.isEmpty()?"Imported • revision unknown":remote==null?"Installed • version unchecked":local.equals(remote)?"Up to date":"Different release build";
-            labels.add(g.title+" — "+state);actions.add(() -> showFusionGame(g));
-        }
-        labels.add("Manual import / existing installation");actions.add(() -> selectFusionSlot("legacy"));
-        labels.add("Check Game & Sprite Updates");actions.add(this::chooseGameUpdateCheck);
-        new AlertDialog.Builder(this).setTitle("PokéFusionDS Game Library").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Close",null).show();
-    }
-    private void showFusionGame(GameLibrary.Game game) {
-        if(operationRunning())return;
-        boolean linked=GameLibrary.linked(this,game),present=GameLibrary.installed(this,game);
-        java.util.ArrayList<String> labels=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
-        if(present){labels.add("Select Game");actions.add(()->selectFusionSlot(game.id));}
-        else if(!linked){
-            labels.add("Download & Install");actions.add(()->installFusionGame(game));
-            labels.add("Choose Installation Folder");actions.add(()->chooseFusionStorage(game));
-            labels.add("Link Existing Game Folder");actions.add(()->{
-                if(!operationRunning()&&fusionStoragePermission())fusionStorageRoots(folder->{
-                    try{GameLibrary.link(this,game,folder);selectFusionSlot(game.id);}catch(Exception e){showError("Existing folder",e.getMessage());}
-                });
-            });
-            labels.add("Copy Existing Game Folder");actions.add(()->chooseFusionSource(game));
-            labels.add("Select Slot / Import ZIP");actions.add(()->selectFusionSlot(game.id));
-        }
-        labels.add("Check Game & Sprite Updates");actions.add(()->checkGameAndSprites(game));
-        if(present||linked){labels.add(linked?"Remove Game Link (Keep Original Files)":"Uninstall Game (Keep Saves)");actions.add(()->confirmFusionUninstall(game));}
-        labels.add("Storage Details");actions.add(()->new AlertDialog.Builder(this).setTitle(game.title)
-            .setMessage((linked?"Linked folder: ":"Game folder: ")+GameLibrary.gameFolder(this,game).getAbsolutePath()+"\n\nEdition storage: "+GameLibrary.slot(this,game.id).getAbsolutePath()+"\n\nSaves and backups are kept when you uninstall a game or remove its link.")
-            .setPositiveButton("Back",(d,w)->showFusionGame(game)).show());
-        new AlertDialog.Builder(this).setTitle(game.title).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Back",(d,w)->showFusionLibrary()).show();
-    }
+    private void showFusionLibrary(){libraryPage=0;detailGame=null;render();}
+    private void showFusionGame(GameLibrary.Game game){if(operationRunning())return;cancelAutostart();detailGame=game;libraryPage=2;render();}
     private void chooseGameUpdateCheck(){
         if(operationRunning())return;GameLibrary.Game[] editions=GameLibrary.Game.values();String[] titles=new String[editions.length];
         for(int i=0;i<titles.length;i++)titles[i]=editions[i].title;
-        new AlertDialog.Builder(this).setTitle("Check Game & Sprite Updates").setItems(titles,(d,i)->checkGameAndSprites(editions[i])).setNegativeButton("Back",(d,w)->showFusionLibrary()).show();
+        new AdventureDialog.Builder(this).setTitle("Check Game & Sprite Updates").setItems(titles,(d,i)->checkGameAndSprites(editions[i])).setNegativeButton("Back",(d,w)->showFusionLibrary()).show();
     }
     private void checkGameAndSprites(GameLibrary.Game game){
         cancelAutostart();if(operationRunning())return;mBusy=true;
@@ -906,7 +908,7 @@ public class LauncherActivity extends Activity
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(mUi.dp(24),mUi.dp(12),mUi.dp(24),mUi.dp(16));
         ProgressBar spinner=new ProgressBar(this);panel.addView(spinner,new LinearLayout.LayoutParams(-1,mUi.dp(35)));
         TextView detail=mUi.body("Checking official release and sprite catalogs…");panel.addView(detail);final Thread[] worker=new Thread[1];
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(game.title).setView(panel).setCancelable(false)
+        AlertDialog dialog=new AdventureDialog.Builder(this).setTitle(game.title).setView(panel).setCancelable(false)
             .setNegativeButton("Cancel",(d,w)->{cancelled.set(true);mBusy=false;if(worker[0]!=null)worker[0].interrupt();render();}).create();dialog.show();
         worker[0]=new Thread(()->{
             GameUpdates.Report report=null;String error=null;
@@ -919,17 +921,17 @@ public class LauncherActivity extends Activity
                 String message=result==null?(failure==null?"Update check could not complete.":failure):result.text();
                 if(result==null||!result.gameKnown||!result.spritesKnown){GameUpdates.Report previous=GameUpdates.previous(this,game);if(previous!=null)message+="\n\nPREVIOUS SUCCESSFUL CHECK (CACHED)\n"+previous.text();}
                 TextView copy=mUi.body(message);copy.setTextIsSelectable(true);ScrollView scroll=new ScrollView(this);scroll.setPadding(mUi.dp(20),mUi.dp(6),mUi.dp(20),mUi.dp(8));scroll.addView(copy);
-                new AlertDialog.Builder(this).setTitle(game.title+" — Updates").setView(scroll).setPositiveButton("Back",(d,w)->showFusionGame(game)).setNeutralButton("Check Again",(d,w)->checkGameAndSprites(game)).show();
+                new AdventureDialog.Builder(this).setTitle(game.title+" — Updates").setView(scroll).setPositiveButton("Back",(d,w)->showFusionGame(game)).setNeutralButton("Check Again",(d,w)->checkGameAndSprites(game)).show();
             });
         },"game-sprite-check-"+game.id);worker[0].start();
     }
     private void confirmFusionUninstall(GameLibrary.Game game){
         if(operationRunning())return;final java.io.File reviewed=GameLibrary.gameFolder(this,game);boolean linked=GameLibrary.linked(this,game);
-        new AlertDialog.Builder(this).setTitle(linked?"Remove game link?":"Uninstall game?")
+        new AdventureDialog.Builder(this).setTitle(linked?"Remove game link?":"Uninstall game?")
             .setMessage(game.title+"\n"+reviewed.getAbsolutePath()+"\n\n"+(linked?"The external folder and all its files will be kept.":"This game's managed files will be removed. Saves and backups will be kept."))
             .setNegativeButton("Cancel",(d,w)->showFusionGame(game)).setPositiveButton(linked?"Remove Link":"Uninstall",(d,w)->{
                 if(operationRunning())return;mBusy=true;TextView detail=mUi.body("Preparing to keep your saves…");
-                AlertDialog progress=new AlertDialog.Builder(this).setTitle(game.title).setView(detail).setCancelable(false).show();
+                AlertDialog progress=new AdventureDialog.Builder(this).setTitle(game.title).setView(detail).setCancelable(false).show();
                 new Thread(()->{
                     String error=null;try{GameLibrary.uninstall(this,game,reviewed,text->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())detail.setText(text);}));}catch(Exception e){error=e.getMessage();}
                     final String failure=error;runOnUiThread(()->{mBusy=false;if(isFinishing()||isDestroyed())return;progress.dismiss();render();if(failure!=null)showError("Game removal stopped",failure);else showFusionGame(game);});
@@ -937,63 +939,141 @@ public class LauncherActivity extends Activity
             }).show();
     }
 
+    private void requestSharedStorage(Runnable next) {
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            if(android.os.Environment.isExternalStorageManager()){next.run();return;}
+            new AdventureDialog.Builder(this).setTitle("Use shared storage or an SD card")
+                .setMessage("The native game engine needs access to real folders for game files and saves. Android will ask you to allow this app to manage shared files. App storage works without this permission.")
+                .setPositiveButton("Open folder access",(d,w)->{
+                    pendingStorageAction=next;
+                    try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+getPackageName())),REQ_SHARED_STORAGE);}
+                    catch(Exception e){pendingStorageAction=null;showError("Folder access",e.getMessage());}
+                }).setNegativeButton("Back",null).show();return;
+        }
+        if(android.os.Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingStorageAction=next;requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE,android.Manifest.permission.READ_EXTERNAL_STORAGE},REQ_OLD_STORAGE);return;
+        }
+        next.run();
+    }
     private boolean fusionStoragePermission(){
-        if(android.os.Build.VERSION.SDK_INT<30||android.os.Environment.isExternalStorageManager())return true;
-        new AlertDialog.Builder(this).setTitle("Folder access").setMessage("Android requires all-files access for the native game runtime to use shared folders. Enable it, then reopen this option. App-private storage is still available without it.")
-            .setPositiveButton("Open settings",(d,w)->{try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){showError("Folder access",e.toString());}}).setNegativeButton("Cancel",null).show();return false;
+        return android.os.Build.VERSION.SDK_INT<30||android.os.Environment.isExternalStorageManager();
     }
-    private void chooseFusionStorage(GameLibrary.Game g){
-        if(operationRunning()||!fusionStoragePermission())return;
-        fusionStorageRoots(folder->{try{GameLibrary.setDestination(this,g,folder);showFusionGame(g);}catch(Exception e){showError("Storage",e.toString());}});
+    private String profileTitle(String profile){return profile.equals("kanto")?"Kanto":profile.equals("hoenn")?"Hoenn":"your game";}
+    private void chooseInstallLocation(String profile,String action,Runnable next) {
+        if(operationRunning())return;cancelAutostart();
+        java.io.File current=GameLibrary.slot(this,profile);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(mUi.dp(20),mUi.dp(12),mUi.dp(20),mUi.dp(8));
+        panel.addView(mUi.caption("1 SOURCE   →   2 LOCATION   →   3 INSTALL"));
+        panel.addView(mUi.body("Where should "+profileTitle(profile)+" be installed?"));
+        final AlertDialog[] dialog=new AlertDialog[1];
+        panel.addView(mUi.action("Use current destination",current.getAbsolutePath(),"SAVE",v->{dialog[0].dismiss();reviewInstallLocation(profile,current,action,next);}));
+        panel.addView(mUi.action("App storage","Use the app's internal installation folder","BAG",v->{
+            dialog[0].dismiss();java.io.File folder=GameLibrary.defaultSlot(this,profile);
+            if((folder.isDirectory()||folder.mkdirs()))reviewInstallLocation(profile,folder,action,next);
+            else showError("Installation folder","Cannot create the app storage folder.");
+        }));
+        panel.addView(mUi.action("Shared storage / SD card","Browse folders or create a new one","POKEDEX",v->{
+            dialog[0].dismiss();requestSharedStorage(()->fusionStorageRoots(folder->reviewInstallLocation(profile,folder,action,next)));
+        }));
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        dialog[0]=new AdventureDialog.Builder(this).setTitle("Choose installation location").setView(scroll).setNegativeButton("Cancel",null).create();dialog[0].show();
     }
-    private void chooseFusionSource(GameLibrary.Game g){
-        if(operationRunning()||!fusionStoragePermission())return;
-        fusionStorageRoots(folder->new AlertDialog.Builder(this).setTitle("Import existing folder").setMessage("Copy "+folder.getAbsolutePath()+" into "+GameLibrary.slot(this,g.id).getAbsolutePath()+"? Original files will not be modified. Choose installation folder first if you want another drive.").setPositiveButton("Import",(d,w)->importFusionFolder(g,folder)).setNegativeButton("Cancel",null).show());
+    private void reviewInstallLocation(String profile,java.io.File selected,String action,Runnable next) {
+        if(operationRunning())return;
+        try {
+            if(!selected.exists()&&selected.equals(GameLibrary.slot(this,profile))&&!selected.mkdirs())throw new IOException("Cannot create the current installation folder.");
+            final java.io.File target=InstallFolders.review(this,profile,selected);
+            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(mUi.dp(22),mUi.dp(12),mUi.dp(22),mUi.dp(10));
+            panel.addView(mUi.caption("READY TO INSTALL  ·  "+profileTitle(profile).toUpperCase(java.util.Locale.ROOT)));
+            panel.addView(mUi.small("Source: "+installationSource));
+            TextView paths=mUi.body("Game files\n"+new java.io.File(target,"game").getAbsolutePath()+"\n\nSave folder\n"+new java.io.File(target,profile.equals("legacy")?"game":"saves").getAbsolutePath());paths.setTextIsSelectable(true);panel.addView(paths);
+            panel.addView(mUi.accent(android.text.format.Formatter.formatFileSize(this,target.getUsableSpace())+" available"));
+            panel.addView(mUi.small(new java.io.File(target,"game").exists()?"The game files will be replaced. Existing saves are kept by the installer.":"The archive and extracted files will use this storage. File transfers start only after you continue."));
+            ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+            new AdventureDialog.Builder(this).setTitle("Review installation").setView(scroll)
+                .setPositiveButton(action,(d,w)->{
+                    if(operationRunning())return;
+                    try{GameLibrary.setInstallDestination(this,profile,target);GameLibrary.select(this,profile);next.run();}
+                    catch(IOException e){showError("Installation location",e.getMessage());}
+                }).setNeutralButton("Change folder",(d,w)->chooseInstallLocation(profile,action,next)).setNegativeButton("Cancel",null).show();
+        } catch(IOException e) {
+            new AdventureDialog.Builder(this).setTitle("Choose another folder").setMessage(e.getMessage())
+                .setPositiveButton("Choose folder",(d,w)->chooseInstallLocation(profile,action,next)).setNegativeButton("Cancel",null).show();
+        }
     }
-    private void fusionStorageRoots(java.util.function.Consumer<java.io.File> chosen){
+    private void chooseFusionStorage(GameLibrary.Game game){chooseInstallLocation(game.id,"Use this location",()->showFusionGame(game));}
+    private void chooseFusionSource(GameLibrary.Game game) {
+        if(operationRunning())return;
+        requestSharedStorage(()->fusionStorageRoots(source->{installationSource=source.getAbsolutePath();chooseInstallLocation(game.id,"Copy & install",()->importFusionFolder(game,source));}));
+    }
+    private void fusionStorageRoots(java.util.function.Consumer<java.io.File> chosen) {
         java.util.ArrayList<java.io.File> roots=new java.util.ArrayList<>();roots.add(android.os.Environment.getExternalStorageDirectory());
         android.os.storage.StorageManager sm=(android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
-        if(android.os.Build.VERSION.SDK_INT>=30)for(android.os.storage.StorageVolume v:sm.getStorageVolumes()){java.io.File f=v.getDirectory();if(f!=null&&f.isDirectory()&&!roots.contains(f))roots.add(f);}
-        String[] names=new String[roots.size()];for(int i=0;i<names.length;i++)names[i]=roots.get(i).getAbsolutePath();
-        new AlertDialog.Builder(this).setTitle("Select storage").setItems(names,(d,i)->browseFusionFolder(roots.get(i),roots.get(i),chosen)).setNegativeButton("Cancel",null).show();
+        if(android.os.Build.VERSION.SDK_INT>=30)for(android.os.storage.StorageVolume volume:sm.getStorageVolumes()) {
+            java.io.File folder=volume.getDirectory();if(folder!=null&&folder.isDirectory()&&!roots.contains(folder))roots.add(folder);
+        }
+        String[] names=new String[roots.size()];
+        for(int i=0;i<names.length;i++)names[i]=(i==0?"Shared internal storage":"SD card / external storage")+"\n"+roots.get(i).getAbsolutePath();
+        new AdventureDialog.Builder(this).setTitle("Choose storage").setItems(names,(d,i)->browseFusionFolder(roots.get(i),roots.get(i),chosen)).setNegativeButton("Back",null).show();
     }
-    private void browseFusionFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen){
+    private void browseFusionFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen) {
+        browseFusionFolder(root,current,chosen,0);
+    }
+    private void browseFusionFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen,int page) {
+        try{if(!InstallFolders.within(root.getCanonicalFile(),current.getCanonicalFile()))throw new IOException("This folder is outside the selected storage.");}
+        catch(IOException e){showError("Folder access",e.getMessage());return;}
         java.io.File[] dirs=current.listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
-        if(dirs==null){showError("Folder access","Cannot read "+current);return;}
+        if(dirs==null){showError("Folder access","Cannot read "+current+". Android may restrict this folder.");return;}
         java.util.Arrays.sort(dirs,(a,b)->a.getName().compareToIgnoreCase(b.getName()));
-        String[] names=new String[dirs.length];for(int i=0;i<names.length;i++)names[i]=dirs[i].getName();
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(current.getAbsolutePath()).setItems(names,(d,i)->browseFusionFolder(root,dirs[i],chosen)).setPositiveButton("Use this folder",(d,w)->chosen.accept(current)).setNegativeButton("Cancel",null);
-        if(!root.equals(current))b.setNeutralButton("Up",(d,w)->browseFusionFolder(root,current.getParentFile(),chosen));b.show();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(mUi.dp(20),mUi.dp(8),mUi.dp(20),mUi.dp(8));
+        TextView path=mUi.small(current.getAbsolutePath());path.setTextIsSelectable(true);panel.addView(path);
+        panel.addView(mUi.accent(android.text.format.Formatter.formatFileSize(this,current.getUsableSpace())+" available"));
+        final AlertDialog[] dialog=new AlertDialog[1];
+        LinearLayout controls=mUi.row();
+        if(!root.equals(current))controls.addView(mUi.button("↑ Parent folder",v->{dialog[0].dismiss();browseFusionFolder(root,current.getParentFile(),chosen);}));
+        controls.addView(mUi.button("＋ New folder",v->{dialog[0].dismiss();createInstallFolder(root,current,chosen);}));panel.addView(controls);
+        if(dirs.length==0)panel.addView(mUi.body("This folder is empty and ready for an installation."));
+        else {
+            int start=Math.max(0,Math.min(page*32,((dirs.length-1)/32)*32)),end=Math.min(dirs.length,start+32);
+            panel.addView(mUi.small("Folders "+(start+1)+"–"+end+" of "+dirs.length));
+            for(int index=start;index<end;index++) {
+                java.io.File folder=dirs[index];panel.addView(mUi.action(folder.getName(),"Open folder","BAG",v->{dialog[0].dismiss();browseFusionFolder(root,folder,chosen);}));
+            }
+            if(dirs.length>32) {
+                LinearLayout pages=mUi.row();
+                if(start>0)pages.addView(mUi.button("‹ Previous folders",v->{dialog[0].dismiss();browseFusionFolder(root,current,chosen,page-1);}));
+                if(end<dirs.length)pages.addView(mUi.button("More folders ›",v->{dialog[0].dismiss();browseFusionFolder(root,current,chosen,page+1);}));
+                panel.addView(pages);
+            }
+        }
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        dialog[0]=new AdventureDialog.Builder(this).setTitle("Choose a folder").setView(scroll)
+            .setPositiveButton("Use this folder",(d,w)->chosen.accept(current)).setNegativeButton("Cancel",null).create();dialog[0].show();
     }
-    private void importFusionFolder(GameLibrary.Game g,java.io.File folder){
-        if(operationRunning())return;mBusy=true;cancelAutostart();
-        android.widget.TextView detail=mUi.body("Checking game folder…");
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(detail).setCancelable(false).show();
-        new Thread(()->{String error=null;try{GameLibrary.importFolder(this,g,folder,msg->runOnUiThread(()->detail.setText(msg)));GameLibrary.select(this,g.id);}catch(Exception e){error=e.toString();}final String result=error;
-            runOnUiThread(()->{mBusy=false;if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Folder import failed",result);});},"fusion-folder-import").start();
+    private void createInstallFolder(java.io.File root,java.io.File current,java.util.function.Consumer<java.io.File> chosen) {
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(mUi.dp(22),mUi.dp(10),mUi.dp(22),mUi.dp(8));
+        panel.addView(mUi.small("Create inside\n"+current.getAbsolutePath()));
+        android.widget.EditText input=new android.widget.EditText(this);input.setSingleLine(true);input.setHint("Folder name");input.setContentDescription("New folder name");panel.addView(input);
+        AlertDialog dialog=new AdventureDialog.Builder(this).setTitle("Create a new folder").setView(panel)
+            .setPositiveButton("Create folder",null).setNegativeButton("Back",(d,w)->browseFusionFolder(root,current,chosen)).create();
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{java.io.File child=InstallFolders.createChild(root,current,input.getText().toString());dialog.dismiss();browseFusionFolder(root,child,chosen);}
+            catch(IOException e){input.setError(e.getMessage());}
+        });
+        input.requestFocus();
+    }
+    private void importFusionFolder(GameLibrary.Game game,java.io.File folder) {
+        runInstallation("Copy "+profileTitle(game.id),GameLibrary.slot(this,game.id),progress->{
+            GameLibrary.importFolder(this,game,folder,progress);progress.report("Imported game folder");
+        },this::installedAdventure);
     }
     private void selectFusionSlot(String id){
         if(operationRunning())return;cancelAutostart();
         try{GameLibrary.select(this,id);render();}catch(Exception e){showError("Game library",String.valueOf(e.getMessage()));}
     }
-    private void installFusionGame(GameLibrary.Game g){
-        if(operationRunning())return;cancelAutostart();mBusy=true;
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        android.widget.LinearLayout box=new android.widget.LinearLayout(this);box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setPadding(mUi.dp(24),mUi.dp(8),mUi.dp(24),mUi.dp(20));
-        android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setIndeterminate(true);box.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,mUi.dp(18)));
-        android.widget.TextView detail=mUi.body("Preparing download…");box.addView(detail);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(g.title).setView(box).setCancelable(false).show();
-        new Thread(() -> {
-            String error=null;
-            try{GameLibrary.install(this,g,message->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
-                    detail.setText(message);
-                    java.util.regex.Matcher match=java.util.regex.Pattern.compile("^(?:Downloading|Download|Installing): ~?([0-9]{1,3})%").matcher(message);
-                    if(match.find()){bar.setIndeterminate(false);bar.setProgress(Math.min(100,Integer.parseInt(match.group(1))));}else{bar.setIndeterminate(true);}
-                }}));GameLibrary.select(this,g.id);}
-            catch(Exception e){error=e.getMessage();if(e.getCause()!=null)error+="\n"+e.getCause().getMessage();}
-            final String result=error;
-            runOnUiThread(()->{mBusy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(isFinishing()||isDestroyed())return;dialog.dismiss();render();if(result!=null)showError("Download or installation failed",result);else new AlertDialog.Builder(this).setTitle("Game installed").setMessage("Select Play to test the game. Game compatibility is not yet verified.").setPositiveButton("OK",null).show();});
-        },"fusion-download").start();
+    private void installFusionGame(GameLibrary.Game game){installationSource="Official "+game.title+" release";chooseInstallLocation(game.id,"Download & install",()->beginFusionDownload(game));}
+    private void beginFusionDownload(GameLibrary.Game game) {
+        runInstallation("Install "+profileTitle(game.id),GameLibrary.slot(this,game.id),progress->GameLibrary.install(this,game,progress),this::installedAdventure);
     }
 
     private static final int REQ_EXPORT_REPORT = 6;
@@ -1012,7 +1092,7 @@ public class LauncherActivity extends Activity
                     android.content.SharedPreferences prefs=getSharedPreferences("pfd-launch-notices",0);
                     if(id.equals(prefs.getString("seen","")))return;
                     prefs.edit().putString("seen",id).apply();
-                    new AlertDialog.Builder(this).setTitle("The game stopped during launch")
+                    new AdventureDialog.Builder(this).setTitle("The game stopped during launch")
                         .setMessage("The startup report is available. Safe launch restores the original game scripts for one attempt. Your DS setting is kept for the next normal launch.")
                         .setPositiveButton("View report",(d,w)->readFusionReport(false,false))
                         .setNeutralButton("Safe launch once",(d,w)->play(true))
@@ -1029,8 +1109,8 @@ public class LauncherActivity extends Activity
         String[] labels=new String[backups.length];
         java.text.DateFormat dates=java.text.DateFormat.getDateTimeInstance();
         for(int i=0;i<backups.length;i++)labels[i]=dates.format(new java.util.Date(Long.parseLong(backups[i].getName().substring(7,20))));
-        new AlertDialog.Builder(this).setTitle("Restore save snapshot").setItems(labels,(d,index)->{
-            new AlertDialog.Builder(this).setTitle("Restore "+labels[index]+"?")
+        new AdventureDialog.Builder(this).setTitle("Restore save snapshot").setItems(labels,(d,index)->{
+            new AdventureDialog.Builder(this).setTitle("Restore "+labels[index]+"?")
                 .setMessage("Matching save slots will be replaced. Their current files will first be copied to a separate before-restore backup. Other slots are kept. Close the game before restoring.")
                 .setPositiveButton("Restore",(confirm,w)->{
                     if(operationRunning())return;mBusy=true;
@@ -1052,7 +1132,7 @@ public class LauncherActivity extends Activity
         String[] actions = {"View current launch", "View previous launch", "Copy current report", "Export current report",
             enabled ? "Disable DS mode and restore original scripts" : "Enable DS mode",
             "Validate installed game", "Clear previous report", "Safe launch once — original game scripts", "Restore automatic save backup"};
-        new AlertDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
+        new AdventureDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
             if (which == 7) { play(true); return; }
             if (which == 8) { showSaveBackups(); return; }
             if (which <= 2) readFusionReport(which == 1, which == 2);

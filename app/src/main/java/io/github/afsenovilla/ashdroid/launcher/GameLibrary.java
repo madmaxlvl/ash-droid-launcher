@@ -31,12 +31,20 @@ public final class GameLibrary {
         } catch(IOException ignored){} return "legacy";
     }
     public static File slot(Context c,String id){
-        if(id.equals("legacy"))return c.getFilesDir();
-        if(!id.equals("kanto")&&!id.equals("hoenn"))throw new IllegalArgumentException("Invalid profile");
+        if(!id.equals("legacy")&&!id.equals("kanto")&&!id.equals("hoenn"))throw new IllegalArgumentException("Invalid profile");
         String custom=c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).getString(id,null);
         return custom==null?defaultSlot(c,id):new File(custom);
     }
-    static File defaultSlot(Context c,String id){return new File(new File(c.getFilesDir(),"fusion-library"),id);}
+    static File defaultSlot(Context c,String id){return id.equals("legacy")?c.getFilesDir():new File(new File(c.getFilesDir(),"fusion-library"),id);}
+    public static void setInstallDestination(Context c,String profile,File selected)throws IOException {
+        try(Lease lease=new Lease(c)) {
+            File target=InstallFolders.review(c,profile,selected);
+            String linked=linkedPath(c,profile);
+            if(linked!=null)throw new IOException("This edition uses a linked game folder. Keep that link, or remove it before installing a copy.");
+            if(!c.getSharedPreferences("pfd-storage",0).edit().putString(profile,target.getPath()).commit())
+                throw new IOException("Cannot remember the installation folder.");
+        }
+    }
     public static void setDestination(Context c,Game g,File parent)throws IOException{
         try(Lease lease=new Lease(c)){
             if (linkedPath(c,g.id) != null) throw new IOException("Detach the linked folder first.");
@@ -49,7 +57,7 @@ public final class GameLibrary {
             if(!c.getSharedPreferences("pfd-storage",Context.MODE_PRIVATE).edit().putString(g.id,target.getPath()).commit())throw new IOException("Cannot save destination");
         }
     }
-    private static void validateGame(File root,Game g)throws IOException{
+    static void validateGame(File root,Game g)throws IOException{
         File ini=GameInstaller.findIni(root);
         if(ini==null||!new File(root,"Data/Scripts.rxdata").isFile()||!new File(root,"Graphics").isDirectory()||!new File(root,"Audio").isDirectory())throw new IOException("Select the complete extracted game folder containing Game.ini, Data, Graphics and Audio.");
         if(!Arrays.stream(Util.readText(ini).split("\\r?\\n")).anyMatch(line->line.trim().equalsIgnoreCase("Title="+g.iniTitle)))throw new IOException("Game identity does not match the selected edition.");
@@ -129,6 +137,7 @@ public final class GameLibrary {
     }
 
     public static void importFolder(Context c,Game g,File source,Progress progress)throws IOException{
+        checkCancelled();
         try(Lease lease=new Lease(c)){
             if (linkedPath(c,g.id) != null) throw new IOException("Detach the linked folder before importing.");
             File src=source.getCanonicalFile(),dir=slot(c,g.id).getCanonicalFile(),dest=game(c,g);
@@ -140,6 +149,7 @@ public final class GameLibrary {
             try{
                 long[] stats={0,0};copyTree(src,stage,stats,progress,0);
                 validateGame(stage,g);
+                checkCancelled();
                 if(!new File(stage,".ashdroid_installed").createNewFile())throw new IOException("Cannot mark import");
                 if(dest.exists()||!stage.renameTo(dest))throw new IOException("Cannot activate imported game");
                 progress.report("Imported "+stats[0]+" entries");
@@ -147,6 +157,7 @@ public final class GameLibrary {
         }
     }
     private static void copyTree(File src,File dst,long[] stats,Progress progress,int depth)throws IOException{
+        checkCancelled();
         if(depth>64)throw new IOException("Folder nesting limit exceeded");
         File[] children=src.listFiles();if(children==null)throw new IOException("Cannot read "+src.getName());
         byte[] buf=new byte[65536];
@@ -156,7 +167,7 @@ public final class GameLibrary {
             if(++stats[0]>MAX_FILES)throw new IOException("Folder file limit exceeded");
             File out=new File(dst,name);
             if(child.isDirectory()){if(!out.mkdir())throw new IOException("Cannot create "+name);copyTree(child,out,stats,progress,depth+1);}
-            else {try(InputStream in=new FileInputStream(child);OutputStream os=new FileOutputStream(out)){int n;while((n=in.read(buf))!=-1){stats[1]+=n;if(stats[1]>MAX_EXPANDED)throw new IOException("Folder size limit exceeded");os.write(buf,0,n);}}}
+            else {try(InputStream in=new FileInputStream(child);OutputStream os=new FileOutputStream(out)){int n;while((n=in.read(buf))!=-1){checkCancelled();stats[1]+=n;if(stats[1]>MAX_EXPANDED)throw new IOException("Folder size limit exceeded");os.write(buf,0,n);}}}
             if(stats[0]%250==0)progress.report("Importing: "+stats[0]+" entries / "+(stats[1]>>20)+" MiB");
         }
     }
@@ -204,6 +215,7 @@ public final class GameLibrary {
         }
     }
     private static HttpURLConnection open(String raw)throws IOException{
+        checkCancelled();
         URL url=new URL(raw);
         for(int i=0;i<6;i++){
             if(!url.getProtocol().equals("https")||!(url.getHost().equals("api.github.com")||url.getHost().equals("codeload.github.com")||url.getHost().equals("github.com")))throw new IOException("Unexpected download host");
@@ -223,6 +235,7 @@ public final class GameLibrary {
     }
     /** Downloads a pinned official commit; refuses to replace existing installations in this test release. */
     public static void install(Context c,Game g,Progress progress)throws IOException{
+        checkCancelled();
         try(Lease lease=new Lease(c)){
             if (linkedPath(c,g.id) != null) throw new IOException("Detach the linked folder before downloading.");
             File dir=slot(c,g.id);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create game folder");
@@ -237,7 +250,7 @@ public final class GameLibrary {
                 if(root==null||!new File(root,"Data/Scripts.rxdata").isFile()||!new File(root,"Graphics").isDirectory()||!new File(root,"Audio").isDirectory())throw new IOException("Downloaded archive is not a complete game");
                 File ini=GameInstaller.findIni(root);if(ini==null||!Arrays.stream(Util.readText(ini).split("\\r?\\n")).anyMatch(line -> line.trim().equalsIgnoreCase("Title="+g.iniTitle)))throw new IOException("Unexpected game identity");
                 Util.writeText(new File(root,".fusion-revision"),sha);if(!new File(root,".ashdroid_installed").createNewFile())throw new IOException("Cannot mark installation");
-                if(dest.exists()||!root.renameTo(dest))throw new IOException("Cannot activate installation");
+                checkCancelled();if(dest.exists()||!root.renameTo(dest))throw new IOException("Cannot activate installation");
                 progress.report("Installed "+sha.substring(0,8));
             }finally{Util.deleteRecursive(stage);}
         }
@@ -266,7 +279,7 @@ public final class GameLibrary {
     private static final class ArchiveTap extends FilterInputStream {
         final OutputStream out;long count;
         ArchiveTap(InputStream in,OutputStream out){super(in);this.out=out;}
-        private void record(byte[] b,int off,int n)throws IOException{if(n>0){count+=n;if(count>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");out.write(b,off,n);}}
+        private void record(byte[] b,int off,int n)throws IOException{checkCancelled();if(n>0){count+=n;if(count>MAX_DOWNLOAD)throw new IOException("Download exceeds size limit");out.write(b,off,n);}}
         @Override public int read(byte[] b,int off,int len)throws IOException{int n=in.read(b,off,len);record(b,off,n);return n;}
         @Override public int read()throws IOException{int n=in.read();if(n>=0){byte[] b={(byte)n};record(b,0,1);}return n;}
         @Override public void close(){} // ZipInputStream does not own the raw network stream.
@@ -309,7 +322,7 @@ public final class GameLibrary {
                 }
                 if(total>0&&count!=total)throw new IOException("Incomplete download");if(count==0)throw new IOException("Empty download");
                 progress.report("Download: 100%\nChecking archive and preparing installation…");return;
-            }catch(IOException e){last=e;dest.delete();progress.report("Download attempt "+attempt+" failed: "+e.getMessage());}
+            }catch(IOException e){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Installation cancelled.");last=e;dest.delete();progress.report("Download attempt "+attempt+" failed: "+e.getMessage());}
             finally{if(h!=null)h.disconnect();}
         }throw new IOException("Download failed after 3 attempts",last);
     }
@@ -319,16 +332,20 @@ public final class GameLibrary {
         try(ZipFile zip=new ZipFile(archive)){
             Enumeration<? extends ZipEntry> en=zip.entries();byte[] b=new byte[65536];
             while(en.hasMoreElements()){
+                checkCancelled();
                 ZipEntry e=en.nextElement();if(++count>MAX_FILES)throw new IOException("Archive file limit exceeded");
                 File out=new File(tree,e.getName());String canon=out.getCanonicalPath();
                 if(!canon.startsWith(prefix)||!seen.add(canon))throw new IOException("Unsafe or duplicate archive entry");
                 if(e.isDirectory()){if(!out.isDirectory()&&!out.mkdirs())throw new IOException("Cannot create directory");continue;}
                 File parent=out.getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Cannot create directory");
                 CRC32 crc=new CRC32();long size=0;
-                try(InputStream in=zip.getInputStream(e);OutputStream os=new BufferedOutputStream(new FileOutputStream(out))){int n;while((n=in.read(b))!=-1){bytes+=n;size+=n;if(bytes>MAX_EXPANDED)throw new IOException("Expanded archive too large");os.write(b,0,n);crc.update(b,0,n);}}
+                try(InputStream in=zip.getInputStream(e);OutputStream os=new BufferedOutputStream(new FileOutputStream(out))){int n;while((n=in.read(b))!=-1){checkCancelled();bytes+=n;size+=n;if(bytes>MAX_EXPANDED)throw new IOException("Expanded archive too large");os.write(b,0,n);crc.update(b,0,n);}}
                 if((e.getSize()>=0&&size!=e.getSize())||(e.getCrc()>=0&&crc.getValue()!=e.getCrc()))throw new IOException("Damaged archive entry");
                 if(count%250==0)progress.report("Installing: "+DownloadMeter.percent(count,zip.size())+"%\n"+count+" / "+zip.size()+" archive entries\n"+(bytes>>20)+" MiB extracted");
             }
         }
+    }
+    static void checkCancelled()throws InterruptedIOException {
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Installation cancelled.");
     }
 }
