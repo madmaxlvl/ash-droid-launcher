@@ -9,7 +9,7 @@ end
 class PokemonParty_Scene; end
 class PokemonBag_Scene; end
 class PokemonEntryScene2
-  OK=-1; BACK=-2
+  OK=-1; BACK=-2; MODE1=-6; ROWS=5; COLUMNS=1
   @@Characters = [[%w[A B a b] + [' '], 'Letters']]
   def pbEntry; :native; end
   def pbUpdate; end
@@ -171,7 +171,10 @@ Dir.mktmpdir('pfd-adapter-test') do |root|
     def helper.delete; self.text = text[0...-1]; end
     naming = PokemonEntryScene2.new
     naming.instance_variable_set(:@helper, helper)
-    naming.instance_variable_set(:@sprites, {})
+    cursor=OpenStruct.new
+    def cursor.setCursorPos(value);@position=value;end
+    naming.instance_variable_set(:@sprites, {'cursor'=>cursor})
+    naming.instance_variable_set(:@mode,0)
     naming.instance_variable_set(:@minlength, 1)
     naming.instance_variable_set(:@maxlength, 2)
     naming.instance_variable_set(:@helptext, 'Fixture name')
