@@ -1,3 +1,12 @@
+## 0.3.10 — Native keyboard synchronization and menu cleanup
+
+- Draw the bottom naming keyboard from the game's real character tables, active tab, cursor and limits. Touch selects native slots and rejects stale-tab input; physical controls retain the native loop. Correct inverted naming-key highlights and retire the independent PAD mode.
+- Hide unused name-slot underlines during DS naming, retaining one caret and restoring native visibility when disconnected.
+- Show actual native pause commands immediately. Remove duplicate field App Options, battle INFO and INFO Symbol Key shortcuts.
+- Add native-loop, layout validation and duplicate-control regressions. Draft three Infinite Fusion theme directions separately from the functional patch.
+
+See [0.3.10 behavior and Thor checks](docs/DS-0.3.10.md).
+
 ## 0.3.9 — Circular menus and INFO-only battle status
 
 - Keep status conditions and all seven stat stages inside battle INFO; show both active sides with moves, abilities, type/status symbols and local Back controls.
