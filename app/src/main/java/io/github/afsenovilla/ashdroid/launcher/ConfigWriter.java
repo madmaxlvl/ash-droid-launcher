@@ -130,7 +130,8 @@ public final class ConfigWriter
             // Runtime text patches (controls screen talks about buttons, not keys)
             try {
                 if (GameInstaller.gameTitle(ctx).toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", "").contains("infinitefusion")) {
-                    // Keep the official game scripts and sprite system unchanged.
+                    // Prepare renamed metric-corrected copies before native font discovery.
+                    GameFontRepair.apply(game,o);
                 } else {
                 writeTextPatches(ctx, game);
                 writeControlsArt(ctx, game);

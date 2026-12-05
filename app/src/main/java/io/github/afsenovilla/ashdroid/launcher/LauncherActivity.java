@@ -78,7 +78,7 @@ public class LauncherActivity extends Activity
         mFrame = new android.widget.FrameLayout(this);
         mFrame.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xff0a1325, 0xff112940 }));
+                new int[] { 0xfffff2d9, 0xffd9e5ee }));
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game
