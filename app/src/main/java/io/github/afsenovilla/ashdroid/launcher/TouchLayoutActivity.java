@@ -42,7 +42,7 @@ public class TouchLayoutActivity extends Activity
         mMapping = TouchMapping.load(this);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(24, 26, 32));
+        root.setBackground(new ConsoleBackdrop(true,getResources().getDisplayMetrics().density));
         LayoutInflater.from(this).inflate(R.layout.gamepad_layout, root);
         mOverlay = root.findViewById(R.id.gamepad_layout);
 
@@ -73,10 +73,7 @@ public class TouchLayoutActivity extends Activity
 
     private Button button(int text, View.OnClickListener l)
     {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setOnClickListener(l);
-        b.setAllCaps(false);
+        Button b = new Ui(this).button(getString(text),l);
         return b;
     }
 

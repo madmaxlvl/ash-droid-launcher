@@ -7,12 +7,21 @@
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:colorBackground">#FFF2D9</item>
-        <item name="android:windowBackground">#FFF2D9</item>
-        <item name="android:colorAccent">#285C9C</item>
-        <item name="android:textColorPrimary">#292D32</item>
-        <item name="android:textColorSecondary">#68634F</item>
+        <item name="android:colorBackground">#F5FAFF</item>
+        <item name="android:windowBackground">#F5FAFF</item>
+        <item name="android:alertDialogTheme">@style/AdventureDialogTheme</item>
+        <item name="android:colorAccent">#2862C6</item>
+        <item name="android:textColorPrimary">#172B49</item>
+        <item name="android:textColorSecondary">#536681</item>
         <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+
+    <style name="AdventureDialogTheme" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/adventure_dialog</item>
+        <item name="android:colorAccent">#2862C6</item>
+        <item name="android:colorBackground">#F5FAFF</item>
+        <item name="android:textColorPrimary">#172B49</item>
+        <item name="android:textColorSecondary">#536681</item>
     </style>
 
     <style name="GamepadButton" />

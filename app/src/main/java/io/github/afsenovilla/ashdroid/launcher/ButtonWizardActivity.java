@@ -39,7 +39,8 @@ public class ButtonWizardActivity extends Activity
         Ui ui = new Ui(this);
         LinearLayout root = ui.column();
 
-        root.addView(ui.title(getString(R.string.wizard_title)));
+        root.addView(ui.hero("CONTROLLER SETUP"));
+        root.addView(ui.big(getString(R.string.wizard_title)));
         String sub = mDevice.displayName();
         if (mDevice.controllerName != null) sub += getString(R.string.wizard_controller, mDevice.controllerName);
         root.addView(ui.small(sub));

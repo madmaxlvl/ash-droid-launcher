@@ -290,7 +290,7 @@ public class DsMenuViewTest {
   }
 
   private boolean mint(Bitmap image,int left,int top,int right,int bottom){
-    for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xffb83c37)return true;return false;
+    for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==io.github.afsenovilla.ashdroid.ui.KantoTheme.RED)return true;return false;
   }
   @Test
   public void hoverSelectsOneCircularControlAndNativeMenuMirrorsTheRealCommandList() throws Exception {
@@ -462,7 +462,7 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui0315");
+    File dir = new File("build/reports/ds-ui040");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
