@@ -48,6 +48,17 @@ public final class PokemonTypography {
                 fMin *= fWidth / fMeasureText;
             }
         }
+        // These display fonts have unusually tall ink bounds. Fit the actual
+        // outlined glyphs and line spacing, rather than only their nominal size.
+        for(int pass=0;pass<3;pass++) {
+            float inkHeight=0,maxWidth=0;
+            paint.setTypeface(face);paint.setTextSize(fMin);
+            for(String line:strArr2){paint.getTextBounds(line,0,line.length(),ink);inkHeight=Math.max(inkHeight,ink.height());maxWidth=Math.max(maxWidth,paint.measureText(line));}
+            float totalHeight=inkHeight+(strArr2.length-1)*fMin*1.15f+fMin*.4f;
+            float ratio=Math.min((rectF.height()-2)/Math.max(1,totalHeight),fWidth/Math.max(1,maxWidth+fMin*.4f));
+            if(ratio>=1)break;
+            fMin*=Math.max(.1f,ratio);
+        }
         float f2 = fMin * 1.15f;
         for (int i = 0; i < strArr2.length; i++) {
             drawLine(canvas, strArr2[i], rectF.centerX(), rectF.centerY() + ((i - ((strArr2.length - 1) / 2.0f)) * f2), fMin, z);

@@ -25,6 +25,7 @@ public final class AnimeIcons {
     private static final int WHITE = -1296;
     private final Paint paint = new Paint(1);
     private int opacity = 255;
+    private final KantoArt detailed = new KantoArt();
     private final Path moving = new Path();
 
     static {
@@ -34,7 +35,7 @@ public final class AnimeIcons {
     }
 
     public static boolean contains(String str) {
-        return str.equals("APP_OPTIONS") || ART.containsKey(str);
+        return str.equals("QUESTS") || str.equals("APP_OPTIONS") || str.equals("GAME_OPTIONS") || ART.containsKey(str);
     }
 
     public void draw(Canvas canvas, String str, float f, float f2, float f3, boolean z) {
@@ -46,13 +47,14 @@ public final class AnimeIcons {
     }
 
     public void draw(Canvas canvas, String str, float f, float f2, float f3, boolean z, long j, int i) {
+        if(detailed.draw(canvas,str,f,f2,f3,z,j,i))return;
         this.opacity = Math.max(0, Math.min(255, i));
         String str2 = str;
         if (str2.equals("APP_OPTIONS")) {
             str2 = "OPTIONS";
         }
         A a = ART.get(str2);
-        if (a == null || f3 <= 0.0f) {
+        if ((a == null && !str2.equals("GAME_OPTIONS")) || f3 <= 0.0f) {
             return;
         }
         int iSave = canvas.save();
@@ -68,7 +70,29 @@ public final class AnimeIcons {
         double d2 = d * 2.0d;
         float f7 = f6;
         float fPow = ((float) Math.pow(Math.max(0.0d, Math.sin(d2)), 2.0d)) * UiMotion.amount();
-        if (str2.equals("BAG")) {
+        if (str2.equals("POKEDEX")) {
+            drawDex(canvas,fPow);
+        } else if (str2.equals("INFO")) {
+            canvas.scale(1+fPow*.04f,1+fPow*.04f,50,50);
+            this.moving.reset();this.moving.moveTo(12,23);this.moving.quadTo(31,14,50,25);
+            this.moving.quadTo(69,14,88,23);this.moving.lineTo(90,79);
+            this.moving.quadTo(70,71,50,82);this.moving.quadTo(30,71,10,79);this.moving.close();face(canvas,RED,3);
+            this.moving.reset();this.moving.moveTo(16,20);this.moving.quadTo(33,15,50,27);
+            this.moving.quadTo(67,15,84,20);this.moving.lineTo(84,73);
+            this.moving.quadTo(67,67,50,78);this.moving.quadTo(33,67,16,73);this.moving.close();face(canvas,WHITE,2);
+            line(canvas,50,27,50,78,INK,1.5f);
+            for(int pageLine=0;pageLine<5;pageLine++) {float y=31+pageLine*8;line(canvas,22,y,42,y+3,0xff8d968e,1.2f);line(canvas,58,y+3,78,y,0xff8d968e,1.2f);}
+        } else if (str2.equals("GAME_OPTIONS")) {
+            canvas.rotate(fPow*4,50,50);
+            line(canvas,29,76,73,28,INK,12);
+            line(canvas,29,76,73,28,WHITE,7);
+            oval(canvas,22,70,35,83,BLUE,2);
+            this.moving.reset();this.moving.moveTo(64,31);this.moving.lineTo(62,17);
+            this.moving.lineTo(70,24);this.moving.lineTo(80,17);this.moving.lineTo(82,29);
+            this.moving.lineTo(72,38);this.moving.close();face(canvas,WHITE,2.5f);
+            line(canvas,28,24,75,74,INK,11);line(canvas,28,24,75,74,WHITE,5);
+            line(canvas,60,61,78,80,RED,10);line(canvas,63,62,79,79,RED,6);
+        } else if (str2.equals("BAG")) {
             drawBag(canvas, fPow);
         } else if (str2.equals("POKEMON")) {
             drawBall(canvas, ((float) Math.sin(d2)) * 10.0f * UiMotion.amount());
@@ -101,13 +125,9 @@ public final class AnimeIcons {
             round(canvas, 29.0f, 23.0f, 56.0f, 78.0f, 2.0f, -13282701, 2.0f);
             canvas.translate(fPow * 5.0f, 0.0f);
             this.moving.reset();
-            this.moving.moveTo(46.0f, 43.0f);
-            this.moving.lineTo(69.0f, 43.0f);
-            this.moving.lineTo(69.0f, 30.0f);
-            this.moving.lineTo(89.0f, 50.0f);
-            this.moving.lineTo(69.0f, 70.0f);
-            this.moving.lineTo(69.0f, 57.0f);
-            this.moving.lineTo(46.0f, 57.0f);
+            this.moving.moveTo(45,41);this.moving.lineTo(45,29);this.moving.lineTo(23,49);
+            this.moving.lineTo(45,69);this.moving.lineTo(45,57);
+            this.moving.quadTo(70,56,74,76);this.moving.quadTo(92,43,45,41);
             this.moving.close();
             face(canvas, -30348, 3.0f);
         } else if (str2.equals("WAKE")) {
@@ -196,6 +216,24 @@ public final class AnimeIcons {
     private void tint(int i) {
         this.paint.setColor(i);
         this.paint.setAlpha((Color.alpha(i) * this.opacity) / 255);
+    }
+
+    private void drawDex(Canvas c,float motion) {
+        c.rotate(-9-motion*3,50,52);
+        round(c,8,13,49,88,4,RED,2.7f);round(c,51,13,92,88,4,RED,2.7f);
+        round(c,46,18,54,84,2,0xffbd382c,1.8f);
+        oval(c,12,16,27,31,WHITE,1.8f);oval(c,15,19,24,28,BLUE,1.4f);
+        oval(c,17,20,20,23,WHITE,0);
+        for(int i=0;i<3;i++)oval(c,30+i*5,18,33+i*5,21,i==0?RED:i==1?GOLD:TEAL,.8f);
+        round(c,14,35,43,69,2,WHITE,1.6f);round(c,18,39,39,63,1,0xff243c49,1.3f);
+        line(c,21,42,34,42,0xff7badae,1.5f);
+        line(c,25,75,25,83,INK,3);line(c,21,79,29,79,INK,3);
+        oval(c,34,75,38,79,BLUE,1);oval(c,39,80,43,84,GOLD,1);
+        round(c,59,19,85,40,1,INK,1.8f);round(c,62,22,82,37,1,0xff324751,0);
+        round(c,58,46,86,64,1,0xff164f72,1.5f);
+        for(int row=0;row<2;row++)for(int col=0;col<4;col++)round(c,60+col*6,48+row*7,65+col*6,54+row*7,1,BLUE,.7f);
+        round(c,59,70,66,76,1,WHITE,1);round(c,69,70,76,76,1,WHITE,1);
+        oval(c,80,70,86,76,GOLD,1);line(c,60,81,85,81,INK,3);
     }
 
     private void face(Canvas canvas, int i, float f) {

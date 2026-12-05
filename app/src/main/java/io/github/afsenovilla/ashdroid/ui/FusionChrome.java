@@ -20,12 +20,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class FusionChrome {
-    public static final int EDGE = -4271116;
+    public static final int EDGE = KantoTheme.MUTED;
     public static final int GOLD = -12168;
-    public static final int INK = -1181953;
-    public static final int MINT = -10030374;
-    public static final int RED = -40578;
+    public static final int INK = KantoTheme.INK;
+    public static final int MINT = KantoTheme.BLUE;
+    public static final int RED = KantoTheme.RED;
     private final Paint p = new Paint(1);
+    private final KantoTheme theme = new KantoTheme();
     private final Path path = new Path();
     private final Path segment = new Path();
     private final PathMeasure measure = new PathMeasure();
@@ -85,57 +86,7 @@ public final class FusionChrome {
     }
 
     public void panel(Canvas canvas, RectF rectF, boolean z, boolean z2, boolean z3, int i, long j) {
-        LinearGradient linearGradientVivid;
-        canvas.save();
-        canvas.translate(0.0f, z3 ? 1.0f : 4.0f);
-        shape(rectF, 0.0f);
-        fill(canvas, -15719604);
-        canvas.restore();
-        shape(rectF, 0.0f);
-        fill(canvas, -15719604);
-        stroke(canvas, -15719604, 3.4f);
-        this.rect.set(rectF);
-        this.rect.inset(2.2f, 2.2f);
-        if (z3) {
-            this.rect.offset(0.0f, 1.8f);
-        }
-        shape(this.rect, 0.0f);
-        RectF rectF2 = this.rect;
-        if (z2) {
-            linearGradientVivid = i == -10030374 ? this.face : vivid(i);
-        } else {
-            linearGradientVivid = this.muted;
-        }
-        shader(canvas, rectF2, linearGradientVivid);
-        if (z2) {
-            this.p.setColor((16777215 & i) | 570425344);
-            canvas.drawPath(this.path, this.p);
-        }
-        stroke(canvas, z2 ? -2692097 : -10981221, 1.1f);
-        canvas.save();
-        canvas.clipPath(this.path);
-        this.p.setColor(z2 ? 687865855 : 150994943);
-        canvas.drawOval(rectF.left - 8.0f, rectF.top - (rectF.height() * 0.45f), rectF.right + 8.0f, (rectF.height() * 0.45f) + rectF.top, this.p);
-        canvas.restore();
-        if (z && z2) {
-            shape(rectF, 0.0f);
-            stroke(canvas, i, 2.4f);
-            this.p.setColor(-459777);
-            canvas.drawCircle(rectF.left + 8.0f, rectF.top + 8.0f, 2.0f, this.p);
-            if (UiMotion.enabled()) {
-                shape(rectF, 0.0f);
-                this.measure.setPath(this.path, true);
-                float length = this.measure.getLength();
-                float f = ((j % 2400) / 2400.0f) * length;
-                this.segment.reset();
-                this.measure.getSegment(f, Math.min(length, (0.16f * length) + f), this.segment, true);
-                this.p.setColor(-198962);
-                this.p.setStyle(Paint.Style.STROKE);
-                this.p.setStrokeWidth(2.0f);
-                canvas.drawPath(this.segment, this.p);
-                this.p.setStyle(Paint.Style.FILL);
-            }
-        }
+        theme.panel(canvas,rectF,i,z,z2,z3);
     }
 
     private LinearGradient vivid(int i) {
@@ -299,110 +250,11 @@ public final class FusionChrome {
     }
 
     public void battlePanel(Canvas canvas, RectF rectF, int i, boolean z, boolean z2, boolean z3, String str, long j) {
-        char c;
-        canvas.save();
-        canvas.translate(0.0f, 3.0f);
-        battleShape(rectF, str);
-        fill(canvas, -1442707178);
-        canvas.restore();
-        battleShape(rectF, str);
-        fill(canvas, -16182492);
-        stroke(canvas, -15719604, 3.4f);
-        this.rect.set(rectF);
-        this.rect.inset(3.0f, 3.0f);
-        if (z3) {
-            this.rect.top += 1.5f;
-        }
-        battleShape(this.rect, str);
-        if (str.equals("FIGHT")) {
-            c = 0;
-        } else if (str.equals("BAG")) {
-            c = 1;
-        } else {
-            c = str.equals("POKEMON") ? (char) 2 : (char) 3;
-        }
-        shader(canvas, this.rect, z2 ? this.battleFaces[c] : this.muted);
-        stroke(canvas, z2 ? -463395 : -10981221, 1.2f);
-        canvas.save();
-        canvas.clipPath(this.path);
-        float fSin = UiMotion.enabled() ? ((float) Math.sin(j / 2100.0d)) * 4.0f * UiMotion.amount() : 0.0f;
-        this.p.setColor(z2 ? 603979775 : 184549375);
-        this.path.reset();
-        this.path.moveTo(rectF.left - 20.0f, rectF.bottom);
-        this.path.lineTo((rectF.right - 18.0f) + fSin, rectF.top);
-        this.path.lineTo(rectF.right + 10.0f, rectF.top);
-        this.path.lineTo(rectF.left + 8.0f + fSin, rectF.bottom);
-        this.path.close();
-        canvas.drawPath(this.path, this.p);
-        this.p.setColor(z2 ? 855638015 : 310352312);
-        this.p.setStyle(Paint.Style.STROKE);
-        this.p.setStrokeWidth(1.0f);
-        canvas.drawCircle(rectF.right - 8.0f, rectF.top + 8.0f, Math.min(rectF.width(), rectF.height()) * 0.72f, this.p);
-        this.p.setStyle(Paint.Style.FILL);
-        canvas.restore();
-        if (z && z2) {
-            battleShape(rectF, str);
-            stroke(canvas, -851976, 0.9f);
-            if (UiMotion.enabled()) {
-                this.measure.setPath(this.path, true);
-                float length = this.measure.getLength();
-                float f = ((j % 2200) / 2200.0f) * length;
-                this.segment.reset();
-                float f2 = (0.2f * length) + f;
-                this.measure.getSegment(f, Math.min(length, f2), this.segment, true);
-                if (f2 > length) {
-                    this.measure.getSegment(0.0f, f2 - length, this.segment, true);
-                }
-                this.p.setColor(-1);
-                this.p.setStyle(Paint.Style.STROKE);
-                this.p.setStrokeWidth(2.2f);
-                canvas.drawPath(this.segment, this.p);
-                this.p.setStyle(Paint.Style.FILL);
-            }
-        }
+        theme.panel(canvas,rectF,KantoMenu.color(str),z,z2,z3);
     }
 
     public void background(Canvas canvas, float f, float f2, long j) {
-        float f3 = 0.0f;
-        this.rect.set(0.0f, 0.0f, f, f2);
-        shape(this.rect, 0.0f);
-        shader(canvas, this.rect, this.space);
-        float fSin = UiMotion.enabled() ? ((float) Math.sin(j / 5000.0d)) * 8.0f * UiMotion.amount() : 0.0f;
-        float f4 = 0.75f * f;
-        this.matrix.setScale(f4, f4);
-        this.matrix.postTranslate(f4 + fSin, 0.23f * f2);
-        this.glow.setLocalMatrix(this.matrix);
-        this.p.setColor(-1);
-        this.p.setShader(this.glow);
-        canvas.drawRect(0.0f, 0.0f, f, f2, this.p);
-        this.p.setShader(null);
-        this.p.setStyle(Paint.Style.STROKE);
-        this.p.setStrokeWidth(2.2f);
-        this.p.setColor(811326447);
-        float f5 = 0.8f * f;
-        float f6 = 0.47f * f2;
-        canvas.drawCircle(f5, f6, (Math.min(f, f2) * 0.6f) + fSin, this.p);
-        this.p.setStrokeWidth(1.0f);
-        this.p.setColor(620756991);
-        canvas.drawCircle(f5, f6, (Math.min(f, f2) * 0.51f) - fSin, this.p);
-        this.p.setStyle(Paint.Style.FILL);
-        int i = 0;
-        while (i < 18) {
-            float fMax = ((i * 67) + 31) % Math.max(1.0f, f);
-            float fMax2 = ((i * 41) + 53) % Math.max(1.0f, f2);
-            float fSin2 = UiMotion.enabled() ? ((float) Math.sin((j / 2100.0d) + ((double) i))) * 2.0f * UiMotion.amount() : f3;
-            int i2 = i % 3;
-            this.p.setColor(i2 == 0 ? 1090515632 : 559212525);
-            if (i2 == 0) {
-                float f7 = fMax2 + fSin2;
-                canvas.drawRoundRect(fMax - 3.0f, f7 - 0.7f, fMax + 3.0f, f7 + 0.7f, 1.0f, 1.0f, this.p);
-                canvas.drawRoundRect(fMax - 0.7f, f7 - 3.0f, fMax + 0.7f, f7 + 3.0f, 1.0f, 1.0f, this.p);
-            } else {
-                canvas.drawCircle(fMax, fMax2 + fSin2, 1.2f, this.p);
-            }
-            i++;
-            f3 = 0.0f;
-        }
+        theme.background(canvas,f,f2);
     }
     public void crest(Canvas c,String id,float x,float y,float size,int color) {
         c.save();c.translate(x,y);c.scale(size/50,size/50);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.4f);p.setStrokeCap(Paint.Cap.ROUND);
