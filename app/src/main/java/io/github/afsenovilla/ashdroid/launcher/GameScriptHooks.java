@@ -12,6 +12,8 @@ public final class GameScriptHooks {
   }
   public static String textWindows(String source)throws IOException {
     source=once(source,"  def __setWindowskin(skin)\n","  def __setWindowskin(skin)\n    skin=PFDReadability0313.skin_for(self,skin) if defined?(PFDReadability0313)\n");
+    source=once(source,"    self.windowskin=skin\n  end\n\n  def __resolveSystemFrame",
+        "    self.windowskin=skin\n    PFDReadability0313.assigned(self) if defined?(PFDReadability0313)\n  end\n\n  def __resolveSystemFrame");
     return once(source,"    @customskin.dispose if @customskin\n    super\n  end\nend",
         "    @customskin.dispose if @customskin\n    super\n  ensure\n    PFDReadability0313.release(self) if defined?(PFDReadability0313)\n  end\nend");
   }

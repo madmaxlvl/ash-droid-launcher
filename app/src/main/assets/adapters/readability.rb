@@ -30,13 +30,19 @@ module PFDReadability0313
     copy.fill_rect(64,96,8,8,Color.new(*INK)) if skin.width==128 && skin.height==128
     old=window.instance_variable_get(:@pfd_readable_skin)
     window.instance_variable_set(:@pfd_readable_skin,copy)
-    old.dispose if old && !old.disposed?
+    window.instance_variable_set(:@pfd_previous_skin,old)
     copy
   rescue StandardError
     copy.dispose if copy && !copy.disposed?
     skin
   end
+  def self.assigned(window)
+    old=window.instance_variable_get(:@pfd_previous_skin)
+    old.dispose if old && !old.disposed?
+    window.instance_variable_set(:@pfd_previous_skin,nil)
+  end
   def self.release(window)
+    assigned(window)
     skin=window.instance_variable_get(:@pfd_readable_skin)
     skin.dispose if skin && !skin.disposed?
     window.instance_variable_set(:@pfd_readable_skin,nil)

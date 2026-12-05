@@ -50,6 +50,14 @@ class ReadabilityCommands < Window_CommandPokemon
   attr_accessor :windowskin,:skinformat,:contents
   def refresh;@refreshed=true;end
 end
+[ReadabilityDialog,ReadabilityCommands].each do |klass|
+  klass.class_eval do
+    def windowskin=(value)
+      raise 'Old skin was disposed before native size/trim comparison' if @windowskin && @windowskin.disposed?
+      @windowskin=value
+    end
+  end
+end
 checks=0
 assert=lambda{|condition,message|raise message unless condition;checks+=1}
 rgb=lambda{|color|[color.red,color.green,color.blue]}
