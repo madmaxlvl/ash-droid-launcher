@@ -2,17 +2,18 @@
 
 Android ARM64 player for Pokémon Infinite Fusion Kanto and Hoenn, built around mkxp-z and the AYN Thor's two displays.
 
-**0.3.14 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.3.13.md). A source snapshot is not a claim that a matching public release has been published.
+**0.3.15 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.3.15.md). A source snapshot is not a claim that a matching public release has been published.
 
 The game runs on one display; game-aware touch menus run on the other. On a single display the game uses its native interface. Games and ROMs are not bundled. This is a public testing release: automated verification does not establish physical Thor gameplay stability.
 
-## What's in 0.3.14
+## What's in 0.3.15
 
-- Circular main menu with Pokémon in the center and eight fixed curved options around it.
-- Circular battle menu with Fight centered, Info above, Run below, Bag left and Pokémon right.
-- Curved drawing/touch paths, inscribed content areas, separate clipped artwork and labels, and the existing Pokémon lettering and Kanto colors.
-- Retain 0.3.13's header-free secondary pages and native game text contrast/lifetime repairs, plus the synchronized keyboard, Quest Log and bottom-screen Pokédex controls.
-- [0.3.14 behavior and Thor checks](docs/DS-0.3.14.md).
+- Richer circular buttons with saturated enamel shading, inset label bands, layered rims and a red/cream Poké Ball theme.
+- Moving rim lights and an opening light sweep, soft selection glows, compressed press artwork and bounded touch ripples. Button positions and touch paths remain fixed.
+- Distinct illustrated actions: a closed Poké Ball's two wobbles and rest, sword impact glints, two sneaker strides, a swaying bag, Pokédex glints, save bobs and Quest Log sparkles.
+- Dynamic, Reduced and Still settings apply to the effects, alongside Android's animator setting. Animation stops when the menu is hidden or detached.
+- Retain the header-free secondary pages, native text contrast fixes, synchronized keyboard, Quest Log and bottom-screen Pokédex controls.
+- [0.3.15 behavior and Thor checks](docs/DS-0.3.15.md).
 
 ## Included interface features
 
@@ -29,7 +30,7 @@ See [controls, compatibility and hardware checks](docs/DS-0.3.9.md).
 
 ## Installation
 
-Install the signed release APK over the standard-package 0.2.4–0.3.13 builds. Version 0.3.14 uses Android version code **27**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
+Install the signed release APK over the standard-package 0.2.4–0.3.14 builds. Version 0.3.15 uses Android version code **28**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
 
 Launch the existing extracted game folder. Kanto and Hoenn have separate installation slots. For an existing microSD installation, choose the complete extracted folder containing `Game.ini`, `Data`, `Graphics` and `Audio`. Export saves before uninstalling the Android application itself; removing the Android app can erase its private data. For old 0.2.3 installs, read the [signing migration notes](docs/RECOVERY-0.2.4.md).
 
