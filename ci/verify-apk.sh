@@ -36,7 +36,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'@PFD030_STATS' in z.read('assets/adapters/battle.rb'), 'Missing live battle information'
     dex = b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
     assert b'FusionChrome' in dex and b'MenuNavigation' in dex, 'Missing dynamic UI/navigation'
-    assert b'TouchPrefs' in dex and b'APP OPTIONS' in dex and b'BACK TO INFO' in dex, 'Missing Game Menu or enemy pages'
+    assert b'TouchPrefs' in dex and b'APP OPTIONS' in dex and b'Back to Info' in dex, 'Missing App Options or INFO navigation'
+    assert all(name in dex for name in [b'KantoMenu',b'KantoTheme',b'KantoArt',b'GameFontRepair',b'PFD_SCENE_0313']), 'Missing current card/theme/readability installer'
+    assert b'InfinityMenu' not in dex, 'Retired infinity layout remains in the APK'
+    for name in ['pokedex','quests','readability']:
+        assert 'assets/adapters/'+name+'.rb' in z.namelist(), 'Missing native '+name+' adapter'
+    assert b'PFDReadability0313' in z.read('assets/adapters/readability.rb') and b'skin_for' in z.read('assets/adapters/readability.rb')
+    assert 'assets/ui/kanto-icons.png' in z.namelist(), 'Missing illustrated menu atlas'
     assert 'assets/adapters/trainer.rb' in z.namelist() and 'assets/adapters/save_exit.rb' in z.namelist()
     assert 'assets/fonts/PokemonSolid.ttf' in z.namelist() and 'assets/fonts/PokemonHollow.ttf' in z.namelist()
     assert all(name.encode() in dex for name in ['RingSegment','AnimeIcons','GameRemoval','GameUpdates','LaunchProgress']), 'Missing 0.3.9 interfaces'
