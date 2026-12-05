@@ -28,7 +28,7 @@ public final class DsMenuState {
             return null;
         }
         try {
-            if (Math.abs(j - Long.parseLong(strArr[4])) > 3000 || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "prompt", "settings", "battle", "moves", "targets", "battle_wait", "companion", "trainer").contains(strArr[2])) {
+            if (Math.abs(j - Long.parseLong(strArr[4])) > 3000 || !Arrays.asList("idle", "field", "menu", "name", "party", "bag", "choices", "prompt", "settings", "battle", "moves", "targets", "battle_wait", "companion", "trainer", "pokedex", "dex-entry", "quests").contains(strArr[2])) {
                 return null;
             }
             return new DsMenuState(strArr[2], strArr[3], (String[]) Arrays.copyOfRange(strArr, 5, strArr.length));

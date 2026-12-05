@@ -19,6 +19,9 @@ import android.view.View;
 import io.github.afsenovilla.ashdroid.ui.AnimeIcons;
 import io.github.afsenovilla.ashdroid.ui.BattleSymbols;
 import io.github.afsenovilla.ashdroid.ui.FusionChrome;
+import io.github.afsenovilla.ashdroid.ui.KantoMenu;
+import io.github.afsenovilla.ashdroid.ui.KantoTheme;
+import io.github.afsenovilla.ashdroid.ui.KantoArt;
 import io.github.afsenovilla.ashdroid.ui.PokemonTypography;
 import io.github.afsenovilla.ashdroid.ui.RingSegment;
 import io.github.afsenovilla.ashdroid.ui.TouchPrefs;
@@ -33,10 +36,10 @@ import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 
 public final class DsMenuView extends View {
-    private static final int BLUE = -10030374;
-    private static final int EDGE = -4271116;
-    private static final int INK = -1181953;
-    private static final int RED = -40578;
+    private static final int BLUE = KantoTheme.BLUE;
+    private static final int EDGE = KantoTheme.MUTED;
+    private static final int INK = KantoTheme.INK;
+    private static final int RED = KantoTheme.RED;
     private int allyPage;
     private boolean ambientScheduled;
     private final Runnable ambientTick;
@@ -49,6 +52,9 @@ public final class DsMenuView extends View {
     private String diagnostic;
     private String edition;
     private boolean exitConfirm;
+    private boolean titleConfirm;
+    private long lastSavedAt;
+    private final KantoMenu cards;
     private int extraPage;
     private int fitMode;
     private final Typeface font;
@@ -100,6 +106,9 @@ public final class DsMenuView extends View {
     private int toolsPage;
     private boolean upper;
     private int volume;
+    private float swipeStartX,swipeStartY;
+    private boolean listTouch,swiping;
+    private String swipeContext="";
 
     public interface Listener {
         void command(String str, String str2);
@@ -201,10 +210,12 @@ public final class DsMenuView extends View {
         final boolean circular;
         final boolean enabled;
         final float focusX;
-        final float focusY;
+        float focusY;
+        float offsetY;
         final String op;
         final RectF r;
         final RingSegment segment;
+        final KantoMenu.Segment cardSegment;
 
         Hit(RectF rectF, String str, String str2, boolean z) {
             this(rectF, str, str2, z, false);
@@ -212,6 +223,7 @@ public final class DsMenuView extends View {
 
         Hit(RectF rectF, String str, String str2, boolean z, boolean z2) {
             this.segment = null;
+            this.cardSegment = null;
             this.focusX = rectF.centerX();
             this.focusY = rectF.centerY();
             this.circular = z2;
@@ -223,6 +235,7 @@ public final class DsMenuView extends View {
 
         Hit(RingSegment ringSegment, String str, String str2, boolean z) {
             this.segment = ringSegment;
+            this.cardSegment = null;
             this.r = new RectF(ringSegment.bounds);
             this.op = str;
             this.arg = str2;
@@ -232,10 +245,17 @@ public final class DsMenuView extends View {
             this.focusY = ringSegment.focusY;
         }
 
+        Hit(KantoMenu.Segment shape, String operation, String argument, boolean enabled) {
+            segment = null; cardSegment = shape; circular = false;
+            r = new RectF(shape.bounds); focusX = shape.focusX; focusY = shape.focusY;
+            op = operation; arg = argument; this.enabled = enabled;
+        }
+
         boolean contains(float f, float f2) {
+            if (cardSegment != null) return cardSegment.contains(f, f2-offsetY);
             RingSegment ringSegment = this.segment;
             if (ringSegment != null) {
-                return ringSegment.contains(f, f2);
+                return ringSegment.contains(f, f2-offsetY);
             }
             if (!this.r.contains(f, f2)) {
                 return false;
@@ -255,6 +275,8 @@ public final class DsMenuView extends View {
         this.nativePageFocus = "";
         this.moveTints = new LinkedHashMap();
         this.chrome = new FusionChrome();
+        this.cards = new KantoMenu(context);
+        KantoArt.load(context);
         this.glyphs = new BattleSymbols();
         this.lastBattle = new BattleDetails(new String[0], 0);
         this.loadStage = "Starting the game runtime";
@@ -276,7 +298,7 @@ public final class DsMenuView extends View {
         this.p = new Paint();
         this.gradientMatrix = new Matrix();
         this.selectionArrow = new Path();
-        this.commandTints = new LinearGradient[]{new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, new int[]{-7917497, -11918523}, (float[]) null, Shader.TileMode.CLAMP), new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, new int[]{-9479902, -12765652}, (float[]) null, Shader.TileMode.CLAMP), new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, new int[]{-13473975, -14664894}, (float[]) null, Shader.TileMode.CLAMP), new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, new int[]{-14132618, -14535089}, (float[]) null, Shader.TileMode.CLAMP)};
+        this.commandTints = new LinearGradient[]{new LinearGradient(0,0,0,1,0xffffe1b8,0xfff7c975,Shader.TileMode.CLAMP),new LinearGradient(0,0,0,1,0xffe9f4db,0xffbddb99,Shader.TileMode.CLAMP),new LinearGradient(0,0,0,1,0xffe4eefb,0xffa9c6ed,Shader.TileMode.CLAMP),new LinearGradient(0,0,0,1,0xffffe5dd,0xffeaa99b,Shader.TileMode.CLAMP)};
         this.rippleBounds = new RectF();
         this.rippleStart = -1000L;
         this.sceneStart = -1000L;
@@ -343,6 +365,10 @@ public final class DsMenuView extends View {
     }
 
     public void update(DsMenuState dsMenuState) {
+        for (String field : dsMenuState.fields) if (field.startsWith("LAST_SAVE|")) {
+            try { lastSavedAt = Long.parseLong(field.substring(10)) * 1000L; }
+            catch (NumberFormatException ignored) { }
+        }
         if(dsMenuState.mode.equals("menu"))this.nativeMenuOpen=true;
         if (dsMenuState.mode.equals("field") && !this.state.context.equals(dsMenuState.context)) {
             this.nativeMenuOpen = false;
@@ -353,6 +379,7 @@ public final class DsMenuView extends View {
             this.infoTab = 0;
             this.moveDetail = -1;
             this.exitConfirm = false;
+            this.titleConfirm = false;
             this.guide = false;
             this.moreOpen = false;
             this.gameMenu = false;
@@ -419,7 +446,7 @@ public final class DsMenuView extends View {
     private void text(Canvas canvas, String str, float f, float f2, float f3, int i, boolean z) {
         this.p.setTypeface(this.font);
         this.p.setTextSize(f3);
-        this.p.setColor(i);
+        this.p.setColor(KantoTheme.text(i));
         this.p.setAntiAlias(true);
         this.p.setTextAlign(z ? Paint.Align.CENTER : Paint.Align.LEFT);
         canvas.drawText(str, f, f2, this.p);
@@ -473,7 +500,6 @@ public final class DsMenuView extends View {
             if (f2 < 0.0f || f2 >= 1.0f) {
                 return;
             }
-            rect(canvas, new RectF(15.0f, 35.0f, (((getWidth() / this.scale) - 30.0f) * f2) + 15.0f, 36.0f), -14108471, 1.0f);
             postInvalidateOnAnimation();
         }
     }
@@ -486,7 +512,7 @@ public final class DsMenuView extends View {
         int i3 = this.pressed;
         if (i3 >= 0 || (i3 = this.hover) >= 0) {
             i2 = i3;
-        } else if (((this.gameMenu || this.moreOpen || this.infoOpen || ((this.nativeMenuOpen && this.state.mode.equals("menu")) || this.state.mode.equals("companion") || radialBattle())) && this.localController) || (naming() && this.keyboardController)) {
+        } else if (((this.gameMenu || this.titleConfirm || this.moreOpen || this.infoOpen || ((this.nativeMenuOpen && this.state.mode.equals("menu")) || this.state.mode.equals("companion") || radialBattle())) && this.localController) || (naming() && this.keyboardController)) {
             i2 = this.keyFocus;
         }
         return i == i2;
@@ -529,129 +555,14 @@ public final class DsMenuView extends View {
         canvas.drawCircle(f, f2, 0.18f * f3, this.p);
     }
 
-    private void icon(Canvas canvas, String str, float f, float f2, float f3, boolean z) {
-        if (AnimeIcons.contains(str)) {
-            if (!str.equals("FIGHT") && !str.equals("BAG")) {
-                str.equals("POKEMON");
-            }
-            this.chrome.icon(canvas, str, f, f2, f3, z);
-            return;
-        }
-        Listener listener = this.listener;
-        Bitmap bitmapIcon = listener == null ? null : listener.icon(str);
-        this.p.setAlpha(z ? 255 : 140);
-        this.p.setFilterBitmap(false);
-        if (bitmapIcon != null && !bitmapIcon.isRecycled()) {
-            float f4 = f3 / 2.0f;
-            canvas.drawBitmap(bitmapIcon, new Rect(0, 0, bitmapIcon.getWidth() >= bitmapIcon.getHeight() * 2 ? bitmapIcon.getHeight() : bitmapIcon.getWidth(), bitmapIcon.getHeight()), new RectF(f - f4, f2 - f4, f + f4, f4 + f2), this.p);
-        } else {
-            this.p.setAlpha(255);
-            int i = z ? -10030374 : -4271116;
-            if (str.equals("FIGHT")) {
-                this.p.setColor(-40578);
-                Path path = new Path();
-                float f5 = 0.42f * f3;
-                path.moveTo(f - f5, (f3 * 0.3f) + f2);
-                path.lineTo((0.25f * f3) + f, f2 - f5);
-                path.lineTo((0.05f * f3) + f, (0.03f * f3) + f2);
-                path.lineTo(f5 + f, f2 - (f3 * 0.2f));
-                path.lineTo(f - (f3 * 0.12f), (f3 * 0.43f) + f2);
-                path.close();
-                canvas.drawPath(path, this.p);
-            } else if (str.equals("RUN")) {
-                this.p.setColor(-10030374);
-                Path path2 = new Path();
-                float f6 = f - (f3 * 0.4f);
-                float f7 = f3 * 0.13f;
-                float f8 = f2 - f7;
-                path2.moveTo(f6, f8);
-                float f9 = (f3 * 0.1f) + f;
-                path2.lineTo(f9, f8);
-                float f10 = 0.38f * f3;
-                path2.lineTo(f9, f2 - f10);
-                path2.lineTo(f + (f3 * 0.43f), f2);
-                path2.lineTo(f9, f2 + f10);
-                float f11 = f2 + f7;
-                path2.lineTo(f9, f11);
-                path2.lineTo(f6, f11);
-                path2.close();
-                canvas.drawPath(path2, this.p);
-            } else if (str.equals("POKEMON")) {
-                ball(canvas, f, f2, f3 * 0.4f);
-            } else if (str.equals("BAG")) {
-                float f12 = f3 * 0.3f;
-                float f13 = f - f12;
-                float f14 = f2 - (0.22f * f3);
-                float f15 = f + f12;
-                float f16 = f3 * 0.4f;
-                rect(canvas, new RectF(f13, f14, f15, f2 + f16), -4486315, 3.0f);
-                float f17 = 0.19f * f3;
-                rect(canvas, new RectF(f - f17, f2 - f16, f17 + f, f2 - (f3 * 0.1f)), i, 2.0f);
-                float f18 = 0.11f * f3;
-                rect(canvas, new RectF(f - f18, f2 - f12, f18 + f, f2 - (0.16f * f3)), -1117449, 1.0f);
-                rect(canvas, new RectF(f13, f14, f15, (0.02f * f3) + f2), -2973333, 3.0f);
-                float f19 = 0.18f * f3;
-                rect(canvas, new RectF(f - f19, (0.12f * f3) + f2, f19 + f, (0.32f * f3) + f2), -6590912, 2.0f);
-                float f20 = 0.035f * f3;
-                rect(canvas, new RectF(f - f20, f2 - (f3 * 0.13f), f20 + f, (0.07f * f3) + f2), -8023, 1.0f);
-            } else if (str.equals("POKEDEX")) {
-                float f21 = f3 * 0.3f;
-                float f22 = f3 * 0.4f;
-                rect(canvas, new RectF(f - f21, f2 - f22, f + f21, f22 + f2), -40578, 3.0f);
-                float f23 = 0.18f * f3;
-                float f24 = f - f23;
-                float f25 = f3 * 0.13f;
-                rect(canvas, new RectF(f24, f2 - (f3 * 0.2f), f23 + f, f2 + f25), -3546895, 1.0f);
-                rect(canvas, new RectF(f24, (0.22f * f3) + f2, (0.04f * f3) + f, (0.26f * f3) + f2), -6081206, 1.0f);
-                this.p.setColor(-590593);
-                float f26 = f - f25;
-                float f27 = f2 - f21;
-                canvas.drawCircle(f26, f27, 0.055f * f3, this.p);
-                this.p.setColor(-11354658);
-                canvas.drawCircle(f26, f27, 0.032f * f3, this.p);
-            } else if (str.equals("SAVE")) {
-                float f28 = 0.34f * f3;
-                float f29 = 0.38f * f3;
-                rect(canvas, new RectF(f - f28, f2 - f29, f + f28, f29 + f2), i, 2.0f);
-                float f30 = f3 * 0.2f;
-                rect(canvas, new RectF(f - f30, f2 - (0.35f * f3), f30 + f, f2 - (0.06f * f3)), -1, 0.0f);
-                float f31 = f3 * 0.22f;
-                rect(canvas, new RectF(f - f31, (f3 * 0.08f) + f2, f31 + f, f28 + f2), -4206106, 0.0f);
-            } else if (str.equals("PLAYER")) {
-                float f32 = f3 * 0.43f;
-                float f33 = f3 * 0.3f;
-                rect(canvas, new RectF(f - f32, f2 - f33, f32 + f, f33 + f2), i, 3.0f);
-                this.p.setColor(-1);
-                canvas.drawCircle(f - (f3 * 0.2f), f2 - (0.03f * f3), f3 * 0.13f, this.p);
-                for (int i2 = 0; i2 < 3; i2++) {
-                    float f34 = i2 * 5;
-                    rect(canvas, new RectF(f, (f2 - (0.15f * f3)) + f34, (0.32f * f3) + f, (f2 - (f3 * 0.1f)) + f34), -1, 0.0f);
-                }
-            } else if (str.equals("POKENAV")) {
-                float f35 = f3 * 0.3f;
-                float f36 = f3 * 0.4f;
-                rect(canvas, new RectF(f - f35, f2 - f36, f35 + f, f36 + f2), i, 4.0f);
-                float f37 = f3 * 0.2f;
-                rect(canvas, new RectF(f - f37, f2 - (f3 * 0.26f), f37 + f, (0.12f * f3) + f2), -3678279, 1.0f);
-            } else if (str.equals("OPTIONS")) {
-                for (int i3 = 0; i3 < 3; i3++) {
-                    float f38 = 0.35f * f3;
-                    float f39 = i3 * f3 * 0.24f;
-                    rect(canvas, new RectF(f - f38, (f2 - (0.25f * f3)) + f39, f38 + f, (f2 - (0.19f * f3)) + f39), i, 0.0f);
-                    int i4 = i3 % 2;
-                    rect(canvas, new RectF((i4 == 0 ? (-f3) * 0.2f : f3 * 0.1f) + f, (f2 - (f3 * 0.3f)) + f39, (i4 == 0 ? (-f3) * 0.04f : f3 * 0.26f) + f, (f2 - (0.14f * f3)) + f39), -40578, 1.0f);
-                }
-            } else {
-                for (int i5 = 0; i5 < 4; i5++) {
-                    float f40 = f3 * 0.3f;
-                    float f41 = (i5 % 2) * f3 * 0.36f;
-                    float f42 = (i5 / 2) * f3 * 0.36f;
-                    float f43 = 0.05f * f3;
-                    rect(canvas, new RectF((f - f40) + f41, (f2 - f40) + f42, (f - f43) + f41, (f2 - f43) + f42), i, 2.0f);
-                }
-            }
-        }
-        this.p.setAlpha(255);
+    private void icon(Canvas canvas,String id,float x,float y,float size,boolean enabled) {
+        if(AnimeIcons.contains(id)){chrome.icon(canvas,id,x,y,size,enabled);return;}
+        Bitmap image=listener==null?null:listener.icon(id);
+        if(image!=null&&!image.isRecycled()) {
+            p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(enabled?255:140);p.setFilterBitmap(false);
+            int width=image.getWidth()>=image.getHeight()*2?image.getHeight():image.getWidth();
+            canvas.drawBitmap(image,new Rect(0,0,width,image.getHeight()),new RectF(x-size/2,y-size/2,x+size/2,y+size/2),p);p.setAlpha(255);
+        }else chrome.artwork(canvas,"MENU",x,y,size,enabled,frameTime,255);
     }
 
     @Override
@@ -660,55 +571,55 @@ public final class DsMenuView extends View {
         scale=Math.max(.01f,Math.min(getWidth()/360f,getHeight()/240f));int saved=c.save();
         try {
             c.scale(scale,scale);float w=getWidth()/scale,h=getHeight()/scale;
-            chrome.background(c,w,h,frameTime);rect(c,new RectF(8,8,w-8,h-6),1241999905,9);
-            chrome.panel(c,new RectF(6,6,w-6,35),false,true,false,BLUE,frameTime);
-            text(c,"POKÉFUSIONDS",44,20,12,INK,false);
-            text(c,edition.contains("HOENN")?"HOENN":edition.contains("KANTO")?"KANTO":"TOUCH SYSTEM",44,29,7,BLUE,false);
-            fitText(c,naming()?"NAME":state.mode.equals("field")?"FIELD":state.mode.equals("settings")?"GAME OPTIONS":state.mode.toUpperCase(java.util.Locale.ROOT),w-113,24,9,80,EDGE);
-            if(gameMenu||exitConfirm)gameMenu(c,w,h);
-            else if((loading||launching)&&!infoOpen)loadingPanel(c,w,h);
-            else if(infoOpen&&MenuNavigation.battle(state.mode))battleDetails(c,w,h);
-            else if(naming())keyboard(c,w,h);
-            else if(state.mode.equals("trainer"))trainer(c,w,h);
-            else if(state.mode.equals("party"))party(c,w,h);
-            else if(state.mode.equals("bag"))bag(c,w,h);
-            else if(state.mode.equals("choices")||state.mode.equals("prompt"))choices(c,w,h);
-            else if(state.mode.equals("settings"))settings(c,w,h);
-            else if(MenuNavigation.battle(state.mode))battle(c,w,h);
-            else if(state.mode.equals("menu"))nativeMenu(c,w,h);
-            else if(state.mode.equals("field")||state.mode.equals("menu"))home(c,w,h);
-            else {
-                ball(c,w/2,h*.32f,19);text(c,"YOUR ADVENTURE",w/2,h*.48f,17,BLUE,true);
-                String[] lines=diagnostic.split("\n");for(int i=0;i<Math.min(3,lines.length);i++)fitText(c,lines[i],w/2,h*.48f+18+i*14,10,w-45,INK);
-                button(c,new RectF(20,h-62,w-20,h-30),"CONTINUE","input","confirm",true,-1);
+            boolean menuRoot = (state.mode.equals("field") || radialBattle() || state.mode.equals("battle_wait"))
+                    && !gameMenu && !infoOpen && !exitConfirm && !loading && !launching;
+            if (menuRoot || titleConfirm) {
+                cards.background(c,w,h);
+                if (state.mode.equals("field") || titleConfirm) home(c,w,h);
+                else battleCommands(c,w,h,state.mode.equals("battle_wait") ? new String[]{"Fight","Bag","Pokémon","Run"}
+                        : Arrays.copyOfRange(state.fields,3,7),state.number(0,-1),!busy&&!state.mode.equals("battle_wait"),state.number(2,0)==1);
+                if (titleConfirm) titleDialog(c,w,h);
+                return;
             }
-            rect(c,new RectF(15,h-25,w-15,h-24),-13612184,0);
-            boolean tools=!state.mode.equals("idle")&&!naming()&&!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state));
-            if(tools&&!gameMenu&&!state.mode.equals("field"))button(c,new RectF(w-122,h-23,w-16,h-5),"APP OPTIONS","game-menu","",true,-1);
-            if(!naming()&&MenuNavigation.canBack(state)&&!gameMenu&&!infoOpen)button(c,new RectF(16,h-23,115,h-5),"BACK","back","",!busy,-1);
-            else if(!naming())text(c,loading||launching?"GAME LOADING":busy?"CONFIRMING":gameMenu?"APP SETTINGS":"TOUCH ADVENTURE",16,h-11,8,EDGE,false);
+            chrome.background(c,w,h,frameTime);
+            // Reclaim the former banner while preserving the page's bottom controls.
+            int content=c.save();c.translate(0,-28);float pageHeight=h+28;
+            if(gameMenu||exitConfirm)gameMenu(c,w,pageHeight);
+            else if((loading||launching)&&!infoOpen)loadingPanel(c,w,pageHeight);
+            else if(infoOpen&&MenuNavigation.battle(state.mode))battleDetails(c,w,pageHeight);
+            else if(naming())keyboard(c,w,pageHeight);
+            else if(state.mode.equals("pokedex")||state.mode.equals("dex-entry"))pokedex(c,w,pageHeight);
+            else if(state.mode.equals("quests"))quests(c,w,pageHeight);
+            else if(state.mode.equals("trainer"))trainer(c,w,pageHeight);
+            else if(state.mode.equals("party"))party(c,w,pageHeight);
+            else if(state.mode.equals("bag"))bag(c,w,pageHeight);
+            else if(state.mode.equals("choices")||state.mode.equals("prompt"))choices(c,w,pageHeight);
+            else if(state.mode.equals("settings"))settings(c,w,pageHeight);
+            else if(MenuNavigation.battle(state.mode))battle(c,w,pageHeight);
+            else if(state.mode.equals("menu"))nativeMenu(c,w,pageHeight);
+            else if(state.mode.equals("field")||state.mode.equals("menu"))home(c,w,pageHeight);
+            else {
+                ball(c,w/2,pageHeight*.32f,19);text(c,"YOUR ADVENTURE",w/2,pageHeight*.48f,17,BLUE,true);
+                String[] lines=diagnostic.split("\n");for(int i=0;i<Math.min(3,lines.length);i++)fitText(c,lines[i],w/2,pageHeight*.48f+18+i*14,10,w-45,INK);
+                button(c,new RectF(20,pageHeight-62,w-20,pageHeight-30),"CONTINUE","input","confirm",true,-1);
+            }
+            c.restoreToCount(content);
+            for(Hit hit:hits){hit.r.offset(0,-28);hit.focusY-=28;hit.offsetY-=28;}
             navigation(c,w,h);motion(c);
         } finally {c.restoreToCount(saved);}
     }
 
-    private void navigation(Canvas canvas, float f, float f2) {
-        String str;
-        RectF rectF = new RectF(12.0f, 10.0f, 36.0f, 31.0f);
-        boolean z = this.gameMenu;
-        if (z) {
-            str = "tools-close";
-        } else if (this.moreOpen) {
-            str = "more-close";
-        } else if (this.infoOpen) {
-            str = this.moveDetail >= 0 ? "move-list" : "local-close";
-        } else {
-            str = "back";
-        }
-        button(canvas, rectF, "‹", str, "", z || this.moreOpen || this.infoOpen || MenuNavigation.canBack(this.state), -1);
-        if (MenuNavigation.battle(this.state.mode) && !infoOpen && !gameMenu && !radialBattle() && !state.mode.equals("battle_wait")) {
-            button(canvas, new RectF(f - 99.0f, 10.0f, f - 60.0f, 31.0f), "INFO", "local-info", "", true, -1);
-        }
-        button(canvas, new RectF(f - 56.0f, 10.0f, f - 12.0f, 31.0f), "HOME", "home", "", this.infoOpen || MenuNavigation.root(this.state) || MenuNavigation.canBack(this.state), -1);
+    private void navigation(Canvas c,float w,float h) {
+        if(naming()||exitConfirm)return; // These pages own their confirmation/cancellation controls.
+        String back=gameMenu?(guide?"guide-close":"tools-close"):moreOpen?"more-close":infoOpen?(moveDetail>=0?"move-list":"local-close"):"back";
+        String label=infoOpen&&moveDetail>=0?"Back to Info":"Back";
+        boolean canBack=gameMenu||moreOpen||infoOpen||MenuNavigation.canBack(state);
+        float gap=5,margin=16,width=(w-margin*2-gap*2)/3;
+        button(c,new RectF(margin,h-25,margin+width,h-6),label,back,"",canBack&&!busy,-1);
+        boolean battleInfo=MenuNavigation.battle(state.mode)&&!infoOpen&&!gameMenu;
+        button(c,new RectF(margin+width+gap,h-25,margin+2*width+gap,h-6),battleInfo?"Info":"Home",battleInfo?"local-info":"home","",infoOpen||MenuNavigation.root(state)||MenuNavigation.canBack(state)||battleInfo,-1);
+        if(!gameMenu)button(c,new RectF(margin+2*(width+gap),h-25,w-margin,h-6),"App Options","game-menu","",!state.mode.equals("idle")&&!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state)),-1);
+        else fitText(c,"Game stays active",margin+2.5f*width+2*gap,h-12,7,width,EDGE);
     }
 
     private void wrap(Canvas canvas, String str, float f, float f2, float f3, float f4, int i, int i2) {
@@ -778,8 +689,7 @@ public final class DsMenuView extends View {
                 fitText(c,"Held item: "+known(mon.heldItem()),card.centerX(),card.bottom-9,8,card.width()-15,EDGE);
             }
         }
-        button(c,new RectF(20,h-58,rightEnd,h-32),detail?"BACK TO INFO":"BACK",detail?"move-list":"local-close","",true,-1);
-        if(state.battle.allies.isEmpty()&&state.battle.opponents.isEmpty())fitText(c,"Last battle snapshot · waiting for game update",mid,h-24,6,w-40,FusionChrome.GOLD);
+        if(state.battle.allies.isEmpty()&&state.battle.opponents.isEmpty())fitText(c,"Last battle snapshot · waiting for game update",mid,h-34,6,w-40,EDGE);
     }
 
     private void battleKey(Canvas canvas, float f, float f2) {
@@ -895,11 +805,16 @@ public final class DsMenuView extends View {
         }
         fusionChrome.panel(canvas, rectF, active(size, i2), z, this.pressed == size, i, this.frameTime);
         int iSave = canvas.save();
-        canvas.clipRect(rectF);
-        this.chrome.artwork(canvas, AnimeIcons.contains(str5) ? str6 : "MENU", rectF.centerX(), rectF.centerY(), Math.max(rectF.height() * 1.65f, Math.min(rectF.width() * 0.6f, 95.0f)), z, this.frameTime, 132);
+        float artSize=Math.min(42,rectF.height()-10);
+        RectF artBox=new RectF(rectF.left+5,rectF.centerY()-artSize/2,rectF.left+5+artSize,rectF.centerY()+artSize/2);
+        canvas.clipRect(artBox);
+        this.chrome.artwork(canvas, AnimeIcons.contains(str5) ? str6 : "MENU", artBox.centerX(), artBox.centerY(), artSize*.93f, z, this.frameTime, 255);
         canvas.restoreToCount(iSave);
-        this.labels.label(canvas, str, new RectF(rectF.left + 5.0f, rectF.top + 3.0f, rectF.right - 5.0f, str2.isEmpty() ? rectF.bottom - 3.0f : rectF.centerY() + 4.0f), rectF.height() >= 72.0f ? 14.0f : 11.0f, z, false);
-        fitText(canvas, str2, rectF.centerX(), rectF.bottom - 7.0f, 7.0f, rectF.width() - 12.0f, z ? -1181953 : -4271116);
+        RectF words=new RectF(artBox.right+5,rectF.top+3,rectF.right-5,str2.isEmpty()?rectF.bottom-3:rectF.bottom-13);
+        int textSave=canvas.save();canvas.clipRect(words);
+        this.labels.label(canvas,str,words,rectF.height()>=60?14:11,z,true);
+        canvas.restoreToCount(textSave);
+        fitText(canvas,str2,(artBox.right+5+rectF.right-5)/2,rectF.bottom-5,7,rectF.right-artBox.right-10,z?INK:EDGE);
     }
 
     private void gameMenu(Canvas canvas, float f, float f2) {
@@ -924,11 +839,11 @@ public final class DsMenuView extends View {
                 fitText(canvas, strArr[i], f3, (i * 17) + 83, i == 0 ? 14.0f : 10.0f, f - 48.0f, i == 0 ? -10030374 : -1181953);
                 i++;
             }
-            button(canvas, new RectF(23.0f, f2 - 54.0f, f - 23.0f, f2 - 30.0f), "BACK TO APP OPTIONS", "guide-close", "", true, -1);
             return;
         }
         ArrayList arrayList = new ArrayList();
         arrayList.add(new String[]{"Resume Game", "Close App Options and continue", "tools-close", "", "1"});
+        arrayList.add(new String[]{"Return to Title", "Save before returning to the game title", "title-open", "", available("RETURN_TITLE")?"1":"0"});
         arrayList.add(new String[]{"Return to Launcher", "Save before leaving, or exit without saving", "tools-exit", "", "1"});
         String[][] strArr2 = new String[12][];
         String[] strArr3 = new String[3];
@@ -1000,7 +915,6 @@ public final class DsMenuView extends View {
         float f6 = f2 - 54.0f;
         float f7 = f2 - 30.0f;
         button(canvas, new RectF(20.0f, f6, 89.0f, f7), "PREV", "tools-page", "-1", this.toolsPage > 0, -1);
-        button(canvas, new RectF(95.0f, f6, f - 95.0f, f7), "BACK", "tools-close", "", true, -1);
         button(canvas, new RectF(f - 89.0f, f6, f - 20.0f, f7), "NEXT", "tools-page", "1", this.toolsPage + 1 < size, -1);
     }
 
@@ -1122,22 +1036,44 @@ public final class DsMenuView extends View {
     }
 
     private void home(Canvas c,float w,float h) {
-        boolean nativeMenu=state.mode.equals("menu");ArrayList<String[]> commands=nativeItems(),entries=new ArrayList<>();
-        String[][] fixed={{"POKEMON","Pokémon"},{"BAG","Bag"},{"POKEDEX","Pokédex"},{"PLAYER","Trainer ID"},{"SAVE","Save"},{"OPTIONS","Game Options"},{"MENU","Game Menu"},{"APP_OPTIONS","App Options"}};
-        float bottom=h-34,area=bottom-45,cx=w/2,cy=(bottom+45)/2,ry=area/2-3,rx=Math.min(cx-22,ry*1.55f),radius=Math.min(57,area*.245f);
-        chrome.orbit(c,cx,cy,rx+3,ry+3,frameTime);
-        float[] angles={0,180,240,300,0,50.5f,90,129.5f},sweeps={0,56,56,56,56,37,34,37};
-        for(int i=0;i<fixed.length;i++) {
-            String id=fixed[i][0],op=nativeMenu?"choose":"open",value=id;boolean enabled=available(id);
-            if(nativeMenu){enabled=false;for(String[] command:commands)if(command[0].equals(id)){enabled=true;value=command[2];break;}}
-            if(i==6){op="native-menu";value="";enabled=nativeMenu||available("MENU");}
-            if(i==7){op="game-menu";value="";enabled=true;}
-            String[] entry={id,fixed[i][1],op,value,enabled?"1":"0"};entries.add(entry);if(i==0)continue;
-            int selected=nativeMenu&&op.equals("choose")&&value.equals(""+state.number(0,-1))?hits.size():-1;
-            ringButton(c,ring(cx,cy,radius+7,rx,ry,angles[i]-sweeps[i]/2,sweeps[i]),entry[1],id,op,value,enabled,selected);
+        KantoMenu.Geometry layout=cards.layout(w,h);
+        String[][] actions={{"POKEMON","Pokémon"},{"POKEDEX","Pokédex"},{"BAG","Bag"},{"APP_OPTIONS","App Options"},
+                {"MENU","Game Menu"},{"PLAYER","Trainer ID"},{"SAVE","Save"},{"OPTIONS","Game Options"},{"QUESTS","Quest Log"}};
+        // Keep the Pokémon action first for controller focus; the cards have disjoint bounds.
+        int centerIndex=hits.size();hits.add(new Hit(layout.field.get("POKEMON"),"open","POKEMON",available("POKEMON")&&!busy));
+        for(int i=1;i<actions.length;i++) {
+            String id=actions[i][0],op="open",arg=id;boolean enabled=available(id);
+            if(id.equals("APP_OPTIONS")){op="game-menu";arg="";enabled=true;}
+            if(id.equals("MENU")){op="native-menu";arg="";}
+            menuCard(c,layout.field.get(id),id,actions[i][1],op,arg,enabled,-1);
         }
-        String[] center=entries.get(0);int selected=nativeMenu&&center[3].equals(""+state.number(0,-1))?hits.size():-1;
-        orbButton(c,circle(cx,cy,radius),center[1],center[0],center[2],center[3],center[4].equals("1"),selected,menuColor(center[0]));
+        cards.button(c,layout.field.get("POKEMON"),"POKEMON","Pokémon",available("POKEMON"),active(centerIndex,-1),pressed==centerIndex,frameTime);
+        for(int i=1;i<actions.length;i++)cards.label(c,layout.field.get(actions[i][0]),actions[i][0],actions[i][1],hits.get(centerIndex+i).enabled,active(centerIndex+i,-1));
+        cards.label(c,layout.field.get("POKEMON"),"POKEMON","Pokémon",available("POKEMON"),active(centerIndex,-1));
+    }
+
+    private void menuCard(Canvas c,KantoMenu.Segment shape,String id,String label,String op,String arg,boolean enabled,int selected) {
+        int index=hits.size();hits.add(new Hit(shape,op,arg,enabled&&(!busy||op.equals("local-info"))));
+        cards.button(c,shape,id,label,enabled,active(index,selected),pressed==index,frameTime);
+    }
+
+    private void titleDialog(Canvas c,float w,float h) {
+        hits.clear();float width=Math.min(w-42,310),height=Math.min(h-36,206),left=(w-width)/2,top=(h-height)/2;
+        cards.dialog(c,new RectF(left,top,left+width,top+height));
+        labels.label(c,"Return to Title?",new RectF(left+10,top+9,left+width-10,top+34),19,true,false);
+        String last=lastSavedAt>0?"Last saved: "+android.text.format.DateUtils.getRelativeTimeSpanString(lastSavedAt,System.currentTimeMillis(),60000):"Last saved: not recorded this session";
+        fitText(c,last,w/2,top+48,9,width-22,KantoMenu.INK);
+        fitText(c,available("SAVE_EXIT")?"Unsaved progress will be lost.":"Saving is unavailable here. Keep playing to save.",w/2,top+62,9,width-22,KantoMenu.INK);
+        float row=(height-82)/3;
+        String[] names={"Save & Return","Return Without Saving","Keep Playing"};
+        String[] ops={"title-save","title-return","title-cancel"};
+        int[] colors={0xffa6d274,0xffef8b7f,0xff9fc7ea};
+        for(int i=0;i<3;i++) {
+            RectF box=new RectF(left+13,top+72+i*row,left+width-13,top+68+(i+1)*row);
+            boolean enabled=!busy&&(i!=0||available("SAVE_EXIT"));int index=hits.size();
+            hits.add(new Hit(box,ops[i],"",enabled));cards.plaque(c,box,enabled?colors[i]:0xffd6d0c5,active(index,-1));
+            labels.label(c,names[i],box,15,enabled,false);
+        }
     }
 
     private void nativeMenu(Canvas canvas, float f, float f2) {
@@ -1165,7 +1101,6 @@ public final class DsMenuView extends View {
         float f5 = f2 - 54.0f;
         float f6 = f2 - 30.0f;
         button(canvas, new RectF(20.0f, f5, 89.0f, f6), "PREV", "localpage", "previous", this.page > 0, -1);
-        button(canvas, new RectF(95.0f, f5, f - 95.0f, f6), "BACK", "back", "", !this.busy, -1);
         button(canvas, new RectF(f - 89.0f, f5, f - 20.0f, f6), "NEXT", "localpage", "next", this.page + 1 < iMax, -1);
     }
 
@@ -1216,7 +1151,6 @@ public final class DsMenuView extends View {
         float f8 = f2 - 62.0f;
         button(canvas, new RectF(24.0f, f7, f3 - 4.0f, f8), "FLIP CARD", "trainer-page", "1", !this.busy, -1);
         button(canvas, new RectF(f3 + 4.0f, f7, f4, f8), "CARD ACTIONS", "trainer-actions", "", !this.busy, -1);
-        button(canvas, new RectF(24.0f, f2 - 54.0f, f4, f2 - 30.0f), "BACK", "back", "", !this.busy, -1);
     }
 
     private void loadingPanel(Canvas canvas, float f, float f2) {
@@ -1252,33 +1186,113 @@ public final class DsMenuView extends View {
         fitText(canvas, "Your pending taps are held until the game responds", f3, f9 + 73.0f, 8.0f, f - 35.0f, -4271116);
     }
 
+    private void pokedex(Canvas c,float w,float h) {
+        if(state.mode.equals("dex-entry")) {
+            labels.label(c,known(state.fields.length>3?state.fields[3]:"Pokédex"),new RectF(22,42,w-22,69),20,true,false);
+            fitText(c,"No. "+state.number(4,0)+"   ·   "+(state.number(5,0)==1?"Caught":"Seen"),w/2,83,10,w-40,BLUE);
+            chrome.artwork(c,"POKEDEX",w/2,Math.min(122,h-135),Math.min(64,Math.max(24,h-210)),true,frameTime,255);
+            fitText(c,state.number(2,1)==3?"Sprites and forms":"Pokédex entry",w/2,Math.min(160,h-115),11,w-40,INK);
+            fitText(c,(state.number(0,0)+1)+" / "+state.number(1,0),w/2,Math.min(174,h-100),9,w-40,EDGE);
+            float y=h-94;
+            button(c,new RectF(20,y,w/2-4,y+25),"Previous","dex-prev","",state.number(0,0)>0&&!busy,-1);
+            button(c,new RectF(w/2+4,y,w-20,y+25),"Next","dex-next","",state.number(0,0)+1<state.number(1,0)&&!busy,-1);
+            button(c,new RectF(20,y+30,w/2-4,y+54),"Entry / Sprites","dex-right","",!busy,-1);
+            button(c,new RectF(w/2+4,y+30,w-20,y+54),state.number(2,1)==3?"Select Sprite":"Read More","dex-use","",!busy,-1);
+            return;
+        }
+        labels.label(c,state.fields.length>3?state.fields[3]:"Pokédex",new RectF(20,42,w-20,65),19,true,false);
+        int first=state.number(2,0),total=state.number(1,0),selected=state.number(0,0);
+        float row=Math.max(15,(h-130)/7);
+        for(int n=4;n<state.fields.length&&n<11;n++) {
+            String[] item=state.fields[n].split("\t",-1);if(item.length<6)continue;
+            int index=parse(item[0],-1);if(index<0)continue;
+            RectF box=new RectF(20,72+(n-4)*row,w-20,69+(n-3)*row);int hit=hits.size();
+            boolean enabled=item[5].equals("1")&&!busy;hits.add(new Hit(box,"choose",item[0],enabled));
+            chrome.panel(c,box,active(hit,index==selected?hit:-1),enabled,pressed==hit,BLUE,frameTime);
+            fitText(c,item[3],box.left+23,box.centerY()+3,9,38,BLUE);
+            fitText(c,item[2],box.centerX()+5,box.centerY()+4,12,box.width()-102,INK);
+            text(c,item[4].equals("1")?"●":"○",box.right-14,box.centerY()+4,12,item[4].equals("1")?KantoTheme.RED:EDGE,true);
+        }
+        if(total==0)fitText(c,"No entries available in this list",w/2,h/2,12,w-50,EDGE);
+        fitText(c,total==0?"0 entries":(first+1)+"–"+Math.min(first+7,total)+" / "+total+"   ·   Swipe to scroll",w/2,h-52,8,w-40,EDGE);
+        button(c,new RectF(20,h-46,w/2-4,h-29),"Previous 7","scroll","-7",selected>0&&!busy,-1);
+        button(c,new RectF(w/2+4,h-46,w-20,h-29),"Next 7","scroll","7",selected+1<total&&!busy,-1);
+    }
+
+    private ArrayList<String> readableLines(String value,float width,float size) {
+        ArrayList<String> lines=new ArrayList<>();p.setTypeface(font);p.setTextSize(size);
+        for(String paragraph:value.replace("\\n","\n").split("\n",-1)) {
+            String rest=paragraph.trim();if(rest.isEmpty()){lines.add("");continue;}
+            while(!rest.isEmpty()) {
+                int count=p.breakText(rest,true,width,null);count=Math.max(1,count);
+                if(count<rest.length()){int space=rest.lastIndexOf(' ',count);if(space>0)count=space;}
+                lines.add(rest.substring(0,count));rest=rest.substring(count).trim();
+            }
+        }
+        return lines;
+    }
+
+    private void quests(Canvas c,float w,float h) {
+        if(state.fields.length<5)return;
+        boolean detail=state.number(0,0)==2;
+        labels.label(c,detail&&state.fields.length>5?state.fields[5]:state.fields[4],new RectF(24,42,w-24,67),18,true,true);
+        if(detail) {
+            String description=state.fields.length>6?state.fields[6]:"",location=state.fields.length>7?state.fields[7]:"";
+            ArrayList<String> lines=readableLines(description,w-62,11);int count=Math.max(1,(int)((h-153)/15));
+            int pages=Math.max(1,(lines.size()+count-1)/count);page=Math.min(page,pages-1);
+            chrome.panel(c,new RectF(22,76,w-22,h-76),false,true,false,0xffe2b65d,frameTime);
+            for(int i=0;i<count&&page*count+i<lines.size();i++)text(c,lines.get(page*count+i),31,94+i*15,11,INK,false);
+            fitText(c,location,w/2,h-61,9,w-50,BLUE);
+            button(c,new RectF(22,h-52,98,h-30),"Previous","localpage","previous",page>0,-1);
+            fitText(c,(page+1)+" / "+pages,w/2,h-37,9,w-215,EDGE);
+            button(c,new RectF(w-98,h-52,w-22,h-30),"Next","localpage","next",page+1<pages,-1);
+            return;
+        }
+        int selected=state.number(1,0),total=state.number(2,0),first=state.number(3,0);
+        int visible=Math.max(1,Math.min(6,state.fields.length-5));float row=Math.min(53,(h-127)/visible);
+        for(int n=5;n<state.fields.length&&n<11;n++) {
+            String[] entry=state.fields[n].split("\t",-1);if(entry.length<3)continue;
+            int index=parse(entry[0],-1);RectF box=new RectF(22,75+(n-5)*row,w-22,71+(n-4)*row);
+            int hit=hits.size();hits.add(new Hit(box,"choose",entry[0],!busy));
+            chrome.panel(c,box,active(hit,index==selected?hit:-1),true,pressed==hit,0xffdab36b,frameTime);
+            chrome.artwork(c,"QUESTS",box.left+22,box.centerY(),Math.min(36,row*.78f),true,frameTime,255);
+            fitText(c,entry[1],box.centerX()+17,box.centerY()-1,12,box.width()-72,INK);
+            fitText(c,entry[2],box.centerX()+17,box.centerY()+12,8,box.width()-72,EDGE);
+        }
+        if(total==0)fitText(c,"No quests in this category",w/2,h/2,12,w-50,EDGE);
+        fitText(c,total==0?"0 quests":(first+1)+"–"+Math.min(first+6,total)+" / "+total+"   ·   Swipe to scroll",w/2,h-53,8,w-40,EDGE);
+        button(c,new RectF(22,h-47,w/2-4,h-29),"Previous","scroll","-6",selected>0&&!busy,-1);
+        button(c,new RectF(w/2+4,h-47,w-22,h-29),"Next","scroll","6",selected+1<total&&!busy,-1);
+    }
+
   private void keyboard(Canvas c,float w,float h) {
     if(state.fields.length<4)return;
     String value=state.fields[1];NamingKeyboard keys=state.keyboard;
     int length=value.codePointCount(0,value.length()),max=state.number(3,12),min=state.number(2,0);
-    fitText(c,state.fields[0],w/2,48,11,w-40,INK);
-    rect(c,new RectF(18,54,w-18,89),0xff55728d,2);rect(c,new RectF(19,55,w-19,88),0xff0b192d,1);
-    float nameWidth=w-116,nameSize=18;p.setTypeface(font);p.setTextSize(nameSize);
+    fitText(c,state.fields[0],w/2,46,11,w-40,INK);
+    RectF nameBox=new RectF(18,52,w-18,80);chrome.panel(c,nameBox,false,true,false,KantoTheme.BLUE,frameTime);
+    float nameWidth=w-100,nameSize=18;p.setTypeface(font);p.setTextSize(nameSize);
     float measured=p.measureText(value);if(measured>nameWidth)nameSize*=nameWidth/measured;
-    text(c,value,26,76,nameSize,INK,false);text(c,length+"/"+max,w-43,79,9,BLUE,true);
+    text(c,value,26,72,nameSize,INK,false);text(c,length+"/"+max,w-43,73,9,BLUE,true);
     if(keys==null){fitText(c,"Waiting for the game's keyboard…",w/2,125,11,w-40,EDGE);return;}
     p.setTypeface(font);p.setTextSize(nameSize);float caret=26+p.measureText(value.substring(0,value.offsetByCodePoints(0,keys.caret)));
-    rect(c,new RectF(caret,79,caret+1,84),BLUE,0);
-    float controls=(w-36)/6;
-    for(int i=0;i<keys.tabs();i++){
-      RectF box=new RectF(18+i*controls,95,16+(i+1)*controls,118);
-      button(c,box,keys.label(i),"name-tab",""+i,!busy,-1);
-      if(i==keys.tab)rect(c,new RectF(box.left+6,box.bottom-4,box.right-6,box.bottom-2),BLUE,1);
+    rect(c,new RectF(caret,74,caret+1,78),BLUE,0);
+    float tabWidth=(w-36)/keys.tabs();
+    for(int tab=0;tab<keys.tabs();tab++){
+      RectF box=new RectF(18+tab*tabWidth,86,16+(tab+1)*tabWidth,108);
+      button(c,box,keys.label(tab),"name-tab",""+tab,!busy,-1);
+      if(tab==keys.tab)rect(c,new RectF(box.left+6,box.bottom-3,box.right-6,box.bottom-1),KantoTheme.RED,1);
     }
-    button(c,new RectF(18+4*controls,95,16+5*controls,118),"DELETE","delete","",length>0&&!busy,-1);
-    button(c,new RectF(18+5*controls,95,w-18,118),"OK","done","",length>=min&&!busy,-1);
-    float keyWidth=(w-36)/keys.columns,keyHeight=(h-153)/keys.rows;
+    float keyWidth=(w-36)/keys.columns,keyHeight=(h-164)/keys.rows;
     for(int row=0;row<keys.rows;row++)for(int col=0;col<keys.columns;col++){
-      int slot=row*keys.columns+col;String glyph=keys.key(slot);
-      button(c,new RectF(18+col*keyWidth,123+row*keyHeight,16+(col+1)*keyWidth,121+(row+1)*keyHeight),glyph,"name-key",keys.tab+":"+slot,!glyph.isEmpty()&&!busy,-1);
+      int slot=row*keys.columns+col;if(keys.padding(slot))continue;
+      button(c,new RectF(18+col*keyWidth,114+row*keyHeight,16+(col+1)*keyWidth,112+(row+1)*keyHeight),keys.key(slot),"name-key",keys.tab+":"+slot,!busy,-1);
     }
-    if(min==0)button(c,new RectF(18,h-26,92,h-6),"CANCEL","cancel","",!busy,-1);
-    fitText(c,"Game keyboard · touch or controller",min==0?(w+100)/2:w/2,h-11,7,min==0?w-132:w-40,EDGE);
+    button(c,new RectF(18,h-45,91,h-25),"Delete","delete","",length>0&&!busy,-1);
+    button(c,new RectF(97,h-45,w-97,h-25),"Space","name-key",keys.tab+":"+keys.spaceSlot(),keys.spaceSlot()>=0&&!busy,-1);
+    button(c,new RectF(w-91,h-45,w-18,h-25),"OK","done","",length>=min&&!busy,-1);
+    if(min==0)button(c,new RectF(18,h-22,92,h-5),"Cancel","cancel","",!busy,-1);
+    fitText(c,"Synchronized game keyboard",min==0?(w+100)/2:w/2,h-11,7,min==0?w-132:w-40,EDGE);
   }
 
     private void moveFrame(Canvas canvas, RectF rectF, String str, boolean z, boolean z2) {
@@ -1286,7 +1300,7 @@ public final class DsMenuView extends View {
         String str2 = str + ":" + z2;
         LinearGradient linearGradient = this.moveTints.get(str2);
         if (linearGradient == null) {
-            linearGradient = new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, shadeType(iColor, z2 ? 0.64f : 0.22f), shadeType(iColor, z2 ? 0.32f : 0.12f), Shader.TileMode.CLAMP);
+            linearGradient = new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, KantoTheme.mix(KantoTheme.PAPER,iColor,z2?.22f:.06f), KantoTheme.mix(KantoTheme.PAPER,iColor,z2?.45f:.10f), Shader.TileMode.CLAMP);
             this.moveTints.put(str2, linearGradient);
         }
         this.gradientMatrix.setScale(rectF.width(), rectF.height());
@@ -1339,7 +1353,6 @@ public final class DsMenuView extends View {
             if (regular) {
                 battleCommands(canvas, f, f2, (String[]) Arrays.copyOfRange(this.state.fields, 3, 7), this.state.number(0, -1), !this.busy, this.state.number(2, 0) == 1);
                 if (this.state.number(2, 0) == 1) {
-                    button(canvas, new RectF(19.0f, f2 - 52.0f, f - 19.0f, f2 - 30.0f), "BACK", "back", "", !this.busy, -1);
                     return;
                 }
                 return;
@@ -1394,7 +1407,6 @@ public final class DsMenuView extends View {
                 i3 = 4;
             }
             if (this.state.number(2, 0) == 1) {
-                button(canvas, new RectF(19.0f, f2 - 52.0f, f - 19.0f, f2 - 30.0f), "BACK", "back", "", !this.busy, -1);
                 return;
             }
             return;
@@ -1447,7 +1459,6 @@ public final class DsMenuView extends View {
             float f9 = f6 / 3.0f;
             float f10 = f2 - 54.0f;
             float f11 = f2 - 30.0f;
-            button(canvas, new RectF(19.0f, f10, f9 + 15.0f, f11), "BACK", "back", "", !this.busy, -1);
             float f12 = f9 + 19.0f;
             float f13 = f9 * 2.0f;
             button(canvas, new RectF(f12, f10, 15.0f + f13, f11), this.state.number(2, 0) == 2 ? "MEGA ON" : "MEGA", "mega", "", !this.busy && this.state.number(2, 0) > 0, -1);
@@ -1469,24 +1480,24 @@ public final class DsMenuView extends View {
                 button(canvas, rectF3, str4, "choose", str5, z && !this.busy, parse(str5, -2) == this.state.number(0, -1) ? this.hits.size() : -1);
             }
         }
-        button(canvas, new RectF(23.0f, f2 - 54.0f, f - 23.0f, f2 - 30.0f), "BACK", "back", "", !this.busy, -1);
     }
 
     private void battleCommands(Canvas canvas, float f, float f2, String[] strArr, int i, boolean z, boolean z2) {
-        float f3 = z2 ? f2 - 62.0f : f2 - 32.0f;
-        float f4 = (f3 + 57.0f) / 2.0f;
-        float f5 = f / 2.0f;
-        float f6 = f3 - 57.0f;
-        float fMin = Math.min(62.0f, 0.245f * f6);
-        float f7 = fMin + 7.0f;
-        float f8 = (f6 / 2.0f) - 3.0f;
-        float fMin2 = Math.min(0.34f * f, 1.58f * f8);
-        this.chrome.orbit(canvas, f5, f4, fMin2 + 3.0f, f8 + 3.0f, this.frameTime);
-        ringButton(canvas, ring(f5, f4, f7, fMin2, f8, 137.0f, 86.0f), strArr[1], "BAG", "choose", "1", z, i == 1 ? this.hits.size() : -1);
-        ringButton(canvas, ring(f5, f4, f7, fMin2, f8, -43.0f, 86.0f), strArr[2], "POKEMON", "choose", "2", z, i == 2 ? this.hits.size() : -1);
-        ringButton(canvas, ring(f5, f4, f7, fMin2, f8, 47.0f, 86.0f), strArr[3], "RUN", "choose", "3", z, i == 3 ? this.hits.size() : -1);
-        ringButton(canvas, ring(f5, f4, f7, fMin2, f8, -133.0f, 86.0f), "INFO", "INFO", "local-info", "", true, -1);
-        orbButton(canvas, circle(f5, f4, fMin), strArr[0], "FIGHT", "choose", "0", z, i == 0 ? this.hits.size() : -1, menuColor("FIGHT"));
+        KantoMenu.Geometry layout=cards.layout(f,z2?f2-24:f2);
+        int center=hits.size();hits.add(new Hit(layout.battle.get("FIGHT"),"choose","0",z&&!busy));
+        String[] ids={"BAG","POKEMON","RUN","INFO"};
+        for(int action=0;action<ids.length;action++) {
+            String id=ids[action];int command=action+1,index=hits.size();
+            menuCard(canvas,layout.battle.get(id),id,action==3?"INFO":strArr[command],action==3?"local-info":"choose",action==3?"":""+command,
+                    action==3||z,i==command&&action<3?index:-1);
+        }
+        cards.button(canvas,layout.battle.get("FIGHT"),"FIGHT",strArr[0],z,active(center,i==0?center:-1),pressed==center,frameTime);
+        for(int action=0;action<ids.length;action++) {
+            String id=ids[action];int index=center+action+1,command=action+1;
+            cards.label(canvas,layout.battle.get(id),id,action==3?"INFO":strArr[command],action==3||z,active(index,i==command&&action<3?index:-1));
+        }
+        cards.label(canvas,layout.battle.get("FIGHT"),"FIGHT",strArr[0],z,active(center,i==0?center:-1));
+        if(z2)button(canvas,new RectF(20,f2-27,f-20,f2-9),"Back","back","",!busy,-1);
     }
 
 
@@ -1557,7 +1568,6 @@ public final class DsMenuView extends View {
             i2++;
             r10 = 1;
         }
-        button(canvas, new RectF(18.0f, f2 - 54.0f, f - 18.0f, f2 - 30.0f), "BACK", "back", "", !this.busy, -1);
     }
 
     private void bag(Canvas canvas, float f, float f2) {
@@ -1602,7 +1612,6 @@ public final class DsMenuView extends View {
         button(canvas, new RectF(18.0f, f8, f7 + 15.0f, f9), "PREV", "page", "previous", !this.busy, -1);
         float f10 = f7 + 18.0f;
         float f11 = f7 * 2.0f;
-        button(canvas, new RectF(f10, f8, 15.0f + f11, f9), "BACK", "back", "", !this.busy, -1);
         button(canvas, new RectF(f11 + 18.0f, f8, f5, f9), "NEXT", "page", "next", !this.busy, -1);
     }
 
@@ -1632,11 +1641,9 @@ public final class DsMenuView extends View {
             float f3 = f2 - 54.0f;
             float f4 = f2 - 30.0f;
             button(canvas, new RectF(23.0f, f3, 85.0f, f4), "PREV", "localpage", "previous", this.page > 0, -1);
-            button(canvas, new RectF(91.0f, f3, f - 91.0f, f4), "BACK", "back", "", z && !this.busy, -1);
             button(canvas, new RectF(f - 85.0f, f3, f - 23.0f, f4), "NEXT", "localpage", "next", iMin + 6 < length, -1);
             return;
         }
-        button(canvas, new RectF(23.0f, f2 - 54.0f, f - 23.0f, f2 - 30.0f), "BACK", "back", "", z && !this.busy, -1);
     }
 
     private void settings(Canvas canvas, float f, float f2) {
@@ -1697,7 +1704,6 @@ public final class DsMenuView extends View {
         float f4 = f2 - 54.0f;
         float f5 = f2 - 30.0f;
         optionArrow(canvas, new RectF(20.0f, f4, 86.0f, f5), "PREV", "option-page", "previous", iNumber > 0 ? z3 : false);
-        optionArrow(canvas, new RectF(92.0f, f4, f - 92.0f, f5), "BACK", "back", "", true);
         optionArrow(canvas, new RectF(f - 86.0f, f4, f - 20.0f, f5), "NEXT", "option-page", "next", iNumber + 4 < iNumber2 ? z3 : false);
     }
 
@@ -1752,6 +1758,13 @@ public final class DsMenuView extends View {
             if (this.state.mode.equals("field") && (listener = this.listener) != null) {
                 listener.command("open", "MENU");
             }
+        } else if (hit.op.equals("title-open")) {
+            titleConfirm=true;gameMenu=false;pressed=hover=-1;keyFocus=2;localController=true;hits.clear();
+        } else if (hit.op.equals("title-cancel")) {
+            titleConfirm=false;pressed=hover=-1;localController=false;hits.clear();
+        } else if (hit.op.equals("title-save") || hit.op.equals("title-return")) {
+            titleConfirm=false;hits.clear();
+            if(this.listener!=null)this.listener.command(hit.op.equals("title-save")?"runtime-save-title":"runtime-return-title","");
         } else if (hit.op.equals("game-menu")) {
             this.gameMenu = !this.gameMenu;
             this.moreOpen = false;
@@ -1902,6 +1915,22 @@ public final class DsMenuView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent motionEvent) {
         int actionMasked = motionEvent.getActionMasked();
+        if(actionMasked==MotionEvent.ACTION_DOWN) {
+            listTouch=(state.mode.equals("pokedex")||state.mode.equals("quests"))&&!gameMenu&&motionEvent.getY()/scale>=42&&motionEvent.getY()/scale<getHeight()/scale-60;
+            swiping=false;swipeStartX=motionEvent.getX();swipeStartY=motionEvent.getY();swipeContext=state.context;
+        }
+        if(listTouch&&actionMasked==MotionEvent.ACTION_MOVE&&Math.abs(motionEvent.getY()-swipeStartY)>18*scale&&Math.abs(motionEvent.getY()-swipeStartY)>Math.abs(motionEvent.getX()-swipeStartX)) {
+            swiping=true;pressed=-1;invalidate();return true;
+        }
+        if(listTouch&&actionMasked==MotionEvent.ACTION_UP&&swiping) {
+            if(swipeContext.equals(state.context)&&!busy&&this.listener!=null) {
+                int delta=Math.max(-12,Math.min(12,Math.round((swipeStartY-motionEvent.getY())/(18*scale))));
+                if(state.mode.equals("quests")&&state.number(0,0)==2)page=Math.max(0,page+(delta>0?1:-1));
+                else if(delta!=0)this.listener.command("scroll",""+delta);
+            }
+            listTouch=swiping=false;pressed=pointer=-1;invalidate();return true;
+        }
+        if(actionMasked==MotionEvent.ACTION_CANCEL)listTouch=swiping=false;
         boolean z = false;
         if (actionMasked == 0) {
             this.localController = false;
@@ -1964,7 +1993,7 @@ public final class DsMenuView extends View {
         if (i3 == 24 || i3 == 25 || i3 == 164 || i3 == 79) {
             return false;
         }
-        if (this.nativeMenuOpen && this.state.mode.equals("menu") && !this.gameMenu && !this.infoOpen) {
+        if (this.nativeMenuOpen && this.state.mode.equals("menu") && !this.gameMenu && !this.infoOpen && !titleConfirm) {
             if (i3 != 45 && i3 != 51 && i3 != 102 && i3 != 103) {
                 return false;
             }
@@ -2013,7 +2042,7 @@ public final class DsMenuView extends View {
                 return true;
             }
         }
-        boolean z2 = this.gameMenu;
+        boolean z2 = this.gameMenu || titleConfirm;
         if (z2 || this.moreOpen || this.infoOpen) {
             if (i3 == 52 || i3 == 67 || i3 == 4) {
                 i3 = 97;
@@ -2027,7 +2056,9 @@ public final class DsMenuView extends View {
             this.localController = true;
             if (i3 == 97) {
                 if (i2 == 0) {
-                    if (this.guide || this.exitConfirm) {
+                    if (titleConfirm) {
+                        titleConfirm=false;localController=false;
+                    } else if (this.guide || this.exitConfirm) {
                         this.exitConfirm = false;
                         this.guide = false;
                     } else if (this.moveDetail < 0 || !this.infoOpen) {
@@ -2046,6 +2077,8 @@ public final class DsMenuView extends View {
                 if (i2 == 0) {
                     if (this.moreOpen) {
                         this.toolsPage = Math.max(0, this.toolsPage + (i3 == 103 ? 1 : -1));
+                    } else if (titleConfirm) {
+                        return true;
                     } else if (z2) {
                         this.toolsPage = Math.max(0, this.toolsPage + (i3 == 103 ? 1 : -1));
                         this.keyFocus = 0;
