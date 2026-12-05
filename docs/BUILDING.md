@@ -4,13 +4,13 @@ The supported environment is the GitHub Actions Ubuntu 22.04 workflow, Java 17, 
 
 ## Normal build
 
-The native runtime is unchanged for 0.3.9. Stage its exact public release libraries before running Gradle:
+The native runtime is unchanged for 0.3.10. Stage its exact public release libraries before running Gradle:
 
 ```sh
 python3 ci/fetch-pinned-runtime.py /tmp/pfd-runtime
 export PFD_PREBUILT_RUNTIME_DIR=/tmp/pfd-runtime
 export PFD_BUILD_COMMIT=$(git rev-parse HEAD)
-export VERSION_NAME=0.3.9 VERSION_CODE=22
+export VERSION_NAME=0.3.10 VERSION_CODE=23
 ./gradlew --no-daemon testDebugUnitTest assembleDebug
 ```
 
@@ -31,7 +31,7 @@ python3 ci/fetch-game-reference.py /tmp/pfd-references
 PFD_REFERENCE_ROOT=/tmp/pfd-references bash ci/test-ds.sh
 PFD_RENDER_PREFIX=/usr LIBGL_ALWAYS_SOFTWARE=1 bash ci/test-render.sh
 ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
-VERSION_NAME=0.3.9 VERSION_CODE=22 ci/verify-apk.sh path/to/PokeFusionDS-0.3.9.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+VERSION_NAME=0.3.10 VERSION_CODE=23 ci/verify-apk.sh path/to/PokeFusionDS-0.3.10.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
 ```
 
-The renderer check requires SDL2, SDL2_image, SDL2_ttf, pixman, EGL and GLES development libraries. Game reference downloads are pinned to separate public Kanto/Hoenn commits for tests only and are never packaged. Android production-view captures are written to `app/build/reports/ds-ui039`; they use fixture data and are not device screenshots. Physical dual-screen/gameplay verification remains necessary.
+The renderer check requires SDL2, SDL2_image, SDL2_ttf, pixman, EGL and GLES development libraries. Game reference downloads are pinned to separate public Kanto/Hoenn commits for tests only and are never packaged. Android production-view captures are written to `app/build/reports/ds-ui0310`; they use fixture data and are not device screenshots. Physical dual-screen/gameplay verification remains necessary.
