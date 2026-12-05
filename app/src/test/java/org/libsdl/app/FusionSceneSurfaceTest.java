@@ -86,6 +86,34 @@ public class FusionSceneSurfaceTest {
     assertTrue(PfdRuntime.send(token,"123-82","choose","1"));assertTrue(PfdRuntime.take("123-82").startsWith("Y2hvb3Nl\n"));
     surface.stop();activity.finish();
   }
+  @Test public void titleReturnRequiresALiveFieldAndDoesNotCloseTheAndroidActivity()throws Exception {
+    Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
+    FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});set(surface,"running",true);
+    String token=(String)get(surface,"token");PfdRuntime.listen(token,surface);
+    PfdRuntime.publish(packet(token,"123-110","field","RETURN_TITLE|Return to Title"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    surface.beginTitleReturn(true);assertEquals("",PfdRuntime.take("123-110"));
+    surface.beginTitleReturn(false);assertTrue(PfdRuntime.take("123-110").startsWith("cmV0dXJuLXRpdGxl\n"));
+    String nonce=(String)get(surface,"saveExitNonce");surface.handleSaveResult("wrong-nonce","saved");assertFalse(activity.isFinishing());
+    surface.handleSaveResult(nonce,"title");assertFalse(activity.isFinishing());assertEquals(false,get(surface,"blocked"));
+    set(surface,"stalled",true);surface.beginTitleReturn(false);assertEquals("",PfdRuntime.take("123-110"));set(surface,"stalled",false);
+    PfdRuntime.publish(packet(token,"123-111","battle","0","Choose","0","Fight","Bag","Pokémon","Run"));Shadows.shadowOf(Looper.getMainLooper()).idle();
+    PfdRuntime.take("123-111");surface.beginTitleReturn(false);assertEquals("",PfdRuntime.take("123-111"));
+    surface.stop();activity.finish();
+  }
+
+  @Test public void dexAndQuestPacketsReachTheRealSurfaceAndKeepBackNavigation()throws Exception {
+    Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
+    FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});set(surface,"running",true);
+    String token=(String)get(surface,"token");PfdRuntime.listen(token,surface);
+    String[][] states={{"pokedex","0","1","0","Pokédex","0\t1\tBulbasaur\t1\t1\t1"},{"dex-entry","0","1","1","Bulbasaur","1","1"},{"quests","0","0","1","0","Quest Log","0\tSide Quests\t2"}};
+    for(int i=0;i<states.length;i++){
+      String[] fields=java.util.Arrays.copyOfRange(states[i],1,states[i].length);
+      assertTrue(PfdRuntime.publish(packet(token,"123-"+(150+i),states[i][0],fields)));Shadows.shadowOf(Looper.getMainLooper()).idle();
+      DsMenuState displayed=(DsMenuState)get(surface,"displayed");assertEquals(states[i][0],displayed.mode);assertTrue(MenuNavigation.canBack(displayed));
+    }
+    surface.stop();activity.finish();
+  }
+
   @Test public void tapOnOldVisibleMenuCannotExecuteInNewNotYetDrawnScene()throws Exception{
     Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
     FusionSceneSurface surface=new FusionSceneSurface(activity,activity,action->{});
