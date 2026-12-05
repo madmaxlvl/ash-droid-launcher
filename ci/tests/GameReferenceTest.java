@@ -19,7 +19,13 @@ public final class GameReferenceTest {
       "015_UI_Options.rb",
       "013_UI_Load.rb",
       "012_UI_TrainerCard.rb",
-      "014_UI_Save.rb"
+      "014_UI_Save.rb",
+      "003_UI_Pokedex_Main.rb",
+      "004_UI_Pokedex_Entry.rb",
+      "QuestsLogUI.rb",
+      "002_MessageConfig.rb",
+      "004_SpriteWindow.rb",
+      "005_SpriteWindow_text.rb"
     };
     for (String edition : new String[] {"kanto", "hoenn"}) {
       Files.createDirectories(output.resolve(edition));
@@ -67,6 +73,12 @@ public final class GameReferenceTest {
           case 9: next = GameScriptHooks.loadMenu(source); break;
           case 10: next = GameScriptHooks.trainerCard(source) + Files.readString(Paths.get("app/src/main/assets/adapters/trainer.rb")); break;
           case 11: next = GameScriptHooks.safeSave(source) + Files.readString(Paths.get("app/src/main/assets/adapters/save_exit.rb")); break;
+          case 12: next=GameScriptHooks.pokedex(source)+Files.readString(Paths.get("app/src/main/assets/adapters/pokedex.rb")); break;
+          case 13: next=GameScriptHooks.pokedexEntry(source)+Files.readString(Paths.get("app/src/main/assets/adapters/pokedex.rb")); break;
+          case 14: next=GameScriptHooks.quests(source)+Files.readString(Paths.get("app/src/main/assets/adapters/quests.rb")); break;
+          case 15: next=GameScriptHooks.textContrast(source)+Files.readString(Paths.get("app/src/main/assets/adapters/readability.rb")); break;
+          case 16: next=GameScriptHooks.textWindows(source); break;
+          case 17: next=GameScriptHooks.textWindowColors(source); break;
           default:
             next = source + Files.readString(Paths.get("app/src/main/assets/adapters/speed.rb"));
             break;
@@ -74,6 +86,6 @@ public final class GameReferenceTest {
         Files.writeString(output.resolve(edition).resolve(names[i]), next, StandardCharsets.UTF_8);
       }
     }
-    System.out.println("24 pinned Kanto/Hoenn script transformations and opponent API checks passed");
+    System.out.println("36 pinned Kanto/Hoenn script transformations and opponent API checks passed");
   }
 }
