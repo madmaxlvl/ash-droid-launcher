@@ -42,6 +42,14 @@ public final class KantoMenu {
             float labelHeight=Math.min(25,box.height()*.43f);
             labelBounds=new RectF(box.left,box.bottom-labelHeight,box.right,box.bottom);
             artworkBounds=new RectF(box.left,box.top,box.right,labelBounds.top-2);
+            // Give the illustration its own larger square; the caption remains fixed below it.
+            float side=Math.min(bounds.width()*.65f,bounds.height()*.58f);
+            RectF art=new RectF();
+            while(side>4) {
+                art.set(x-side/2,labelBounds.top-3-side,x+side/2,labelBounds.top-3);
+                if(containsBox(art)){artworkBounds.set(art);break;}
+                side*=.94f;
+            }
         }
         public boolean containsBox(RectF box){
             Path outside=new Path();outside.addRect(box,Path.Direction.CW);
@@ -92,17 +100,17 @@ public final class KantoMenu {
     public void base(Canvas c,Geometry g,long time){
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0x357e6240);
         c.drawCircle(g.cx,g.cy+3,g.radius+7,paint);
-        paint.setColor(0xff5b5144);c.drawCircle(g.cx,g.cy,g.radius+6,paint);
-        paint.setColor(0xffe3c18b);c.drawCircle(g.cx,g.cy,g.radius+4.8f,paint);
+        paint.setColor(0xff1b375b);c.drawCircle(g.cx,g.cy,g.radius+6,paint);
+        paint.setColor(0xff719cce);c.drawCircle(g.cx,g.cy,g.radius+4.8f,paint);
         paint.setColor(CREAM);c.drawCircle(g.cx,g.cy,g.radius+2.3f,paint);
-        paint.setColor(0xffd8c4a1);c.drawCircle(g.cx,g.cy,g.radius*.405f,paint);
+        paint.setColor(0xff2b4e79);c.drawCircle(g.cx,g.cy,g.radius*.405f,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(1.5f);paint.setColor(0xfffffcf0);circle(c,g,g.radius+4.4f);
         paint.setStrokeWidth(2.3f);paint.setColor(KantoTheme.RED);arc(c,g,g.radius+1.1f,183,174);
         paint.setColor(0xff466f99);arc(c,g,g.radius+1.1f,3,174);
         for(int i=0;i<32;i++) {
             double angle=i*Math.PI/16;float r=g.radius*.375f;
-            paint.setStrokeWidth(.7f);paint.setColor(i%4==0?0xffae8857:0x779b7f59);
+            paint.setStrokeWidth(.7f);paint.setColor(i%4==0?0xffaed8ee:0x7799c5e1);
             c.drawLine(g.cx+(float)Math.cos(angle)*(r-1),g.cy+(float)Math.sin(angle)*(r-1),
                     g.cx+(float)Math.cos(angle)*(r+1),g.cy+(float)Math.sin(angle)*(r+1),paint);
         }
@@ -128,14 +136,14 @@ public final class KantoMenu {
     }
     public static int color(String id){
         switch(id){
-            case "POKEDEX":case "FIGHT":return 0xffe86658;
-            case "BAG":return 0xffe9c359;
-            case "PLAYER":return 0xffa9c4db;
-            case "SAVE":case "POKEMON":return 0xff9bc971;
-            case "QUESTS":return 0xffdcaf61;
-            case "INFO":return 0xff9dc2e5;
-            case "RUN":return 0xffdd9c77;
-            default:return 0xff88add9;
+            case "POKEDEX":case "FIGHT":return 0xfff06a72;
+            case "BAG":return 0xffffcf4e;
+            case "PLAYER":return 0xff86b9e9;
+            case "SAVE":case "POKEMON":return 0xff69cca0;
+            case "QUESTS":return 0xffffae59;
+            case "INFO":return 0xff70c6eb;
+            case "RUN":return 0xfff3a0a8;
+            default:return 0xff9b9aeb;
         }
     }
     public void surface(Canvas c,Segment s,String id,boolean enabled,boolean focus,boolean pressed){
@@ -145,7 +153,7 @@ public final class KantoMenu {
         if(s.face==null||s.faceTint!=color(id)) {
             s.faceTint=color(id);
             s.face=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,
-                    new int[]{KantoTheme.mix(CREAM,s.faceTint,.22f),KantoTheme.mix(CREAM,s.faceTint,.58f),KantoTheme.mix(s.faceTint,0xff82725c,.12f)},
+                    new int[]{KantoTheme.mix(CREAM,s.faceTint,.28f),KantoTheme.mix(CREAM,s.faceTint,.76f),KantoTheme.mix(s.faceTint,0xff31568b,.12f)},
                     new float[]{0,.48f,1},Shader.TileMode.CLAMP);
             s.disabledFace=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,0xffe7e0d1,0xffbcb4a6,Shader.TileMode.CLAMP);
         }
@@ -154,7 +162,7 @@ public final class KantoMenu {
         c.drawPath(s.path,paint);paint.setShader(null);
         int save=c.save();c.clipPath(s.path);
         // A quiet cream label band keeps saturated enamel and motion away from the lettering.
-        paint.setColor(enabled?0xddfff2d9:0xdddfd7c8);
+        paint.setColor(enabled?0xeef8fcff:0xeed8e2ed);
         c.drawRoundRect(s.labelBounds.left-3,s.labelBounds.top-1,s.labelBounds.right+3,s.labelBounds.bottom+2,4,4,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(5);paint.setColor(0x44805b35);c.drawPath(s.path,paint);
         c.restoreToCount(save);
