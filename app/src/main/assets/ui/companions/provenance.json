@@ -1,0 +1,42 @@
+{
+  "repository": "https://github.com/PokeAPI/sprites",
+  "commit": "d7b009d97244ac1454f6ef44ed808ad5b9f8edab",
+  "files": [
+    {
+      "pokemon_id": 1,
+      "path": "sprites/pokemon/other/official-artwork/1.png",
+      "sha256": "7233d8d8b03b5fa91d835a3069d25769155db93c9ef91b6066e215ed3895e9d8",
+      "bytes": 203385
+    },
+    {
+      "pokemon_id": 4,
+      "path": "sprites/pokemon/other/official-artwork/4.png",
+      "sha256": "0c8e36e321cbd6578d0b669324edf6cb819f8e510dbac43cee22c4221db80b4d",
+      "bytes": 137817
+    },
+    {
+      "pokemon_id": 7,
+      "path": "sprites/pokemon/other/official-artwork/7.png",
+      "sha256": "37cda7bf8ad6f4252d539aed3bd989a85c8cb0f8e9d815be12bad08c16f31fe9",
+      "bytes": 155045
+    },
+    {
+      "pokemon_id": 252,
+      "path": "sprites/pokemon/other/official-artwork/252.png",
+      "sha256": "eecfd2507ad6a4d32e074dbeaa7bdeb55938a97ff89cb878f5f13870357b9091",
+      "bytes": 125497
+    },
+    {
+      "pokemon_id": 255,
+      "path": "sprites/pokemon/other/official-artwork/255.png",
+      "sha256": "2725e8ffcf7bc5b2c1dc99b25817261b865c06e150bdcaa08f16007c48effb7f",
+      "bytes": 86015
+    },
+    {
+      "pokemon_id": 258,
+      "path": "sprites/pokemon/other/official-artwork/258.png",
+      "sha256": "9c53813ed963d5df84156ed48a023e1b9a4bddd4edae31fdd3e762c11bc89705",
+      "bytes": 124303
+    }
+  ]
+}
