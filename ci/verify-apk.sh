@@ -40,6 +40,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert 'assets/adapters/trainer.rb' in z.namelist() and 'assets/adapters/save_exit.rb' in z.namelist()
     assert 'assets/fonts/PokemonSolid.ttf' in z.namelist() and 'assets/fonts/PokemonHollow.ttf' in z.namelist()
     assert all(name.encode() in dex for name in ['RingSegment','AnimeIcons','GameRemoval','GameUpdates','LaunchProgress']), 'Missing 0.3.9 interfaces'
+    assert b'NamingKeyboard' in dex and b'@PFD_NAME_0310' in z.read('assets/adapters/naming.rb'), 'Missing synchronized native naming layout'
     assert b'abilityActive?' in z.read('assets/adapters/battle.rb'), 'Missing live ability metadata'
     assert b'NativeCrashTrace' in dex and b'SaveBackups' in dex, 'Missing crash trace or save snapshot support'
     assert b'PFDSteadyCursor026' not in z.read('assets/pfd_bridge.rb')

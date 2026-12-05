@@ -563,7 +563,7 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
         if (!this.running || this.stalled || dsMenuState.context.isEmpty() || !this.state.context.equals(dsMenuState.context)) {
             return;
         }
-        boolean z = str.equals("char") || str.equals("delete");
+        boolean z = str.equals("char") || str.equals("delete") || str.equals("name-key");
         long jElapsedRealtime = SystemClock.elapsedRealtime();
         if (z || (!this.blocked && jElapsedRealtime - this.lastCommand >= 180)) {
             if (!z) {

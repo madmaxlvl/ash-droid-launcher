@@ -343,6 +343,7 @@ public final class DsMenuView extends View {
     }
 
     public void update(DsMenuState dsMenuState) {
+        if(dsMenuState.mode.equals("menu"))this.nativeMenuOpen=true;
         if (dsMenuState.mode.equals("field") && !this.state.context.equals(dsMenuState.context)) {
             this.nativeMenuOpen = false;
         }
@@ -495,11 +496,8 @@ public final class DsMenuView extends View {
         int i2;
         int size = this.hits.size();
         this.hits.add(new Hit(rectF, str2, str3, z));
-        if (!naming() || this.keyboardController || this.state.fields.length <= 5) {
-            i2 = i;
-        } else {
-            i2 = (str2.equals("char") ? !str3.equals(this.state.fields[5]) : !str2.equals(this.state.fields[5])) ? size : -1;
-        }
+        if(naming())i2=state.keyboard!=null&&state.keyboard.focused(str2,str3)?size:-1;
+        else i2=i;
         boolean z2 = false;
         frame(canvas, rectF, active(size, i2), z || (this.busy && !str2.equals("runtime-speed")));
         float fMin = Math.min(rectF.height() * 0.72f, Math.min(14.0f, ((rectF.width() - 10.0f) / Math.max(1, str.length())) * 1.65f));
@@ -677,7 +675,7 @@ public final class DsMenuView extends View {
             else if(state.mode.equals("choices")||state.mode.equals("prompt"))choices(c,w,h);
             else if(state.mode.equals("settings"))settings(c,w,h);
             else if(MenuNavigation.battle(state.mode))battle(c,w,h);
-            else if(state.mode.equals("menu")&&nativeMenuOpen)nativeMenu(c,w,h);
+            else if(state.mode.equals("menu"))nativeMenu(c,w,h);
             else if(state.mode.equals("field")||state.mode.equals("menu"))home(c,w,h);
             else {
                 ball(c,w/2,h*.32f,19);text(c,"YOUR ADVENTURE",w/2,h*.48f,17,BLUE,true);
@@ -686,10 +684,9 @@ public final class DsMenuView extends View {
             }
             rect(c,new RectF(15,h-25,w-15,h-24),-13612184,0);
             boolean tools=!state.mode.equals("idle")&&!naming()&&!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state));
-            if(tools||gameMenu)button(c,new RectF(w-122,h-23,w-16,h-5),"APP OPTIONS","game-menu","",true,-1);
-            if(naming()&&!gameMenu)button(c,new RectF(16,h-23,105,h-5),keyboardController?"PAD: TOUCH":"PAD: TOP","keyboard-pad","",true,-1);
-            else if(MenuNavigation.canBack(state)&&!gameMenu&&!infoOpen)button(c,new RectF(16,h-23,115,h-5),"BACK","back","",!busy,-1);
-            else text(c,loading||launching?"GAME LOADING":busy?"CONFIRMING":gameMenu?"APP SETTINGS":"TOUCH ADVENTURE",16,h-11,8,EDGE,false);
+            if(tools&&!gameMenu&&!state.mode.equals("field"))button(c,new RectF(w-122,h-23,w-16,h-5),"APP OPTIONS","game-menu","",true,-1);
+            if(!naming()&&MenuNavigation.canBack(state)&&!gameMenu&&!infoOpen)button(c,new RectF(16,h-23,115,h-5),"BACK","back","",!busy,-1);
+            else if(!naming())text(c,loading||launching?"GAME LOADING":busy?"CONFIRMING":gameMenu?"APP SETTINGS":"TOUCH ADVENTURE",16,h-11,8,EDGE,false);
             navigation(c,w,h);motion(c);
         } finally {c.restoreToCount(saved);}
     }
@@ -708,7 +705,7 @@ public final class DsMenuView extends View {
             str = "back";
         }
         button(canvas, rectF, "‹", str, "", z || this.moreOpen || this.infoOpen || MenuNavigation.canBack(this.state), -1);
-        if (MenuNavigation.battle(this.state.mode)) {
+        if (MenuNavigation.battle(this.state.mode) && !infoOpen && !gameMenu && !radialBattle() && !state.mode.equals("battle_wait")) {
             button(canvas, new RectF(f - 99.0f, 10.0f, f - 60.0f, 31.0f), "INFO", "local-info", "", true, -1);
         }
         button(canvas, new RectF(f - 56.0f, 10.0f, f - 12.0f, 31.0f), "HOME", "home", "", this.infoOpen || MenuNavigation.root(this.state) || MenuNavigation.canBack(this.state), -1);
@@ -781,8 +778,7 @@ public final class DsMenuView extends View {
                 fitText(c,"Held item: "+known(mon.heldItem()),card.centerX(),card.bottom-9,8,card.width()-15,EDGE);
             }
         }
-        button(c,new RectF(20,h-58,leftEnd,h-32),detail?"BACK TO INFO":"BACK",detail?"move-list":"local-close","",true,-1);
-        button(c,new RectF(rightStart,h-58,rightEnd,h-32),"SYMBOL KEY","info-tab","3",true,-1);
+        button(c,new RectF(20,h-58,rightEnd,h-32),detail?"BACK TO INFO":"BACK",detail?"move-list":"local-close","",true,-1);
         if(state.battle.allies.isEmpty()&&state.battle.opponents.isEmpty())fitText(c,"Last battle snapshot · waiting for game update",mid,h-24,6,w-40,FusionChrome.GOLD);
     }
 
@@ -1256,52 +1252,34 @@ public final class DsMenuView extends View {
         fitText(canvas, "Your pending taps are held until the game responds", f3, f9 + 73.0f, 8.0f, f - 35.0f, -4271116);
     }
 
-  private void keyboard(Canvas c, float w, float h) {
-    if (state.fields.length < 4) return;
-    String value = state.fields[1], allowed = state.fields.length > 4 ? state.fields[4] : "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 !?.";
-    int len = value.codePointCount(0, value.length()), max = state.number(3, 12), min = state.number(2, 0);
-    String help = state.fields[0];
-    text(c, help.length() > 48 ? help.substring(0, 47) + "…" : help, w / 2, 48, 11, INK, true);
-    rect(c, new RectF(18, 54, w - 18, 89), 0xff55728d, 2);
-    rect(c, new RectF(19, 55, w - 19, 88), 0xff0b192d, 1);
-    text(c, value.isEmpty() ? "Enter a name" : value, 26, 76, 18, value.isEmpty() ? EDGE : INK, false);
-    text(c, len + "/" + max, w - 41, 79, 10, BLUE, true);
-    float tabW = (w - 36) / 5;
-    String[] tabs = {"ABC", "abc", "123", "?!", "+"};
-    for (int i = 0; i < tabs.length; i++)
-      button(c, new RectF(18 + i * tabW, 95, 15 + (i + 1) * tabW, 115), tabs[i], "keytab", "" + i, true, keyboardTab);
-    String[] rows;
-    if (keyboardTab < 2) {
-      rows = new String[] {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
-      if (keyboardTab == 1) for (int i = 0; i < rows.length; i++) rows[i] = rows[i].toLowerCase(Locale.ROOT);
-    } else if (keyboardTab == 2) rows = new String[] {"1234567890", "+-=/()[]", ".,:;!?"};
-    else if (keyboardTab == 3) rows = new String[] {".,!?'\":;()", "@#&$%+-/", "★☆♪♥♂♀"};
-    else {
-      String standard = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,!?'\":;()@#&$%+-/=[] ★☆♪♥♂♀";
-      StringBuilder extra = new StringBuilder();
-      allowed.codePoints().distinct().filter(cp -> standard.indexOf(cp) < 0 && !Character.isISOControl(cp)).forEach(cp -> extra.appendCodePoint(cp));
-      int[] chars = extra.toString().codePoints().toArray();
-      int pages = Math.max(1, (chars.length + 29) / 30);
-      extraPage %= pages;
-      rows = new String[] {"", "", ""};
-      for (int i = extraPage * 30; i < Math.min(chars.length, extraPage * 30 + 30); i++) rows[(i % 30) / 10] += new String(Character.toChars(chars[i]));
+  private void keyboard(Canvas c,float w,float h) {
+    if(state.fields.length<4)return;
+    String value=state.fields[1];NamingKeyboard keys=state.keyboard;
+    int length=value.codePointCount(0,value.length()),max=state.number(3,12),min=state.number(2,0);
+    fitText(c,state.fields[0],w/2,48,11,w-40,INK);
+    rect(c,new RectF(18,54,w-18,89),0xff55728d,2);rect(c,new RectF(19,55,w-19,88),0xff0b192d,1);
+    float nameWidth=w-116,nameSize=18;p.setTypeface(font);p.setTextSize(nameSize);
+    float measured=p.measureText(value);if(measured>nameWidth)nameSize*=nameWidth/measured;
+    text(c,value,26,76,nameSize,INK,false);text(c,length+"/"+max,w-43,79,9,BLUE,true);
+    if(keys==null){fitText(c,"Waiting for the game's keyboard…",w/2,125,11,w-40,EDGE);return;}
+    p.setTypeface(font);p.setTextSize(nameSize);float caret=26+p.measureText(value.substring(0,value.offsetByCodePoints(0,keys.caret)));
+    rect(c,new RectF(caret,79,caret+1,84),BLUE,0);
+    float controls=(w-36)/6;
+    for(int i=0;i<keys.tabs();i++){
+      RectF box=new RectF(18+i*controls,95,16+(i+1)*controls,118);
+      button(c,box,keys.label(i),"name-tab",""+i,!busy,-1);
+      if(i==keys.tab)rect(c,new RectF(box.left+6,box.bottom-4,box.right-6,box.bottom-2),BLUE,1);
     }
-    float kh = (h - 171) / 3, kw = (w - 110) / 10;
-    for (int row = 0; row < 3; row++) {
-      int[] chars = rows[row].codePoints().toArray();
-      float left = 18 + (10 - chars.length) * kw / 2;
-      for (int col = 0; col < chars.length; col++) {
-        String ch = new String(Character.toChars(chars[col]));
-        button(c, new RectF(left + col * kw, 121 + row * kh, left + (col + 1) * kw - 2, 119 + (row + 1) * kh), ch, "char", ch, allowed.contains(ch) && len < max, -1);
-      }
+    button(c,new RectF(18+4*controls,95,16+5*controls,118),"DELETE","delete","",length>0&&!busy,-1);
+    button(c,new RectF(18+5*controls,95,w-18,118),"OK","done","",length>=min&&!busy,-1);
+    float keyWidth=(w-36)/keys.columns,keyHeight=(h-153)/keys.rows;
+    for(int row=0;row<keys.rows;row++)for(int col=0;col<keys.columns;col++){
+      int slot=row*keys.columns+col;String glyph=keys.key(slot);
+      button(c,new RectF(18+col*keyWidth,123+row*keyHeight,16+(col+1)*keyWidth,121+(row+1)*keyHeight),glyph,"name-key",keys.tab+":"+slot,!glyph.isEmpty()&&!busy,-1);
     }
-    button(c, new RectF(w - 82, 121, w - 18, 120 + kh * 1.5f), "DELETE", "delete", "", len > 0, -1);
-    button(c, new RectF(w - 82, 123 + kh * 1.5f, w - 18, h - 51), "OK", "done", "", len >= min, -1);
-    button(c, new RectF(18, h - 48, 82, h - 29), "CANCEL", "cancel", "", min == 0, -1);
-    button(c, new RectF(88, h - 48, w - 89, h - 29), "SPACE", "char", " ", allowed.contains(" ") && len < max, -1);
-    button(c, new RectF(w - 82, h - 48, w - 18, h - 29), keyboardTab == 4 ? "NEXT" : "SHIFT", keyboardTab == 4 ? "extra" : "keytab", keyboardTab == 0 ? "1" : "0", true, -1);
+    if(min==0)button(c,new RectF(18,h-26,92,h-6),"CANCEL","cancel","",!busy,-1);
+    fitText(c,"Game keyboard · touch or controller",min==0?(w+100)/2:w/2,h-11,7,min==0?w-132:w-40,EDGE);
   }
-
 
     private void moveFrame(Canvas canvas, RectF rectF, String str, boolean z, boolean z2) {
         int iColor = BattleSymbols.color(str);
@@ -1981,6 +1959,8 @@ public final class DsMenuView extends View {
         Listener listener4;
         Listener listener5;
         int i3 = i;
+        // Physical naming stays in the native game; its cursor is mirrored below.
+        if(naming()&&!gameMenu)return false;
         if (i3 == 24 || i3 == 25 || i3 == 164 || i3 == 79) {
             return false;
         }

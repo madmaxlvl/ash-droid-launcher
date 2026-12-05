@@ -2,11 +2,18 @@
 
 Android ARM64 player for Pokémon Infinite Fusion Kanto and Hoenn, built around mkxp-z and the AYN Thor's two displays.
 
-**[Download PokéFusionDS 0.3.9](https://github.com/madmaxlvl/ash-droid-launcher/releases/tag/v0.3.9)** · **[Download the complete source](https://github.com/madmaxlvl/ash-droid-launcher/archive/refs/tags/v0.3.9.zip)**
+**[Download PokéFusionDS 0.3.10](https://github.com/madmaxlvl/ash-droid-launcher/releases/tag/v0.3.10)** · **[Download the complete source](https://github.com/madmaxlvl/ash-droid-launcher/archive/refs/tags/v0.3.10.zip)**
 
 The game runs on one display; game-aware touch menus run on the other. On a single display the game uses its native interface. Games and ROMs are not bundled. This is a public testing release: automated verification does not establish physical Thor gameplay stability.
 
-## What's in 0.3.9
+## What's in 0.3.10
+
+- The bottom naming keyboard now mirrors the game's exact four-tab character grid, active tab and cursor. Touch uses native key slots, stale-tab taps are rejected, controller input stays native, and the reversed keyboard highlight is corrected.
+- Unused native name-slot underlines are hidden during DS naming, leaving one insertion caret. Original visibility returns when DS integration is unavailable.
+- Actual pause menus immediately show their real command list on the bottom display. Duplicate App Options, battle INFO and Symbol Key shortcuts are removed.
+- [0.3.10 changes and hardware checks](docs/DS-0.3.10.md). The new Infinite Fusion theme samples are drafts; this patch retains the current visual theme.
+
+## Included interface features
 
 - Circular overworld menu with Pokémon in the center and fixed curved surrounding buttons. **Game Menu**, between **App Options** and **Game Options**, opens the game's own commands with original indices and pagination.
 - Battle ring with **Fight** in the center, **Bag** left, **Pokémon** right, **INFO** above and **Run** below. Status conditions and stat buffs/debuffs appear **inside INFO only**. INFO shows both active sides, all seven stat stages, moves, abilities and a symbol key.
@@ -21,7 +28,7 @@ See [controls, compatibility and hardware checks](docs/DS-0.3.9.md).
 
 ## Installation
 
-Install the signed release APK over the standard-package 0.2.4–0.3.9 builds. The public 0.3.9 build uses Android version code **22**, so it also updates the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
+Install the signed release APK over the standard-package 0.2.4–0.3.9 builds. Version 0.3.10 uses Android version code **23**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
 
 Launch the existing extracted game folder. Kanto and Hoenn have separate installation slots. For an existing microSD installation, choose the complete extracted folder containing `Game.ini`, `Data`, `Graphics` and `Audio`. Export saves before uninstalling the Android application itself; removing the Android app can erase its private data. For old 0.2.3 installs, read the [signing migration notes](docs/RECOVERY-0.2.4.md).
 

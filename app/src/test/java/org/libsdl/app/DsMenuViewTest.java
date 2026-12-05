@@ -75,6 +75,17 @@ public class DsMenuViewTest {
     draw(720,480);float[] p=point(op,arg);tap(p[0],p[1]);
   }
 
+
+  static String[] nativeNameFields(String text,int min,int max,int tab,int cursor){
+    String upper="ABCDEFGHIJ ,."+"KLMNOPQRST '-"+"UVWXYZ     ♂♀"+"             "+"0123456789   ";
+    String lower=upper.toLowerCase(Locale.ROOT),accents="ÀÁÂÄÃàáâäã Ææ",other=",.'\":;!?¡¿ ♂♀";
+    return new String[]{"Name",text,""+min,""+max,upper+lower+accents+other,"",NamingKeyboard.MARKER,""+tab,""+cursor,""+text.codePointCount(0,text.length()),"13","5","4","UPPER",upper,"lower",lower,"accents",accents,"other",other};
+  }
+  private DsMenuState name(String text,int min,int max,int tab,int cursor){return new DsMenuState("name","123-5",nativeNameFields(text,min,max,tab,cursor));}
+  private int controlCount(String op,String arg)throws Exception{
+    int count=0;for(Object hit:(List<?>)value(view,"hits"))if(op.equals(value(hit,"op"))&&arg.equals(value(hit,"arg")))count++;return count;
+  }
+
   private void field() {
     view.update(
         new DsMenuState(
@@ -156,34 +167,26 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void keyboardDeliversCaseAndEnforcesTheReportedLimit() {
-    String allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ";
-    view.update(new DsMenuState("name", "123-5", new String[] {"Name", "M", "1", "3", allowed}));
-    draw(720, 480);
-    tap(61, 265);
-    assertEquals("char:Q", commands.get(0));
-    tap(230, 208);
-    draw(720, 480);
-    tap(61, 265);
-    assertEquals("char:q", commands.get(1));
-    view.update(new DsMenuState("name", "123-5", new String[] {"Name", "Max", "1", "3", allowed}));
-    draw(720, 480);
-    tap(61, 265);
-    assertEquals(2, commands.size());
-    tap(620, 365);
-    assertEquals("done:", commands.get(2));
+  public void keyboardUsesNativeTablesAndWaitsForTheGamesTabAcknowledgement() throws Exception {
+    view.update(name("M",1,3,0,0));tapControl("name-key","0:0");assertEquals(Collections.singletonList("name-key:0:0"),commands);commands.clear();
+    tapControl("name-tab","1");assertEquals(Collections.singletonList("name-tab:1"),commands);draw(720,480);
+    assertEquals(0,((DsMenuState)value(view,"state")).keyboard.tab);assertNotNull(control("name-key","0:0"));commands.clear();
+    view.update(name("Ma",1,3,1,-5));tapControl("name-key","1:0");assertEquals(Collections.singletonList("name-key:1:0"),commands);commands.clear();
+    view.update(name("Max",1,3,1,-1));tapControl("done","");assertEquals(Collections.singletonList("done:"),commands);
+    save("keyboard-synchronized.png",draw(1080,720));
   }
 
   @Test
-  public void physicalNamingUsesTopCursorUnlessTouchPadNavigationIsChosen() {
-    view.update(new DsMenuState("name","123-41",new String[]{"Name","M","1","12","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ","Q"}));
-    Bitmap image=draw(720,480);
-    assertFalse(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
-    assertTrue(commands.isEmpty());
-    tap(100,450);draw(720,480); // Switch PAD: TOP to PAD: TOUCH.
-    assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
-    // First touch-pad control is the ABC tab; physical handling cannot type twice.
-    assertTrue(commands.isEmpty());
+  public void physicalNamingUsesOneNativeCursorAndHasNoIndependentPadMode() throws Exception {
+    view.update(name("M",1,12,0,1));Bitmap image=draw(720,480);
+    for(int key:new int[]{KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_BUTTON_B,KeyEvent.KEYCODE_BUTTON_R1})assertFalse(view.controller(key,0));
+    assertEquals(0,controlCount("keyboard-pad",""));assertEquals(0,controlCount("keytab","1"));assertTrue(commands.isEmpty());
+    for(int i=0;i<3;i++){
+      Object hit=control("name-key","0:"+i);RectF box=(RectF)value(hit,"r");float scale=(Float)value(view,"scale");
+      boolean highlighted=mint(image,(int)(box.left*scale),(int)(box.top*scale),(int)(box.right*scale),(int)(box.bottom*scale));
+      assertEquals("Exactly the native selected key should be highlighted",i==1,highlighted);
+    }
+    view.update(name("M",1,12,1,0));draw(720,480);assertEquals("a",((DsMenuState)value(view,"state")).keyboard.key(0));
   }
 
   @Test
@@ -246,7 +249,7 @@ public class DsMenuViewTest {
     tapControl("native-menu","");assertEquals(Collections.singletonList("open:MENU"),commands);
   }
   @Test public void gameMenuKeepsAndroidVolumeKeysAndUsesSystemBackLocally() throws Exception {
-    field();tap(590,450);draw(720,480);commands.clear();
+    field();tapControl("game-menu","");draw(720,480);commands.clear();
     for(int key:new int[]{KeyEvent.KEYCODE_VOLUME_UP,KeyEvent.KEYCODE_VOLUME_DOWN,KeyEvent.KEYCODE_VOLUME_MUTE,KeyEvent.KEYCODE_HEADSETHOOK})assertFalse(view.controller(key,0));
     assertTrue(view.controller(KeyEvent.KEYCODE_BACK,0));assertTrue(commands.isEmpty());
     java.lang.reflect.Field panel=DsMenuView.class.getDeclaredField("gameMenu");panel.setAccessible(true);assertFalse(panel.getBoolean(view));
@@ -289,22 +292,21 @@ public class DsMenuViewTest {
     for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xff66f2da)return true;return false;
   }
   @Test
-  public void hoverSelectsExactlyOneCircularControlAndNativeSelectionKeepsItsIndex() throws Exception {
+  public void hoverSelectsOneCircularControlAndNativeMenuMirrorsTheRealCommandList() throws Exception {
     field();long time=SystemClock.uptimeMillis();int last=-1;
     for(String key:new String[]{"POKEMON","BAG"}){
-      float[] p=point("open",key);MotionEvent e=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,p[0],p[1],0);
-      view.onHoverEvent(e);e.recycle();draw(720,480);int index=(Integer)value(view,"hover");
-      assertTrue(index>=0);assertNotEquals(last,index);last=index;
-      List<?> hits=(List<?>)value(view,"hits");assertEquals(key,value(hits.get(index),"arg"));
+      float[] p=point("open",key);MotionEvent e=MotionEvent.obtain(time,time,MotionEvent.ACTION_HOVER_MOVE,p[0],p[1],0);view.onHoverEvent(e);e.recycle();draw(720,480);
+      int index=(Integer)value(view,"hover");assertTrue(index>=0);assertNotEquals(last,index);last=index;assertEquals(key,value(((List<?>)value(view,"hits")).get(index),"arg"));
     }
-    float[] bag=point("open","BAG");view.update(new DsMenuState("menu","123-2",new String[]{"1","POKEMON|Pokémon","BAG|Bag","OPTIONS|Options"}));draw(720,480);
-    assertArrayEquals(bag,point("choose","1"),.01f);tapControl("choose","1");assertEquals(Collections.singletonList("choose:1"),commands);
+    view.update(new DsMenuState("menu","123-2",new String[]{"1","POKEMON|Pokémon","BAG|Bag","CUSTOM|Quest log","OPTIONS|Options"}));draw(720,480);
+    assertEquals(0,controlCount("native-menu",""));assertEquals(1,controlCount("choose","2"));tapControl("choose","2");assertEquals(Collections.singletonList("choose:2"),commands);
+    save("native-game-menu.png",draw(1080,720));
   }
 
   @Test
   public void gameSelectionBeyondFirstPageRemainsVisibleAndRoutesCorrectly() throws Exception {
     String[] items=new String[11];items[0]="9";for(int i=0;i<10;i++)items[i+1]=(i==9?"POKENAV":"CUSTOM")+"|Option "+i;
-    view.update(new DsMenuState("menu","123-20",items));tapControl("native-menu","");draw(720,480);
+    view.update(new DsMenuState("menu","123-20",items));draw(720,480);
     assertEquals(1,value(view,"page"));tapControl("choose","9");assertEquals(Collections.singletonList("choose:9"),commands);commands.clear();
     items[0]="0";view.update(new DsMenuState("menu","123-20",items));tapControl("choose","0");assertEquals(Collections.singletonList("choose:0"),commands);commands.clear();
     tapControl("localpage","next");tapControl("choose","9");assertEquals(Collections.singletonList("choose:9"),commands);
@@ -370,8 +372,21 @@ public class DsMenuViewTest {
     save("trainer-card.png",draw(720,480));tapControl("back","");assertEquals(Collections.singletonList("back:"),commands);
   }
 
+
+  @Test public void appOptionsAndBattleInfoControlsAppearOnlyOnce() throws Exception {
+    field();assertEquals(1,controlCount("game-menu",""));tapControl("game-menu","");draw(720,480);assertEquals(0,controlCount("game-menu",""));tapControl("tools-close","");
+    view.update(statusFixture(true));draw(720,480);assertEquals(1,controlCount("local-info",""));assertEquals(1,controlCount("game-menu",""));
+    tapControl("local-info","");draw(720,480);assertEquals(0,controlCount("local-info",""));assertEquals(1,controlCount("info-tab","3"));
+    tapControl("info-tab","3");draw(720,480);assertEquals(1,controlCount("info-tab","3"));save("battle-symbol-key.png",draw(1080,720));
+  }
+  @Test public void missingOrInvalidNativeLayoutNeverInventsAnotherKeyboard() throws Exception {
+    view.update(new DsMenuState("name","123-5",new String[]{"Name","Max","1","12","ABC","A"}));draw(720,480);
+    assertEquals(0,controlCount("char","A"));assertEquals(0,controlCount("keytab","1"));assertFalse(view.controller(KeyEvent.KEYCODE_BUTTON_A,0));
+    String[] fields=nativeNameFields("Max",1,12,0,0);fields[10]="1000000";view.update(new DsMenuState("name","123-5",fields));draw(720,480);assertNull(((DsMenuState)value(view,"state")).keyboard);
+  }
+
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui039");
+    File dir = new File("build/reports/ds-ui0310");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
@@ -414,17 +429,7 @@ public class DsMenuViewTest {
             }));
     save("bag-square.png", draw(1080, 1240));
     save("bag-landscape.png", draw(1080, 720));
-    view.update(
-        new DsMenuState(
-            "name",
-            "123-9",
-            new String[] {
-              "Your name?",
-              "Max",
-              "1",
-              "12",
-              "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 "
-            }));
+    view.update(name("Max",1,12,0,0));
     save("keyboard-square.png", draw(1080, 1240));
     save("keyboard-landscape.png", draw(1080, 720));
     view.update(new DsMenuState("battle", "123-10", new String[] {"0", "What will TEST do?", "0", "Fight", "Bag", "Pokémon", "Run"}));

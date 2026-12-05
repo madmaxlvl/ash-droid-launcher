@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 public final class DsMenuState {
     public final BattleDetails battle;
+    public final NamingKeyboard keyboard;
     public final String context;
     public final String[] fields;
     public final String mode;
@@ -11,6 +12,7 @@ public final class DsMenuState {
 
     public DsMenuState(String str, String str2, String[] strArr) {
         this.mode=str;this.context=str2;this.raw=strArr.clone();
+        this.keyboard=str.equals("name")?NamingKeyboard.parse(strArr):null;
         int i=-1;
         if(MenuNavigation.battle(str))for(int n=0;n<strArr.length;n++)if(strArr[n].equals(BattleDetails.MARKER)){i=n;break;}
         this.fields = (String[]) (i < 0 ? strArr.clone() : Arrays.copyOf(strArr, i));

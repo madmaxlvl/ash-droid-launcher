@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Reversible adapters; backups preserve the user's exact original bytes and line endings. */
 public final class FusionSceneBridge {
-  private static final String MARK = "# PFD_SCENE_037", PREFIX = "# PFD_SCENE_0";
+  private static final String MARK = "# PFD_SCENE_0310", PREFIX = "# PFD_SCENE_0";
   private static final String[] PATHS = {"Data/Scripts/003_Game processing/002_Scene_Map.rb", "Data/Scripts/016_UI/001_UI_PauseMenu.rb", "Data/Scripts/016_UI/024_UI_TextEntry.rb", "Data/Scripts/016_UI/005_UI_Party.rb", "Data/Scripts/016_UI/007_UI_Bag.rb", "Data/Scripts/011_Battle/005_Battle scene/008_Scene_Commands.rb", "Data/Scripts/052_InfiniteFusion/System/Spped Up.rb", "Data/Scripts/007_Objects and windows/011_Messages.rb", "Data/Scripts/016_UI/015_UI_Options.rb", "Data/Scripts/016_UI/013_UI_Load.rb", "Data/Scripts/004_Game classes/010_Game_Player_Visuals.rb", "Data/Scripts/007_Objects and windows/002_MessageConfig.rb", "Data/Scripts/011_Battle/003_Battle/003_Battle_StartAndEnd.rb", "Data/Scripts/011_Battle/003_Battle/001_PokeBattle_BattleCommon.rb", "Data/Scripts/011_Battle/001_Battler/003_Battler_ChangeSelf.rb", "Data/Scripts/014_Pokemon/001_Pokemon.rb", "Data/Scripts/011_Battle/003_Battle/004_Battle_ExpAndMoveLearning.rb", "Data/Scripts/012_Overworld/002_Battle triggering/003_Overworld_WildEncounters.rb", "Data/Scripts/013_Items/001_Item_Utilities.rb", "Data/Scripts/012_Overworld/002_Battle triggering/004_Overworld_EncounterModifiers.rb", "Data/Scripts/011_Battle/003_Battle/007_Battle_Action_UseItem.rb", "Data/Scripts/052_InfiniteFusion/Fusion/Fusing_Unfusing/Unfusing.rb", "Data/Scripts/016_UI/PokemonStorage/PokemonStorageScreen_Fusing.rb", "Data/Scripts/016_UI/012_UI_TrainerCard.rb", "Data/Scripts/016_UI/014_UI_Save.rb"};
   private static final String[] LABELS = {"Overworld", "Pause", "Keyboard", "Party", "Bag", "Battle", "Speed", "Choices", "Options", "Load menu", "Auto-run", "Instant text", "Run battles", "Run catches", "Run faints", "Run HP", "EXP Share / caps", "Encounter control", "Reusable machines", "Shiny boost", "Catch validation", "Unfusion protection", "PC fusion protection", "Trainer Card", "Save before exit"};
   private FusionSceneBridge() {}
@@ -65,7 +65,7 @@ public final class FusionSceneBridge {
   public static void prepare(Context c,boolean enabled)throws IOException {
     File root=GameInstaller.gameDir(c);String title=GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s","");
     String edition=GameLibrary.active(c);if(!title.contains("infinitefusion")&&!edition.equals("kanto")&&!edition.equals("hoenn"))return;
-    StringBuilder status=new StringBuilder("PFD037 "+edition+" · JNI scene bridge\n");
+    StringBuilder status=new StringBuilder("PFD0310 "+edition+" · JNI scene bridge\n");
     File[] files=new File[PATHS.length];String[] current=new String[PATHS.length],original=new String[PATHS.length];
     for(int i=0;i<PATHS.length;i++){
       try{files[i]=locate(root,PATHS[i]);}catch(IOException e){status.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n');}
