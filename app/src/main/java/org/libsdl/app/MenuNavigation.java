@@ -20,6 +20,9 @@ public final class MenuNavigation {
             case "targets":
             case "companion":
             case "trainer":
+            case "pokedex":
+            case "dex-entry":
+            case "quests":
             case "bag":
             case "menu":
             case "moves":

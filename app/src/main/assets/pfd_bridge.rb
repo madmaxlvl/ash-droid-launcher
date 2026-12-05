@@ -120,6 +120,29 @@ module PFDScene
     rescue StandardError
       []
     end
+    def quest_log_owned?
+      return false unless defined?(PFDQuests0312) && $PokemonBag && $PokemonBag.respond_to?(:pbHasItem?)
+      [:NOTEBOOK,:DEVONSCOPE].any? do |item|
+        begin
+          $PokemonBag.pbHasItem?(item)
+        rescue StandardError
+          false
+        end
+      end
+    end
+    def open_quest_log(scene)
+      old_menu=$game_temp.in_menu
+      $game_temp.in_menu=true
+      nav=$Trainer.respond_to?(:pokenav) ? $Trainer.pokenav : nil
+      nav.last_opened_quest_mode=:LIST if nav && nav.respond_to?(:last_opened_quest_mode=)
+      scene.send(:pbQuestlog)
+    ensure
+      $game_temp.in_menu=old_menu
+      idle
+    end
+    def saved_now
+      @last_saved_at = Time.now.to_i
+    end
     def field(scene)
       return unless ready?
       if $game_temp && $game_temp.respond_to?(:in_battle) && $game_temp.in_battle
@@ -141,13 +164,17 @@ module PFDScene
       items << 'SAVE_EXIT|Save & Exit' if defined?(PFDSaveExit036) && items.any?{|i|i.start_with?('SAVE|')}
       items << 'OPTIONS|Options'
       items << 'MENU|Game Menu'
+      items << 'QUESTS|Quest Log' if quest_log_owned? && scene.respond_to?(:pbQuestlog,true)
+      items << 'RETURN_TITLE|Return to Title' if defined?(PFDSaveExit036)
+      items << "LAST_SAVE|#{@last_saved_at}" if @last_saved_at
       publish('field', @field, *items)
       actions(@field).each do |op, value|
-        if op=='save-exit' && value.match?(/\A[0-9a-f-]{36}\z/) && items.any?{|i|i.start_with?('SAVE_EXIT|')}
-          @field_request ||= ['save-exit',value]
+        if ['save-exit','save-title','return-title'].include?(op) && value.match?(/\A[0-9a-f-]{36}\z/) &&
+            items.any?{|i|i.start_with?(op=='return-title' ? 'RETURN_TITLE|' : 'SAVE_EXIT|')}
+          @field_request ||= [op,value]
           break
         end
-        next unless op == 'open' && value != 'SAVE_EXIT' && items.any? { |item| item.split('|', 2)[0] == value }
+        next unless op == 'open' && !['SAVE_EXIT','RETURN_TITLE','LAST_SAVE'].include?(value) && items.any? { |item| item.split('|', 2)[0] == value }
         @field_request ||= value
         break
       end
@@ -158,7 +185,17 @@ module PFDScene
           request=@field_request
           @field_request=@field=nil
           idle
-          PFDSaveExit036.run(scene,request[1]) if defined?(PFDSaveExit036) && items.any?{|i|i.start_with?('SAVE_EXIT|')}
+          if defined?(PFDSaveExit036) && items.any?{|i|i.start_with?(request[0]=='return-title' ? 'RETURN_TITLE|' : 'SAVE_EXIT|')}
+            destination=request[0]=='save-exit' ? :launcher : :title
+            should_save=request[0]!='return-title'
+            PFDSaveExit036.run(scene,request[1],destination,should_save)
+          end
+          return
+        end
+        if @field_request=='QUESTS'
+          @field_request=@field=nil
+          idle
+          open_quest_log(scene) if quest_log_owned? && scene.respond_to?(:pbQuestlog,true)
           return
         end
         if items.any? { |item| item.split('|', 2)[0] == @field_request }

@@ -1,3 +1,34 @@
+## 0.3.12 — Matching Kanto menus, readable text and native books
+
+- Apply the Kanto palette, opaque light surfaces and readable body text across app menus and dialogs. Replace simplified main icons with detailed illustrated artwork and configurable motion.
+- Remove blank naming-key padding and add one labeled native Space key, preserving native character tables, tabs, cursor and controller input.
+- Repair malformed native Power-font vertical metrics in renamed copies before engine startup, with case-correct substitutions, valid checksums and preserved original/custom fonts.
+- Replace the main Return to Title slot with the actual item-gated Quest Log. Show native categories, lists, completion state and paginated descriptions on the bottom screen; keep Return to Title in App Options.
+- Add native Pokédex list scrolling, swipes, row selection, paging and entry controls, preserving native indices and seen/owned restrictions.
+- Add real Kanto/Hoenn scene-loop tests, item-ownership checks, native packet routing and font/readability regressions.
+
+See [0.3.12 behavior and Thor checks](docs/DS-0.3.12.md).
+
+## 0.3.13 — Clear cards and native text contrast
+
+- Replace the infinity ribbon with nine fixed menu cards and a five-card battle cross. Keep artwork and labels in separate clipped areas and fit the actual display-font glyph bounds.
+- Remove the branded header and duplicate top/page Back controls from all secondary touchscreen pages. Reclaim the space and route touches/controller focus through the same page offset.
+- Align App Options illustrations beside their labels. Keep the paper/blue/red theme throughout the app and remove infinity background motifs.
+- Give standard native text/command/number windows opaque cream bodies using disposable copies of the game's selected skin. Preserve original files, borders, cursors and game fonts.
+- Correct low-contrast native default colors, formatted color tags and explicit base-color setters. Preserve native input/update method ownership and reversible script backups.
+- Verify actual Kanto/Hoenn window/color methods with pinned original skin pixels, native-loop regressions, animated-card clipping, action routing and installation restoration.
+
+See [0.3.13 behavior and Thor checks](docs/DS-0.3.13.md).
+
+## 0.3.11 — Kanto infinity menus
+
+- Apply the approved Kanto figure-eight UI with equal four-button loops, a central Pokémon action, a subtle red/blue patterned background and Pokémon-font labels. Use matching battle loops with Fight centered, INFO above, Run below, Bag left and Pokémon right.
+- Add Return to Title and its three-action save reminder. Use the game's native title transition; save cancellation/failure never returns to title. Keep launcher exit separate.
+- Record successful native manual saves for the reminder; identify an unknown timestamp instead of inventing one. Preserve game restrictions on saving and authoritative battle command indices.
+- Add mirrored geometry, shaped touch, dialog cancellation and native save/title outcome regressions. Retain the synchronized native keyboard and INFO-only status/stages.
+
+See [0.3.11 behavior and Thor checks](docs/DS-0.3.11.md).
+
 ## 0.3.10 — Native keyboard synchronization and menu cleanup
 
 - Draw the bottom naming keyboard from the game's real character tables, active tab, cursor and limits. Touch selects native slots and rejects stale-tab input; physical controls retain the native loop. Correct inverted naming-key highlights and retire the independent PAD mode.

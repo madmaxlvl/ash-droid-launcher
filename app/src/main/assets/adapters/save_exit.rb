@@ -1,13 +1,21 @@
 # Only installed after the original native save method passes compatibility checks.
 module PFDSaveExit036
-  def self.run(scene,nonce)
+  def self.run(scene,nonce,destination=:launcher,should_save=true)
     old_menu=$game_temp.in_menu
     saved=false
     $game_temp.in_menu=true
-    save_scene=PokemonSave_Scene.new
-    screen=PokemonSaveScreen.new(save_scene)
-    saved=screen.pbSaveScreen==true
-    PFDScene.publish('save-exit-result','0-0',nonce,saved ? 'saved' : 'not-saved')
+    if should_save
+      save_scene=PokemonSave_Scene.new
+      screen=PokemonSaveScreen.new(save_scene)
+      saved=screen.pbSaveScreen==true
+    end
+    result=saved ? 'saved' : 'not-saved'
+    if destination==:title && (saved || !should_save)
+      # Scene_Map performs the game's normal unload and pbCallTitle transition.
+      $game_temp.to_title=true
+      result='title'
+    end
+    PFDScene.publish('save-exit-result','0-0',nonce,result)
   rescue StandardError=>error
     PFDScene.warn_once('save before exit',error)
     PFDScene.publish('save-exit-result','0-0',nonce,'failed')

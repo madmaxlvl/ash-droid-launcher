@@ -2,22 +2,24 @@
 
 Android ARM64 player for Pokémon Infinite Fusion Kanto and Hoenn, built around mkxp-z and the AYN Thor's two displays.
 
-**[Download PokéFusionDS 0.3.10](https://github.com/madmaxlvl/ash-droid-launcher/releases/tag/v0.3.10)** · **[Download the complete source](https://github.com/madmaxlvl/ash-droid-launcher/archive/refs/tags/v0.3.10.zip)**
+**0.3.13 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.3.13.md). A source snapshot is not a claim that a matching public release has been published.
 
 The game runs on one display; game-aware touch menus run on the other. On a single display the game uses its native interface. Games and ROMs are not bundled. This is a public testing release: automated verification does not establish physical Thor gameplay stability.
 
-## What's in 0.3.10
+## What's in 0.3.13
 
-- The bottom naming keyboard now mirrors the game's exact four-tab character grid, active tab and cursor. Touch uses native key slots, stale-tab taps are rejected, controller input stays native, and the reversed keyboard highlight is corrected.
-- Unused native name-slot underlines are hidden during DS naming, leaving one insertion caret. Original visibility returns when DS integration is unavailable.
-- Actual pause menus immediately show their real command list on the bottom display. Duplicate App Options, battle INFO and Symbol Key shortcuts are removed.
-- [0.3.10 changes and hardware checks](docs/DS-0.3.10.md). The new Infinite Fusion theme samples are drafts; this patch retains the current visual theme.
+- Fixed main-menu cards with Pokémon centered; five isolated battle cards retain Fight/Info/Run/Bag/Pokémon positions. No infinity ribbon or background motifs.
+- Separate clipped image and label areas, with actual-glyph font fitting and disjoint touch regions.
+- Header-free secondary pages with shared footer navigation and matching Kanto colors. Remove the former branded banner and duplicate top/page-level navigation.
+- Opaque cream native text-window bodies and contrast-safe default/formatted text, preserving the original skin files, borders, cursors and game fonts.
+- Keep the synchronized keyboard, one Space key, native Quest Log and bottom-screen Pokédex controls from 0.3.12.
+- [0.3.13 behavior and Thor checks](docs/DS-0.3.13.md).
 
 ## Included interface features
 
-- Circular overworld menu with Pokémon in the center and fixed curved surrounding buttons. **Game Menu**, between **App Options** and **Game Options**, opens the game's own commands with original indices and pagination.
-- Battle ring with **Fight** in the center, **Bag** left, **Pokémon** right, **INFO** above and **Run** below. Status conditions and stat buffs/debuffs appear **inside INFO only**. INFO shows both active sides, all seven stat stages, moves, abilities and a symbol key.
-- Large animated button artwork, crossing swords, a sneaker, closed Poké Ball wobble, Pokémon-font labels, type symbols, type-colored move cards and effectiveness indicators.
+- Three-by-three overworld menu with Pokémon in the center. **Game Menu**, between **App Options** and **Game Options**, opens the game's own commands with original indices and pagination.
+- Five-card battle menu with **Fight** in the center, **Bag** left, **Pokémon** right, **INFO** above and **Run** below. Status conditions and stat buffs/debuffs appear **inside INFO only**. INFO shows both active sides, all seven stat stages, moves, abilities and a symbol key.
+- Clipped animated button artwork, crossing swords, a sneaker, closed Poké Ball wobble, Pokémon-font labels, type symbols, type-colored move cards and effectiveness indicators.
 - **App Options** has three clearly numbered pages: resume, return to launcher, speed, display, audio, feedback, animation, diagnostics and controller help. There are no Play/Runtime/Help tabs or duplicate app gameplay-rule overrides.
 - Save & Exit waits for the native save screen's successful result. Cancelled or failed saves keep the game open. Save is available only when the game permits it.
 - Per-edition **Check Game & Sprite Updates** from the launcher. Checks are read-only; unknown imported revisions, customized catalogs and offline results are identified rather than presented as confirmed updates.
@@ -28,18 +30,18 @@ See [controls, compatibility and hardware checks](docs/DS-0.3.9.md).
 
 ## Installation
 
-Install the signed release APK over the standard-package 0.2.4–0.3.9 builds. Version 0.3.10 uses Android version code **23**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
+Install the signed release APK over the standard-package 0.2.4–0.3.12 builds. Version 0.3.13 uses Android version code **26**, so it updates both public 0.3.9 (code 22) and the earlier 0.3.9 hotfix (code 21). Package: `com.pokefusionds.player`. The published certificate matches the recovery release signer; no game redownload or app uninstall is needed.
 
 Launch the existing extracted game folder. Kanto and Hoenn have separate installation slots. For an existing microSD installation, choose the complete extracted folder containing `Game.ini`, `Data`, `Graphics` and `Audio`. Export saves before uninstalling the Android application itself; removing the Android app can erase its private data. For old 0.2.3 installs, read the [signing migration notes](docs/RECOVERY-0.2.4.md).
 
-Native Game Options remain the source of gameplay rules, including any Nuzlocke toggle supplied by that game version. Full custom Pokédex, summary, fusion, storage and quest replacements are unfinished; their original game interfaces remain available. No link trades/battles, save editor, rewind or emulator cheat-code system is claimed.
+Native Game Options remain the source of gameplay rules, including any Nuzlocke toggle supplied by that game version. Native Pokédex browsing and Quest Log controls are integrated. Custom summary, fusion and storage replacements remain unfinished; their original game interfaces remain available. No link trades/battles, save editor, rewind or emulator cheat-code system is claimed.
 
 ## Source and builds
 
 | Path | Purpose |
 |---|---|
 | `app/src/main/java/.../launcher` | Installation library, safe removal, update checks, diagnostics and guarded script hooks |
-| `app/src/main/java/.../ui` | Animated artwork, type/status symbols, circular geometry and typography |
+| `app/src/main/java/.../ui` | Animated artwork, type/status symbols, bounded menu cards and typography |
 | `app/src/main/java/org/libsdl/app` | Android SDL/input/display integration and bottom-screen menus |
 | `app/src/main/assets` | Ruby bridge, adapters, fonts and app assets |
 | `app/jni/mkxp-z` | Native RPG Maker runtime and Ruby/HTTP bindings |

@@ -14,8 +14,10 @@ public final class NamingKeyboard {
     public int tabs(){return labels.length;}
     public String label(int index){return labels[index];}
     public String key(int slot){return slot>=0&&slot<glyphs[tab].length?new String(Character.toChars(glyphs[tab][slot])):"";}
+    public int spaceSlot(){for(int i=0;i<glyphs[tab].length;i++)if(glyphs[tab][i]==' ')return i;return -1;}
+    public boolean padding(int slot){String key=key(slot);return key.isEmpty()||key.codePoints().allMatch(Character::isWhitespace);}
     public boolean focused(String op,String arg){
-        if(op.equals("name-key"))return cursor>=0&&arg.equals(tab+":"+cursor);
+        if(op.equals("name-key"))return cursor>=0&&(arg.equals(tab+":"+cursor)||(padding(cursor)&&arg.equals(tab+":"+spaceSlot())));
         if(op.equals("name-tab"))return cursor>=-6&&cursor<=-3&&arg.equals(""+(cursor+6));
         return (op.equals("delete")&&cursor==-2)||(op.equals("done")&&cursor==-1);
     }

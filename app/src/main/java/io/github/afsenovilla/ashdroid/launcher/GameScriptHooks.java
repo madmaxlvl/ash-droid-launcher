@@ -6,6 +6,21 @@ import java.io.IOException;
 public final class GameScriptHooks {
   private GameScriptHooks() {}
 
+  public static String textContrast(String source)throws IOException {
+    source=once(source,"def getDefaultTextColors(windowskin)","def pfd_default_text_colors_0313(windowskin)");
+    return once(source,"def getSkinColor(windowskin,color,isDarkSkin)","def pfd_skin_color_0313(windowskin,color,isDarkSkin)");
+  }
+  public static String textWindows(String source)throws IOException {
+    source=once(source,"  def __setWindowskin(skin)\n","  def __setWindowskin(skin)\n    skin=PFDReadability0313.skin_for(self,skin) if defined?(PFDReadability0313)\n");
+    return once(source,"    @customskin.dispose if @customskin\n    super\n  end\nend",
+        "    @customskin.dispose if @customskin\n    super\n  ensure\n    PFDReadability0313.release(self) if defined?(PFDReadability0313)\n  end\nend");
+  }
+  public static String textWindowColors(String source)throws IOException {
+    String anchor="    @baseColor = value\n";
+    if(source.split(java.util.regex.Pattern.quote(anchor),-1).length!=4)throw new IOException("Unsupported text window color setters");
+    return source.replace(anchor,"    @baseColor = defined?(PFDReadability0313) ? PFDReadability0313.readable_color(self.windowskin,value) : value\n");
+  }
+
   public static String once(String source, String before, String after) throws IOException {
     source = source.replace("\r\n", "\n").replace("\r", "\n");
     int i = source.indexOf(before);
@@ -162,6 +177,32 @@ public final class GameScriptHooks {
         if (!str.contains("class PokemonSaveScreen\n") || !str.contains("  def pbSaveScreen\n") || !str.contains("    return ret\n")) {
             throw new IOException("Unsupported save screen");
         }
-        return once(once(str, "      if Game.save\n", "      if Game.save\n"), "        ret = true\n      else\n", "        ret = true\n      else\n");
+        return once(once(str, "      if Game.save\n", "      if Game.save\n        PFDScene.saved_now if defined?(PFDScene)\n"), "        ret = true\n      else\n", "        ret = true\n      else\n");
+    }
+
+    public static String pokedex(String source)throws IOException {
+        if(!source.contains("class PokemonPokedex_Scene")||!source.contains("  def pbPokedex()"))throw new IOException("Unsupported Pokédex list");
+        source=once(source,"        pbUpdate\n        if oldindex", "        pbUpdate\n        pfd_dex = PFDPokedex0312.list_input(self)\n        if oldindex");
+        source=once(source,"        elsif Input.trigger?(Input::BACK)\n", "        elsif Input.trigger?(Input::BACK) || pfd_dex == :back\n");
+        source=once(source,"        elsif Input.trigger?(Input::USE)\n", "        elsif Input.trigger?(Input::USE) || pfd_dex == :open\n");
+        source=once(source,"          pokedexQuickSearch\n", "          PFDScene.idle if defined?(PFDScene)\n          pokedexQuickSearch\n");
+        return once(source,"          pbDexSearch\n", "          PFDScene.idle if defined?(PFDScene)\n          pbDexSearch\n");
+    }
+
+    public static String pokedexEntry(String source)throws IOException {
+        int first=source.indexOf("  def pbScene\n"),last=first<0?-1:source.indexOf("\n  def ",first+8);
+        if(first<0||last<0||!source.contains("def pbGoToPrevious")||!source.contains("def pbGoToNext"))throw new IOException("Unsupported Pokédex entry");
+        String body=source.substring(first,last);
+        body=once(body,"      pbUpdate\n", "      pbUpdate\n      pfd_dex = PFDPokedex0312.entry_input(self)\n");
+        String[][] keys={{"BACK","back"},{"USE","use"},{"UP","up"},{"DOWN","down"}};
+        for(String[] key:keys)body=once(body,"Input.trigger?(Input::"+key[0]+")", "(Input.trigger?(Input::"+key[0]+") || pfd_dex == :"+key[1]+")");
+        body=once(body,"elsif Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT)","elsif Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT) || pfd_dex == :left || pfd_dex == :right");
+        body=once(body,"@page += (Input.trigger?(Input::RIGHT) ? 2 : -2)","@page += ((Input.trigger?(Input::RIGHT) || pfd_dex == :right) ? 2 : -2)");
+        return source.substring(0,first)+body+source.substring(last);
+    }
+
+    public static String quests(String source)throws IOException {
+        if(!source.contains("class Questlog\n")||!source.contains("  def handle_input\n")||!source.contains("  def move_selection(dir)\n"))throw new IOException("Unsupported Quest Log");
+        return source;
     }
 }

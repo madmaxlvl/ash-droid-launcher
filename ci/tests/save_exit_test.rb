@@ -28,3 +28,19 @@ $game_temp=OpenStruct.new(in_menu:false)
 end
 raise 'Did not resume native state on all outcomes' unless PFDScene.idles==3
 puts '10 save-exit success/cancel/error/nonce/cleanup assertions passed'
+
+[true,false,:error].each do |result|
+  $game_temp.to_title=false
+  PokemonSaveScreen.result=result
+  PFDSaveExit036.run(Object.new,'title-nonce',:title,true)
+  raise 'Returned to title after a cancelled/failed save' unless $game_temp.to_title==(result==true)
+  expected=result==true ? 'title' : result==false ? 'not-saved' : 'failed'
+  raise 'Wrong title result' unless PFDScene.packets.last==['save-exit-result','0-0','title-nonce',expected]
+  raise 'Title save leaked menu state' unless $game_temp.in_menu==false
+end
+$game_temp.to_title=false
+PokemonSaveScreen.result=:error
+PFDSaveExit036.run(Object.new,'no-save',:title,false)
+raise 'Return without saving did not use the native title transition' unless $game_temp.to_title
+raise 'Return without saving attempted a save' unless PFDScene.packets.last==['save-exit-result','0-0','no-save','title']
+puts '11 title-return success/cancel/error/no-save assertions passed'

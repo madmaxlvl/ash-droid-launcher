@@ -20,19 +20,20 @@ import io.github.afsenovilla.ashdroid.ui.*;
 /** Console-style launcher components with one shared controller/touch focus state. */
 final class Ui
 {
-    static final int BG = 0xff0a1325;
-    static final int FG = 0xffedf6ff;
-    static final int DIM = 0xffa2bad2;
-    static final int ACCENT = 0xff66f2da;
-    static final int SURFACE = 0xff192a43;
-    static final int GREEN = 0xff66f2da;
-    static final int GREEN_FOCUS = 0xff91fff0;
+    static final int BG = KantoTheme.PAPER;
+    static final int FG = KantoTheme.INK;
+    static final int DIM = KantoTheme.MUTED;
+    static final int ACCENT = KantoTheme.BLUE;
+    static final int SURFACE = 0xffffe9c3;
+    static final int GREEN = KantoTheme.GREEN;
+    static final int GREEN_FOCUS = 0xffa7ce7b;
 
     private final Activity mAct;
 
     Ui(Activity act)
     {
         mAct = act;
+        KantoArt.load(act);
     }
 
     int dp(float v)
@@ -122,7 +123,7 @@ final class Ui
         Button b = button(label, l);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(FG);
         b.setPadding(dp(22), dp(15), dp(22), dp(15));
 
         b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x35ff93a5),new FusionChrome.Surface(mAct,FusionChrome.RED,false),null));
@@ -183,10 +184,10 @@ final class Ui
         return r;
     }
 
-    static final int LIST_BG = 0xff192a43;
-    static final int LIST_FOCUS = 0xff244b60;
-    static final int LIST_LINE = 0xff344b65;
-    static final int DANGER = 0xffff8394;
+    static final int LIST_BG = KantoTheme.PAPER;
+    static final int LIST_FOCUS = 0xffd8e4f3;
+    static final int LIST_LINE = 0xffc2b398;
+    static final int DANGER = KantoTheme.RED;
 
     /** Rounded group of settings rows (console-style list). */
     LinearLayout group()

@@ -185,7 +185,7 @@ public final class PfdRuntime {
                 }
                 String strDecode4 = decode(strArrSplit2[0]);
                 String strDecode5 = decode(strArrSplit2[1]);
-                if (!strDecode4.matches("[0-9a-f-]{36}") || !Arrays.asList("saved", "not-saved", "failed").contains(strDecode5)) {
+                if (!strDecode4.matches("[0-9a-f-]{36}") || !Arrays.asList("saved", "title", "not-saved", "failed").contains(strDecode5)) {
                     return false;
                 }
                 receiver.saveExit(strDecode4, strDecode5);

@@ -19,14 +19,20 @@ ruby ci/tests/speed_adapter_test.rb
 ruby ci/tests/field_stability_test.rb
 ruby ci/tests/save_exit_test.rb
 ruby ci/tests/opponent_details_test.rb
+ruby ci/tests/quest_item_test.rb
 if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
   javac -cp "$work" -d "$work" ci/tests/GameReferenceTest.java
   java -cp "$work" GameReferenceTest "$PFD_REFERENCE_ROOT" "$work/patched"
+  javac -d "$work" ci/tests/WindowSkinFixtures.java
+  java -cp "$work" WindowSkinFixtures "$PFD_REFERENCE_ROOT" "$work/skins"
   for source in "$work"/patched/*/*.rb; do ruby -c "$source"; done
   ruby ci/tests/battle_scene_test.rb "$work/patched"
   for edition in kanto hoenn; do
     ruby ci/tests/unreal_time_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
     ruby ci/tests/menu_scene_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
     ruby ci/tests/naming_scene_test.rb "$work/patched" "$edition"
+    ruby ci/tests/pokedex_scene_test.rb "$work/patched" "$edition"
+    ruby ci/tests/quest_scene_test.rb "$work/patched" "$edition"
+    ruby ci/tests/readability_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$work/skins" "$edition"
   done
 fi

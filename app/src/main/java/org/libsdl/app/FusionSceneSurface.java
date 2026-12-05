@@ -106,6 +106,10 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
         dsMenuView.listener(new DsMenuView.Listener() {
             @Override
             public void command(String str, String str2) {
+                if (str.equals("runtime-save-title") || str.equals("runtime-return-title")) {
+                    FusionSceneSurface.this.beginTitleReturn(str.equals("runtime-save-title"));
+                    return;
+                }
                 if (str.equals("runtime-save-exit")) {
                     FusionSceneSurface.this.beginSaveExit();
                     return;
@@ -152,6 +156,18 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
         }
     }
 
+    void beginTitleReturn(boolean save) {
+        DsMenuState displayed=this.displayed;
+        if (!running || stalled || blocked || !displayed.mode.equals("field") || !state.context.equals(displayed.context)) return;
+        boolean title=Arrays.stream(displayed.fields).anyMatch(value->value.startsWith("RETURN_TITLE|"));
+        boolean canSave=Arrays.stream(displayed.fields).anyMatch(value->value.startsWith("SAVE_EXIT|"));
+        if (!title || (save&&!canSave)) return;
+        String nonce=UUID.randomUUID().toString();
+        if(PfdRuntime.send(token,displayed.context,save?"save-title":"return-title",nonce)) {
+            saveExitNonce=nonce;lastCommand=SystemClock.elapsedRealtime();blocked=true;view.busy(true);
+        }
+    }
+
     @Override
     public void saveExit(final String str, final String str2) {
         this.ui.post(new Runnable() {
@@ -169,6 +185,8 @@ final class FusionSceneSurface implements PfdRuntime.Receiver {
             this.view.busy(false);
             if (str2.equals("saved")) {
                 this.host.finish();
+            } else if (str2.equals("title")) {
+                // The game switches to its own title scene. Keep the Android runtime open.
             } else {
                 Toast.makeText(this.host, str2.equals("failed") ? "Save failed. The game remains open." : "Save not completed. The game remains open.", 1).show();
             }

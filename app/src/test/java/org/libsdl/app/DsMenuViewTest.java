@@ -144,7 +144,7 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void partyAndBagUseGameProvidedIndices() {
+  public void partyAndBagUseGameProvidedIndices() throws Exception {
     view.update(
         new DsMenuState(
             "party",
@@ -153,7 +153,7 @@ public class DsMenuViewTest {
               "0", "TEST A\t12\t20\t36\tNONE\t\t0\t", "TEST B\t8\t9\t25\tPARALYSIS\tBerry\t0\t"
             }));
     draw(720, 480);
-    tap(524, 132);
+    tapControl("choose","1");
     assertEquals("choose:1", commands.get(0));
     commands.clear();
     view.update(
@@ -162,7 +162,7 @@ public class DsMenuViewTest {
             "123-4",
             new String[] {"6", "Medicine", "2", "8", "10", "6", "Potion\t3\t", "Antidote\t2\t"}));
     draw(720, 480);
-    tap(300, 164);
+    tapControl("choose","6");
     assertEquals("choose:6", commands.get(0));
   }
 
@@ -195,11 +195,11 @@ public class DsMenuViewTest {
     draw(720,480); tapControl("choose","1");
     assertEquals("choose:1",commands.get(0)); commands.clear();
     view.update(new DsMenuState("moves", "123-11", new String[] {"1", "TEST", "0", "0", "Empty\tFIRE\t0\t10\t0", "Ready\tWATER\t2\t15\t1"}));
-    draw(720,480); tap(150,160); assertTrue(commands.isEmpty());
-    tap(510,160); assertEquals("choose:1",commands.get(0));commands.clear();
-    tap(360,395); assertTrue(commands.isEmpty()); // Mega locked by the game.
+    draw(720,480); tapControl("choose","0"); assertTrue(commands.isEmpty());
+    tapControl("choose","1"); assertEquals("choose:1",commands.get(0));commands.clear();
+    tapControl("mega",""); assertTrue(commands.isEmpty()); // Mega locked by the game.
     view.update(new DsMenuState("targets", "123-12", new String[] {"1", "0", "1\tEnemy A", "3\tEnemy B"}));
-    draw(720,480); tap(360,225);assertEquals("choose:3",commands.get(0));
+    draw(720,480); tapControl("choose","3");assertEquals("choose:3",commands.get(0));
   }
 
   @Test
@@ -229,7 +229,8 @@ public class DsMenuViewTest {
     save("battle-info-landscape.png",draw(1080,720));save("battle-info-portrait.png",draw(720,1080));
     tapControl("info-page","");draw(720,480);assertEquals(1,value(view,"opponentPage"));
     tapControl("local-close","");draw(720,480);assertEquals(false,value(view,"infoOpen"));assertTrue(commands.isEmpty());
-    tapControl("home","");assertEquals(Collections.singletonList("home:"),commands);
+    // Header-free battle root has five actions; HOME remains available inside INFO.
+    tapControl("local-info","");tapControl("home","");assertEquals(Collections.singletonList("home:"),commands);
   }
 
   @Test public void enemyMovesAndAbilityPagesNeverEmitGameplayCommands() throws Exception {
@@ -267,11 +268,11 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void headerBackAndHomeRespectForcedPrompts() {
+  public void footerBackAndHomeRespectForcedPrompts() throws Exception {
     view.update(new DsMenuState("prompt","123-60",new String[]{"0","Choose language","0","English","Français"}));
-    draw(720,480);tap(50,40);tap(650,40);assertTrue(commands.isEmpty());
+    draw(720,480);tapControl("back","");tapControl("home","");assertTrue(commands.isEmpty());
     view.update(new DsMenuState("prompt","123-61",new String[]{"0","Optional choice","1","Yes","No"}));
-    draw(720,480);tap(50,40);tap(650,40);assertEquals(Arrays.asList("back:","home:"),commands);
+    draw(720,480);tapControl("back","");tapControl("home","");assertEquals(Arrays.asList("back:","home:"),commands);
   }
 
   @Test
@@ -289,7 +290,7 @@ public class DsMenuViewTest {
   }
 
   private boolean mint(Bitmap image,int left,int top,int right,int bottom){
-    for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xff66f2da)return true;return false;
+    for(int x=left;x<right;x++)for(int y=top;y<bottom;y++)if(image.getPixel(x,y)==0xffb83c37)return true;return false;
   }
   @Test
   public void hoverSelectsOneCircularControlAndNativeMenuMirrorsTheRealCommandList() throws Exception {
@@ -313,37 +314,38 @@ public class DsMenuViewTest {
   }
 
   @Test
-  public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() {
+  public void languageAndDifficultyPromptsUseBottomChoicesAndRespectCancelRules() throws Exception {
     view.update(new DsMenuState("prompt","123-30",new String[]{"1","Choose language","0","English","Français","Español"}));
     Bitmap initial = draw(720,480);
-    assertTrue(mint(initial,44,210,50,230));
-    tap(360,210);
+    RectF selected=(RectF)value(control("choose","1"),"r");float scale=(Float)value(view,"scale");
+    assertTrue(mint(initial,(int)(selected.left*scale),(int)(selected.top*scale),(int)(selected.right*scale),(int)(selected.bottom*scale)));
+    tapControl("choose","1");
     assertEquals(Collections.singletonList("choose:1"),commands);
-    commands.clear();tap(360,395);assertTrue(commands.isEmpty());
+    commands.clear();tapControl("back","");assertTrue(commands.isEmpty());
     view.update(new DsMenuState("prompt","123-31",new String[]{"2","Difficulty","1","Easy","Normal","Hard"}));
-    draw(720,480);tap(360,270);
+    draw(720,480);tapControl("choose","2");
     assertEquals(Collections.singletonList("choose:2"),commands);
-    commands.clear();tap(360,395);assertEquals(Collections.singletonList("back:"),commands);
+    commands.clear();tapControl("back","");assertEquals(Collections.singletonList("back:"),commands);
   }
 
   @Test
-  public void actualOptionRowsAdjustValuesOpenSubmenusAndKeepBoundsDisabled() {
+  public void actualOptionRowsAdjustValuesOpenSubmenusAndKeepBoundsDisabled() throws Exception {
     view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","3","0","Choose difficulty","0\tDifficulty\tNormal\tvalue\t1\t1","1\tSystem & Audio\t\tbutton\t0\t0","2\tConfirm\t\tdone\t0\t0"}));
-    draw(720,480);tap(650,145);
+    draw(720,480);tapControl("option-right","0");
     assertEquals(Collections.singletonList("option-right:0"),commands);commands.clear();
-    tap(300,210);assertEquals(Collections.singletonList("option-open:1"),commands);commands.clear();
+    tapControl("option-open","1");assertEquals(Collections.singletonList("option-open:1"),commands);commands.clear();
     view.update(new DsMenuState("settings","123-32",new String[]{"0","Options","2","0","Lower bound","0\tDifficulty\tEasy\tvalue\t0\t1","1\tConfirm\t\tdone\t0\t0"}));
-    Bitmap before=draw(720,480);tap(590,145);assertTrue(commands.isEmpty());
+    Bitmap before=draw(720,480);tapControl("option-left","0");assertTrue(commands.isEmpty());
     view.busy(true);Bitmap pending=draw(720,480);
     assertEquals(before.getPixel(45,145),pending.getPixel(45,145));
-    view.busy(false);draw(720,480);tap(300,210);
+    view.busy(false);draw(720,480);tapControl("option-open","1");
     assertEquals(Collections.singletonList("option-open:1"),commands);
   }
 
   @Test
-  public void optionPagesRetainActualIndicesAndIdleHasNoGameMenuShortcut() {
+  public void optionPagesRetainActualIndicesAndIdleHasNoGameMenuShortcut() throws Exception {
     view.update(new DsMenuState("settings","123-33",new String[]{"9","Options","11","8","Value from the game","8\tOption eight\tOne\tvalue\t0\t1","9\tOption nine\tTwo\tvalue\t1\t1","10\tConfirm\t\tdone\t0\t0"}));
-    draw(720,480);tap(650,210);
+    draw(720,480);tapControl("option-right","9");
     assertEquals(Collections.singletonList("option-right:9"),commands);commands.clear();
     view.update(DsMenuState.idle());draw(720,480);tap(600,395);
     assertEquals(Collections.singletonList("input:confirm"),commands);
@@ -375,8 +377,9 @@ public class DsMenuViewTest {
 
   @Test public void appOptionsAndBattleInfoControlsAppearOnlyOnce() throws Exception {
     field();assertEquals(1,controlCount("game-menu",""));tapControl("game-menu","");draw(720,480);assertEquals(0,controlCount("game-menu",""));tapControl("tools-close","");
-    view.update(statusFixture(true));draw(720,480);assertEquals(1,controlCount("local-info",""));assertEquals(1,controlCount("game-menu",""));
+    view.update(statusFixture(true));draw(720,480);assertEquals(1,controlCount("local-info",""));assertEquals(0,controlCount("game-menu",""));
     tapControl("local-info","");draw(720,480);assertEquals(0,controlCount("local-info",""));assertEquals(1,controlCount("info-tab","3"));
+    assertEquals(1,controlCount("game-menu",""));
     tapControl("info-tab","3");draw(720,480);assertEquals(1,controlCount("info-tab","3"));save("battle-symbol-key.png",draw(1080,720));
   }
   @Test public void missingOrInvalidNativeLayoutNeverInventsAnotherKeyboard() throws Exception {
@@ -385,8 +388,78 @@ public class DsMenuViewTest {
     String[] fields=nativeNameFields("Max",1,12,0,0);fields[10]="1000000";view.update(new DsMenuState("name","123-5",fields));draw(720,480);assertNull(((DsMenuState)value(view,"state")).keyboard);
   }
 
+  private DsMenuState menuField(boolean save) {
+    return new DsMenuState("field","123-411",new String[]{"POKEMON|Pokémon","POKEDEX|Pokédex","BAG|Bag","PLAYER|Trainer",
+        "SAVE|Save","OPTIONS|Options","MENU|Game Menu","RETURN_TITLE|Return to Title","QUESTS|Quest Log",save?"SAVE_EXIT|Save & Exit":"", "LAST_SAVE|"+(System.currentTimeMillis()/1000-480)});
+  }
+
+  @Test public void mainCardsHaveSeparateArtworkLabelsAndNonOverlappingTouchAreas() throws Exception {
+    view.update(menuField(true));
+    for(int[] size:new int[][]{{1240,1080},{720,480},{720,1080}}) {
+      draw(size[0],size[1]);List<?> hits=(List<?>)value(view,"hits");assertEquals(9,hits.size());
+      for(int i=0;i<hits.size();i++) {
+        Object hit=hits.get(i);
+        io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment shape=(io.github.afsenovilla.ashdroid.ui.KantoMenu.Segment)value(hit,"cardSegment");
+        assertTrue(shape.contains(shape.focusX,shape.focusY));
+        assertTrue(shape.bounds.contains(shape.labelBounds));assertTrue(shape.bounds.contains(shape.artworkBounds));
+        assertFalse("An icon must never extend beneath a label",RectF.intersects(shape.artworkBounds,shape.labelBounds));
+        for(int j=i+1;j<hits.size();j++)assertFalse("Visible menu cards must have disjoint hit areas",RectF.intersects(shape.bounds,(RectF)value(hits.get(j),"r")));
+      }
+      Object center=control("open","POKEMON");assertEquals(size[0]/(Float)value(view,"scale")/2,(Float)value(center,"focusX"),.1f);
+    }
+    save("kanto-main-thor.png",draw(1240,1080));
+  }
+
+  @Test public void titleReminderHasOnlyThreeActionsAndCancelNeverLeavesTheGame() throws Exception {
+    view.update(menuField(true));tapControl("game-menu","");commands.clear();tapControl("title-open","");draw(1240,1080);
+    assertEquals(3,((List<?>)value(view,"hits")).size());assertTrue(commands.isEmpty());
+    save("kanto-return-thor.png",draw(1240,1080));
+    assertTrue(view.controller(KeyEvent.KEYCODE_BUTTON_B,0));assertEquals(false,value(view,"titleConfirm"));assertTrue(commands.isEmpty());
+    tapControl("game-menu","");commands.clear();tapControl("title-open","");tapControl("title-save","");assertEquals(Collections.singletonList("runtime-save-title:"),commands);
+    commands.clear();view.update(menuField(false));tapControl("game-menu","");commands.clear();tapControl("title-open","");draw(720,480);
+    assertEquals(false,value(control("title-save",""),"enabled"));
+    tapControl("title-return","");assertEquals(Collections.singletonList("runtime-return-title:"),commands);
+  }
+
+  @Test public void cardBattleHasOneInfoButtonAndUsesNativeCommandIndices() throws Exception {
+    view.update(new DsMenuState("battle","123-412",new String[]{"0","Choose","0","Fight","Bag","Pokémon","Run"}));
+    draw(1240,1080);assertEquals(5,((List<?>)value(view,"hits")).size());assertEquals(1,controlCount("local-info",""));
+    save("kanto-battle-thor.png",draw(1240,1080));
+    for(int command=0;command<4;command++){commands.clear();tapControl("choose",""+command);assertEquals(Collections.singletonList("choose:"+command),commands);}
+  }
+
+  @Test public void namingHasOneLabeledSpaceAndNoEmptyOrWhitespaceKeyCaps()throws Exception {
+    view.update(name("Max",1,12,0,10));draw(1240,1080);
+    NamingKeyboard keys=((DsMenuState)value(view,"state")).keyboard;int spaces=0;
+    for(Object hit:(List<?>)value(view,"hits"))if(value(hit,"op").equals("name-key")) {
+      int slot=Integer.parseInt(((String)value(hit,"arg")).split(":")[1]);String glyph=keys.key(slot);
+      assertFalse(glyph.isEmpty());if(glyph.equals(" "))spaces++;
+    }
+    assertEquals(1,spaces);assertTrue(keys.focused("name-key","0:"+keys.spaceSlot()));
+    save("kanto-keyboard-thor.png",draw(1240,1080));
+    tapControl("name-key","0:"+keys.spaceSlot());assertEquals(Collections.singletonList("name-key:0:"+keys.spaceSlot()),commands);
+  }
+
+  @Test public void pokedexUsesNativeIndicesAndSwipeCannotChooseARowOrCrossAScene()throws Exception {
+    view.update(new DsMenuState("pokedex","123-450",new String[]{"8","30","7","Pokédex","7\t1\tBulbasaur\t1\t1\t1","8\t2\tIvysaur\t2\t0\t1","9\t3\tVenusaur\t3\t0\t1"}));
+    draw(1240,1080);save("kanto-pokedex-thor.png",draw(1240,1080));
+    tapControl("choose","8");assertEquals(Collections.singletonList("choose:8"),commands);commands.clear();
+    draw(720,480);event(MotionEvent.ACTION_DOWN,300,180);event(MotionEvent.ACTION_MOVE,300,100);event(MotionEvent.ACTION_UP,300,100);
+    assertEquals(1,commands.size());assertTrue(commands.get(0).startsWith("scroll:"));commands.clear();
+    event(MotionEvent.ACTION_DOWN,300,180);event(MotionEvent.ACTION_MOVE,300,100);
+    view.update(new DsMenuState("field","123-451",new String[]{"BAG|Bag"}));event(MotionEvent.ACTION_UP,300,100);assertTrue(commands.isEmpty());
+  }
+
+  @Test public void questLogShowsLiveCategoriesAndReadablePaginatedDescriptions()throws Exception {
+    view.update(new DsMenuState("quests","123-460",new String[]{"0","0","2","0","Quest Log","0\tSide Quests\t8","1\tCompleted\t3"}));
+    save("kanto-quests-thor.png",draw(1240,1080));tapControl("choose","1");assertEquals(Collections.singletonList("choose:1"),commands);commands.clear();
+    String description=String.join(" ",Collections.nCopies(80,"A game-provided quest description with readable details."));
+    view.update(new DsMenuState("quests","123-461",new String[]{"2","1","8","0","Side Quests","Find the missing Pokémon",description,"Cerulean City"}));
+    save("kanto-quest-detail-thor.png",draw(1240,1080));tapControl("localpage","next");draw(720,480);assertEquals(1,value(view,"page"));assertTrue(commands.isEmpty());
+  }
+
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui0310");
+    File dir = new File("build/reports/ds-ui0313");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
