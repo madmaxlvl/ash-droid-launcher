@@ -1,3 +1,15 @@
+## 0.4.0 — Adventure library and guided installation
+
+- Rebuild the launcher around illustrated Kanto/Hoenn adventure covers, actual starter artwork, edition management pages and three numbered App Options pages.
+- Require destination selection and path/free-space review before official downloads, ZIP installs and folder copies. Add folder creation, parent navigation and paginated browsing.
+- Keep selection unchanged until confirmation. Guard nonempty destinations, edition overlap, linked game paths, running games and retained save locations.
+- Use matching dialogs and live installation progress, including cooperative cancel handling. Keep a single worker guard until cleanup finishes.
+- Validate the selected edition before a ZIP swap and hold the shared runtime lease for ZIP extraction/activation.
+- Apply the brighter shared palette and larger clipped illustrations across the circular and secondary menus. Keep native text repairs, naming, Quest Log, Pokédex and Info-only status/stage behavior.
+- Include pinned artwork provenance and upstream notices; game payloads are still separate.
+
+See [0.4.0 behavior and Thor checks](docs/DS-0.4.0.md).
+
 ## 0.3.15 — Circular menus with motion and depth
 
 - Give circular menu buttons richer color shading, a metallic Poké Ball rim and cream label bands.
