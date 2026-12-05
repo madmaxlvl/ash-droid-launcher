@@ -12,6 +12,8 @@ public final class KantoArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Rect source=new Rect();
     private final RectF target=new RectF();
+    private final IconMotion motion=new IconMotion();
+    private final Path sparkle=new Path();
     private static final ColorMatrixColorFilter GRAY;
     static {ColorMatrix matrix=new ColorMatrix();matrix.setSaturation(0);GRAY=new ColorMatrixColorFilter(matrix);}
     public static synchronized void load(Context context) {
@@ -28,16 +30,31 @@ public final class KantoArt {
         int slot=slot(id);if(atlas==null||slot<0||size<=0)return false;
         int cellW=atlas.getWidth()/4,cellH=atlas.getHeight()/3;
         source.set(slot%4*cellW,slot/4*cellH,(slot%4+1)*cellW,(slot/4+1)*cellH);
-        target.set(x-size/2,y-size/2,x+size/2,y+size/2);
+        // Reserve room for the action so illustrated edges stay inside their button.
+        float artSize=size*.94f;
+        target.set(x-artSize/2,y-artSize/2,x+artSize/2,y+artSize/2);
         int save=c.save();
-        if(enabled&&time>0&&UiMotion.enabled()) {
-            float wave=(float)Math.sin(time/600.0)*UiMotion.amount();
-            if(id.equals("POKEMON"))c.rotate(wave*7,x,y);
-            else if(id.equals("RUN")){c.translate(wave*size*.025f,-Math.abs(wave)*size*.025f);c.rotate(-wave*3,x,y);}
-            else if(id.equals("FIGHT")){float scale=1+Math.abs(wave)*.035f;c.scale(scale,scale,x,y);}
-            else {c.translate(0,-Math.abs(wave)*size*.018f);c.rotate(wave*1.5f,x,y);}
-        }
+        motion.sample(id,time,enabled&&UiMotion.enabled()?UiMotion.amount():0);
+        c.translate(motion.x*size,motion.y*size);
+        c.rotate(motion.rotation,x,y);c.scale(motion.scale,motion.scale,x,y);
         p.setColorFilter(enabled?null:GRAY);p.setAlpha(enabled?alpha:alpha*145/255);
-        c.drawBitmap(atlas,source,target,p);p.setAlpha(255);p.setColorFilter(null);c.restoreToCount(save);return true;
+        c.drawBitmap(atlas,source,target,p);p.setAlpha(255);p.setColorFilter(null);
+        if(motion.flare>0) {
+            if(id.equals("RUN")) {
+                p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(size*.018f);
+                p.setColor(0xfff3c75a);p.setAlpha((int)(motion.flare*alpha*.8f));
+                for(int line=0;line<3;line++)c.drawLine(x+size*.24f,y+size*(.04f+line*.09f),x+size*(.42f-line*.04f),y+size*(.04f+line*.09f),p);
+            } else {
+                float sx=x+size*(id.equals("FIGHT")?0:.24f),sy=y-size*(id.equals("FIGHT")?.12f:.25f);
+                float r=size*(id.equals("FIGHT")?.13f:.07f)*motion.flare;
+                sparkle.reset();sparkle.moveTo(sx,sy-r);sparkle.lineTo(sx+r*.25f,sy-r*.25f);
+                sparkle.lineTo(sx+r,sy);sparkle.lineTo(sx+r*.25f,sy+r*.25f);
+                sparkle.lineTo(sx,sy+r);sparkle.lineTo(sx-r*.25f,sy+r*.25f);
+                sparkle.lineTo(sx-r,sy);sparkle.lineTo(sx-r*.25f,sy-r*.25f);sparkle.close();
+                p.setStyle(Paint.Style.FILL);p.setColor(0xffffe18b);p.setAlpha((int)(motion.flare*alpha));c.drawPath(sparkle,p);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(size*.009f);p.setColor(0xffab7136);c.drawPath(sparkle,p);
+            }
+        }
+        p.setStyle(Paint.Style.FILL);p.setAlpha(255);c.restoreToCount(save);return true;
     }
 }
