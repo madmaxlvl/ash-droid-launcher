@@ -26,6 +26,7 @@ import io.github.afsenovilla.ashdroid.ui.PokemonTypography;
 import io.github.afsenovilla.ashdroid.ui.RingSegment;
 import io.github.afsenovilla.ashdroid.ui.TouchPrefs;
 import io.github.afsenovilla.ashdroid.ui.UiMotion;
+import io.github.afsenovilla.ashdroid.ui.JourneyChrome;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -55,6 +56,7 @@ public final class DsMenuView extends View {
     private boolean titleConfirm;
     private long lastSavedAt;
     private final KantoMenu cards;
+    private final JourneyChrome journey;
     private int extraPage;
     private int fitMode;
     private final Typeface font;
@@ -277,6 +279,7 @@ public final class DsMenuView extends View {
         this.moveTints = new LinkedHashMap();
         this.chrome = new FusionChrome();
         this.cards = new KantoMenu(context);
+        this.journey = new JourneyChrome(context);
         KantoArt.load(context);
         this.glyphs = new BattleSymbols();
         this.lastBattle = new BattleDetails(new String[0], 0);
@@ -611,6 +614,7 @@ public final class DsMenuView extends View {
     }
 
     private void navigation(Canvas c,float w,float h) {
+        if(launching||(state.mode.equals("prompt")&&!MenuNavigation.canBack(state)))return;
         if(naming()||exitConfirm)return; // These pages own their confirmation/cancellation controls.
         String back=gameMenu?(guide?"guide-close":"tools-close"):moreOpen?"more-close":infoOpen?(moveDetail>=0?"move-list":"local-close"):"back";
         String label=infoOpen&&moveDetail>=0?"Back to Info":"Back";
@@ -1163,37 +1167,10 @@ public final class DsMenuView extends View {
         button(canvas, new RectF(f3 + 4.0f, f7, f4, f8), "CARD ACTIONS", "trainer-actions", "", !this.busy, -1);
     }
 
-    private void loadingPanel(Canvas canvas, float f, float f2) {
-        String str;
-        float f3 = f / 2.0f;
-        float f4 = 0.43f * f2;
-        float fMin = Math.min(34.0f, 0.14f * f2);
-        float f5 = fMin + 12.0f;
-        this.chrome.orbit(canvas, f3, f4, f5, f5, this.frameTime);
-        ball(canvas, f3, f4, 0.7f * fMin);
-        this.p.setStyle(Paint.Style.STROKE);
-        this.p.setStrokeWidth(3.0f);
-        this.p.setColor(-10030374);
-        float f6 = (f3 - fMin) - 7.0f;
-        float f7 = (f4 - fMin) - 7.0f;
-        float f8 = f3 + fMin + 7.0f;
-        float f9 = f4 + fMin;
-        float f10 = f9 + 7.0f;
-        long j = this.frameTime;
-        canvas.drawArc(f6, f7, f8, f10, j > 0 ? (j % 1800) * 0.2f : -90.0f, 100.0f, false, this.p);
-        this.p.setStyle(Paint.Style.FILL);
-        if (this.loadStage.startsWith("Startup error")) {
-            str = "GAME STARTUP ERROR";
-        } else {
-            str = this.launching ? "LOADING YOUR GAME" : "WAITING FOR THE GAME";
-        }
-        text(canvas, str, f3, f9 + 27.0f, 16.0f, -1181953, true);
-        fitText(canvas, this.launching ? this.loadStage : "The game has not sent a new menu yet", f3, f9 + 44.0f, 11.0f, f - 45.0f, -10030374);
-        text(canvas, "Elapsed " + (this.loadElapsed / 1000) + "s · progress reported by the game", f3, f9 + 60.0f, 8.0f, -4271116, true);
-        if (this.launching) {
-            return;
-        }
-        fitText(canvas, "Your pending taps are held until the game responds", f3, f9 + 73.0f, 8.0f, f - 35.0f, -4271116);
+    private void loadingPanel(Canvas canvas,float w,float h) {
+        int save=canvas.save();canvas.translate(0,28);
+        journey.draw(canvas,w,h-28-(launching?0:32),loadStage,loadElapsed,frameTime,!launching);
+        canvas.restoreToCount(save);
     }
 
     private void pokedex(Canvas c,float w,float h) {
@@ -1627,34 +1604,40 @@ public final class DsMenuView extends View {
     }
 
     private void choices(Canvas canvas, float f, float f2) {
-        int i = this.state.mode.equals("prompt") ? 3 : 2;
-        if (this.state.fields.length < i) {
-            return;
+        int offset=state.mode.equals("prompt")?3:2;
+        int length=state.fields.length-offset;if(length<1)return;
+        int start=Math.min(page*6,((length-1)/6)*6),count=Math.min(6,length-start);
+        String help=state.fields[1];float top=help.isEmpty()?28:56;
+        if(!help.isEmpty())labels.label(canvas,help,new RectF(22,30,f-22,53),13,true,true);
+        boolean footer=!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state));
+        float height=f2-top-(footer?31:0)-(length>6?21:0);
+        int save=canvas.save();canvas.translate(0,top);
+        KantoMenu.Geometry layout=cards.choices(f,Math.max(120,height),count);cards.base(canvas,layout,frameTime);
+        cards.emblem(canvas,layout,length>6?(start/6+1)+" / "+((length+5)/6):"Choose",frameTime);
+        int firstHit=hits.size();
+        String[] palette={"POKEMON","POKEDEX","OPTIONS","INFO","PLAYER","BAG"};
+        for(int i=0;i<count;i++) {
+            int actual=start+i,index=hits.size();String id=palette[actual%palette.length],label=state.fields[offset+actual];
+            hits.add(new Hit(layout.choices.get(i),"choose",""+actual,!busy));
+            cards.button(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1),pressed==index,frameTime,choiceArtwork(label));
+            cards.label(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1));
         }
-        boolean z = i == 2 || this.state.fields[2].equals("1");
-        String str = this.state.fields[1];
-        if (str.length() > 44) {
-            str = str.substring(0, 43) + "…";
-        }
-        text(canvas, str, f / 2.0f, 52.0f, 12.0f, -10030374, true);
-        int length = this.state.fields.length - i;
-        int iMin = Math.min(this.page * 6, Math.max(0, ((length - 1) / 6) * 6));
-        int iMin2 = Math.min(6, length - iMin);
-        float fMin = Math.min(32.0f, (f2 - 119.0f) / Math.max(1, iMin2));
-        int i2 = 0;
-        while (i2 < iMin2) {
-            int i3 = i2 + 1;
-            button(canvas, new RectF(23.0f, (i2 * fMin) + 63.0f, f - 23.0f, (i3 * fMin) + 60.0f), this.state.fields[i + iMin + i2], "choose", "" + (i2 + iMin), !this.busy, this.state.number(0, -1) - iMin);
-            iMin2 = iMin2;
-            i2 = i3;
-        }
+        circularFeedback(canvas,layout);canvas.restoreToCount(save);
+        for(int i=firstHit;i<hits.size();i++){Hit hit=hits.get(i);hit.r.offset(0,top);hit.focusY+=top;hit.offsetY+=top;}
         if (length > 6) {
-            float f3 = f2 - 54.0f;
-            float f4 = f2 - 30.0f;
-            button(canvas, new RectF(23.0f, f3, 85.0f, f4), "PREV", "localpage", "previous", this.page > 0, -1);
-            button(canvas, new RectF(f - 85.0f, f3, f - 23.0f, f4), "NEXT", "localpage", "next", iMin + 6 < length, -1);
-            return;
+            float bottom=f2-(footer?30:6);
+            button(canvas,new RectF(23,bottom-19,100,bottom),"Previous","localpage","previous",start>0&&!busy,-1);
+            button(canvas,new RectF(f-100,bottom-19,f-23,bottom),"Next","localpage","next",start+6<length&&!busy,-1);
         }
+    }
+
+    private String choiceArtwork(String label) {
+        String text=label.toLowerCase(Locale.ROOT);
+        if(text.contains("continue"))return "POKEMON";
+        if(text.contains("new game"))return "PLAYER";
+        if(text.contains("option"))return "GAME_OPTIONS";
+        if(text.contains("language"))return "INFO";
+        return "MENU";
     }
 
     private void settings(Canvas canvas, float f, float f2) {
