@@ -1,3 +1,11 @@
+## 0.4.3 — Animated cartoon presentation
+
+- Add code-native cel-shaded icon rigs with clashing swords, a left-facing stepping sneaker, a hinged bag flap, open Gen 1 Pokédex, closed-ball wobble and independent page/gear/save actions.
+- Restyle shared backgrounds, curved segments, buttons, keyboard keys, detail panels, native dialog actions and launcher covers with bold ink, hard shadows, halftone and sticker labels.
+- Give the credited launcher Pokémon separate hop/tilt/stretch actions and white sticker rims; retain original source artwork and attribution.
+- Keep touch paths, label positions, game command indices and loading behavior fixed. Dynamic, Reduced, Still and Android animator settings remain respected.
+- Match native Continue card/background colors and cel edges while preserving native data, fonts, page selection and reversible backups. Android code 32.
+
 ## 0.4.2 — Focused Continue, passive loading and one shared aesthetic
 
 - Replace the Continue wheel with one circular action and move real native secondary commands to a separate Game Options page.
