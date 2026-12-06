@@ -13,6 +13,7 @@ class Rect
 end
 class Bitmap
   attr_reader :width,:height,:pixels
+  def font;@font||=OpenStruct.new(name:nil,size:nil,outline:true,shadow:true);end
   def initialize(w,h);@width=w;@height=h;@pixels=Array.new(w*h){Color.new(0,0,0,0)};end
   def self.fixture(path)
     w,h,*pixels=File.binread(path).unpack('N*');image=new(w,h)
@@ -79,6 +80,7 @@ cases.each do |name,original|
     [0,1].each do |bubble|
       $PokemonTemp.speechbubble_bubble=bubble
       base,_shadow=getDefaultTextColors(copy)
+      assert.call(_shadow.alpha==0,"#{name}: reading text still has layered shadow outlines")
       assert.call(PFDReadability0313.contrast(rgb.call(base),PFDReadability0313::PAPER)>=4.5,"#{name}: default text lacks contrast")
       [true,false].each do |dark|
         13.times do |color|
@@ -87,6 +89,11 @@ cases.each do |name,original|
         end
       end
     end
+    assert.call(window.borderX==44 && window.startX==22,"#{name}: native horizontal text padding missing") if window.skinformat==0
+    assert.call(window.borderY==40 && window.startY==20,"#{name}: native vertical text padding missing") if window.skinformat==0
+    window.instance_variable_set(:@pfd_fixed_readable_size,true)
+    assert.call(PFDReadability0313.padding_y(window)==0,"#{name}: fixed-size native rows lost height")
+    window.instance_variable_set(:@pfd_fixed_readable_size,false)
     window.baseColor=Color.new(248,248,248)
     assert.call(PFDReadability0313.contrast(rgb.call(window.baseColor),PFDReadability0313::PAPER)>=4.5,"#{name}: explicit white setter bypassed readability")
     window.__setWindowskin(original)
@@ -104,4 +111,64 @@ assert.call(PFDReadability0313.skin_for(plain,original).equal?(original),'Non-te
 assert.call(PFDReadability0313.skin_for(ReadabilityDialog.allocate,nil).nil?,'Explicitly frameless windows were replaced')
 assert.call(SpriteWindow_Base.instance_method(:update).owner==SpriteWindow_Base,'Readability replaced the native update owner')
 assert.call(PFDReadability0313.readable_color(cases.last[1],Color.new(0,0,0,0)).alpha==0,'Invisible text lost its alpha')
+# Exercise the real patched font setters; engine outlines must not multiply native text passes.
+def getCurrentLanguage;:ENGLISH;end
+module MessageConfig
+  def self.pbGetSystemFontName;'Power Green';end
+  def self.pbGetSmallFontName;'Power Green Small';end
+  def self.pbGetNarrowFontName;'Power Green Narrow';end
+end
+bitmap=Bitmap.new(1,1)
+[:pbSetSystemFont,:pbSetSmallFont,:pbSetNarrowFont].each do |setter|
+  bitmap.font.outline=true;bitmap.font.shadow=true;send(setter,bitmap)
+  assert.call(bitmap.font.outline==false && bitmap.font.shadow==false,"#{setter}: extra engine outlines remain")
+end
+assert.call(bitmap.font.name=='Power Green Narrow','Changed native font family')
+# Automatic command sizes retain their original row count while adding margin.
+module Graphics
+  def self.width;512;end
+  def self.height;384;end
+end
+window=ReadabilityCommands.allocate;window.__setWindowskin(cases.last[1])
+window.instance_variable_set(:@row_height,32);window.instance_variable_set(:@column_max,1);window.instance_variable_set(:@column_spacing,0)
+dims=[];window.getAutoDims(['A','B','C'],dims,200)
+assert.call(dims[1]==136,'Auto-sized native command box did not grow with its padding')
+window.instance_variable_set(:@height,dims[1])
+assert.call(window.send(:priv_page_item_max)==3,'Auto-sized command box lost a visible row')
+window.instance_variable_set(:@pfd_fixed_readable_size,true);window.instance_variable_set(:@height,128)
+assert.call(window.send(:priv_page_item_max)==3,'Fixed native rectangle lost a visible row')
+# Run the actual fixed-size constructor and resize method, not just a manually set flag.
+$pfd_layout_skin=cases.last[1]
+class NativeSizedCommands < ReadabilityCommands
+  attr_accessor :x,:y,:width,:height,:viewport
+  def initialize(commands,width)
+    @row_height=32;@column_max=1;@column_spacing=0;@commands=commands
+    __setWindowskin($pfd_layout_skin)
+    dims=[];getAutoDims(commands,dims,width);@width,@height=dims
+  end
+end
+fixed=NativeSizedCommands.newWithSize(['A','B','C'],0,0,200,128)
+assert.call(fixed.instance_variable_get(:@pfd_fixed_readable_size),'Native fixed constructor did not set layout mode')
+assert.call(fixed.borderY==32 && fixed.send(:priv_page_item_max)==3,'Fixed constructor clipped a native row')
+fixed.resizeToFit(['A','B','C'],200)
+assert.call(!fixed.instance_variable_get(:@pfd_fixed_readable_size),'Native auto-size method retained fixed layout mode')
+assert.call(fixed.height==136 && fixed.send(:priv_page_item_max)==3,'Switching to auto size did not reserve text margin')
+assert.call(PFDReadability0313.padding_x(plain)==0,'Non-text artwork received text insets')
+# Icon-bearing native pause commands take the formatted branch. It must carry
+# the window's own contrast colors and preserve transparent shadow alpha.
+class ReadabilityAdvancedCommands < Window_AdvancedCommandPokemon
+  attr_accessor :windowskin,:skinformat,:contents
+  def refresh;end
+end
+def getFormattedText(bitmap,x,y,width,height,text,*args);$pfd_formatted_call=text;[];end
+def drawFormattedChars(*args);end
+formatted=ReadabilityAdvancedCommands.allocate;formatted.__setWindowskin($pfd_layout_skin)
+formatted.contents=Bitmap.new(220,32);formatted.instance_variable_set(:@index,-1)
+formatted.baseColor,formatted.shadowColor=getDefaultTextColors(formatted.windowskin)
+formatted.instance_variable_set(:@commands,['<icon=menuIcons/POKEMON> Pokémon'])
+formatted.drawItem(0,1,Rect.new(0,0,220,32))
+prefix=$pfd_formatted_call.match(/\A<c3=([0-9A-F]+),([0-9A-F]+)>/)
+assert.call(prefix && rgbToColor(prefix[2]).alpha==0,'Formatted native command lost transparent shadow alpha')
+assert.call(PFDReadability0313.contrast(rgb.call(rgbToColor(prefix[1])),PFDReadability0313::PAPER)>=4.5,'Icon-bearing native option bypassed contrast color')
+assert.call($pfd_formatted_call.include?('<icon=menuIcons/POKEMON> Pokémon'),'Lost native command icon or label')
 puts "#{edition}: #{checks} native window pixels/color tags/setter/lifetime assertions passed"

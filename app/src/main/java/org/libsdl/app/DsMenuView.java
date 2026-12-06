@@ -1634,7 +1634,10 @@ public final class DsMenuView extends View {
             float height=h-34;KantoMenu.Segment shape=continuation.layout(w,height);
             int index=hits.size();hits.add(new Hit(shape,"choose","0",!busy));
             continuation.draw(c,w,height,state.fields[3],!busy,active(index,index),pressed==index,frameTime);
-            if(state.fields.length>4)button(c,new RectF(w-142,h-27,w-16,h-7),"Game options ›","load-options","1",!busy,-1);
+            if(state.fields.length>4) {
+                fitText(c,"DOWN / START: more game options",w/2,h-34,8,w-36,INK);
+                button(c,new RectF(w-172,h-27,w-16,h-7),"More game options ›","load-options","1",!busy,-1);
+            }
         } else {
             int start=hits.size(),save=c.save();c.translate(0,-28);choiceList(c,w,h+28,1);c.restoreToCount(save);
             for(int i=start;i<hits.size();i++){Hit hit=hits.get(i);hit.r.offset(0,-28);hit.focusY-=28;hit.offsetY-=28;}

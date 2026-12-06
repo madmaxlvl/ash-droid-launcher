@@ -1,0 +1,17 @@
+# PokéFusionDS 0.4.5 — Native text readability and visible overflow
+
+This update fixes the game's own text/menu windows as well as the touch interface. It keeps original game fonts, icons, command labels, indices and game behavior.
+
+Native icon-bearing menu commands previously took a formatted-text path that did not use the window's contrast colors. They now receive the window's base/shadow colors explicitly. The advanced-text default prefixes use the alpha-preserving color format, so a transparent shadow does not turn back into opaque black. The existing window-owned opaque paper skin is retained; reading text on that skin no longer receives three extra shadow copies. Native system/small/narrow font setters disable additional engine outlines and shadows without changing font family or size. Explicit colored text, inline icons and the original skin borders remain available.
+
+Framed reading and command windows receive six more pixels of horizontal margin per side. Automatically sized windows also reserve four more pixels vertically per side and grow their measured dimensions accordingly. Explicit fixed rectangles keep their original vertical row capacity; their horizontal margins still improve. Switching a fixed window back to automatic fitting restores the automatic vertical inset. Contents origin and clipping use the same insets as sizing, so margins do not silently crop a row. Non-text artwork and explicitly frameless windows receive no new padding.
+
+Touch-menu lettering keeps the Pokémon display font and its own intrinsic letter details. The extra thick external stroke and halo are removed. Other supported-glyph fallback lettering uses plain dark text. Icons, saturated colors, wheel geometry, caption positions and touch targets stay in place.
+
+The native title/Continue screen now shows a clear “More game options — press DOWN / START” cue when secondary commands exist. The options page reports the actual visible range and total, with a DOWN cue while more choices remain and an UP / BACK cue at the end. The range adapts to the native viewport height, and the hint owns/disposes its bitmap. The bottom circular Continue page also names the shortcut and labels the secondary action “More game options.” Selection and page changes still do not activate a game command.
+
+Launcher menus keep a visible scrollbar and a reserved footer whenever they overflow. The footer says “Scroll for more options” and becomes an upward cue at the bottom. It can be tapped or selected with the controller to scroll one page. It never covers menu rows, and fitting pages show no false overflow prompt or extra focusable control.
+
+Verification executes both pinned Kanto and Hoenn script transformations. It checks icon-command contrast, preserved shadow alpha, native font setters, padding, automatic and fixed command row counts, transitions back to automatic sizing, original title data/art, overflow ranges and bitmap disposal. Android checks cover actual launcher overflow, scrolling actions, footer containment, original game command routing and the existing scene/menu suite. Source and APK verification retain the previous native runtime and persistent signing certificate.
+
+Version 0.4.5 uses Android code 34 and package `com.pokefusionds.player`. Renderer previews contain sample state; native host fixtures are not physical game recordings. Physical AYN Thor testing is still needed for native menus/dialogue, localized text, both displays, title navigation, controls, saving/loading and suspend/resume.
