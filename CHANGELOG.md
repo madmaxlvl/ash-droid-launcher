@@ -1,3 +1,9 @@
+## 0.4.7 — Prominent animated title arrows
+
+- Replace small title cues with large gold double chevrons on a dark, white-edged native badge. Animate the cue in the original scene update without repainting bitmaps or moving game panels.
+- Widen the touch title arrow, add a gold border, bouncing chevrons and a gold pulse. Keep hit targets fixed and respect touch motion settings.
+- Preserve circular Continue, arrow-only navigation, original command indices and the 0.4.6 dialogue spacing fix. Android code 36.
+
 ## 0.4.6 — Dialogue spacing and title arrows
 
 - Keep the original game padding and two-line height in character dialogue; retain readable colors and lighter text. Status and command windows retain their measured menu margins.
