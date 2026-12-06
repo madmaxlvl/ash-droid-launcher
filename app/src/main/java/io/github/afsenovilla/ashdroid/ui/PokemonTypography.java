@@ -80,20 +80,17 @@ public final class PokemonTypography {
         this.paint.setTextAlign(Paint.Align.CENTER);
         this.paint.getTextBounds(str, 0, str.length(), this.ink);
         float f4 = f2 - ((this.ink.top + this.ink.bottom) * 0.5f);
-        this.paint.setStyle(Paint.Style.STROKE);
-        this.paint.setStrokeJoin(Paint.Join.ROUND);
-        this.paint.setStrokeWidth(Math.max(0.9f, 0.17f * f3));
-        this.paint.setColor(z ? -15251821 : -13350298);
-        this.paint.setShadowLayer(0.09f * f3, 0.0f, f3 * 0.08f, -1073737697);
-        canvas.drawText(str, f, f4, this.paint);
+        // The hollow face supplies the font's own letter details. A second thick
+        // stroke and halo closed the counters and pushed neighboring letters together.
         this.paint.clearShadowLayer();
         this.paint.setStyle(Paint.Style.FILL);
-        this.paint.setColor(z ? -8375 : -5589820);
+        this.paint.setColor(z ? (this.paint.getTypeface()==this.face ? -8375 : KantoTheme.INK) : -5589820);
         canvas.drawText(str, f, f4, this.paint);
         if (this.paint.getTypeface() == this.face) {
             this.paint.setTypeface(this.outline);
             this.paint.setColor(z ? -14397798 : -12035211);
             canvas.drawText(str, f, f4, this.paint);
         }
+
     }
 }
