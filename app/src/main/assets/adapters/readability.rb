@@ -3,6 +3,26 @@
 module PFDReadability0313
   PAPER = [245, 250, 255]
   INK = [41, 45, 50]
+  PAD_X = 6
+  PAD_Y = 4
+  def self.framed_text?(window)
+    text_window?(window) && window.windowskin && !window.windowskin.disposed?
+  end
+  def self.padding_x(window);framed_text?(window) ? PAD_X : 0;end
+  def self.padding_y(window)
+    framed_text?(window) && !window.instance_variable_get(:@pfd_fixed_readable_size) ? PAD_Y : 0
+  end
+  def self.clean_font(bitmap)
+    return unless bitmap && !bitmap.disposed? && bitmap.font
+    bitmap.font.outline=false if bitmap.font.respond_to?(:outline=)
+    bitmap.font.shadow=false if bitmap.font.respond_to?(:shadow=)
+  end
+  module Insets
+    def borderX;super+PFDReadability0313.padding_x(self)*2;end
+    def borderY;super+PFDReadability0313.padding_y(self)*2;end
+    def startX;super+PFDReadability0313.padding_x(self);end
+    def startY;super+PFDReadability0313.padding_y(self);end
+  end
   def self.body(skin)
     return nil if !skin || skin.disposed?
     w=skin.width;h=skin.height
@@ -25,6 +45,7 @@ module PFDReadability0313
     copy=Bitmap.new(skin.width,skin.height)
     copy.blt(0,0,skin,skin.rect)
     copy.fill_rect(area,Color.new(*PAPER))
+    copy.instance_variable_set(:@pfd_readable_body,true)
     # VX adds a patterned layer to its base. Clear that overlay, retain trim.
     copy.clear_rect(0,64,64,64) if skin.width==128 && skin.height==128
     copy.fill_rect(64,96,8,8,Color.new(*INK)) if skin.width==128 && skin.height==128
@@ -80,6 +101,8 @@ module PFDReadability0313
   end
   def self.colors(skin,pair)
     base=readable_color(skin,pair[0])
+    # Opaque reading windows need crisp glyphs, not three extra shadow copies.
+    return [base,Color.new(0,0,0,0)] if skin && skin.instance_variable_get(:@pfd_readable_body)
     return pair if base.equal?(pair[0])
     [base,luminance(background(skin))>0.4 ? Color.new(229,218,197) : Color.new(24,28,35)]
   end
@@ -87,6 +110,9 @@ module PFDReadability0313
     match=value.match(/\A<c3=([0-9A-Fa-f]{6,8}),([0-9A-Fa-f]{6,8})>\z/)
     return value unless match
     original=rgbToColor(match[1]);base=readable_color(skin,original)
+    if skin && skin.instance_variable_get(:@pfd_readable_body)
+      return shadowc3tag(base,Color.new(0,0,0,0))
+    end
     return value if base.equal?(original)
     shadow=luminance(background(skin))>0.4 ? Color.new(229,218,197) : Color.new(24,28,35)
     shadowc3tag(base,shadow)
