@@ -254,7 +254,7 @@ public final class FusionChrome {
     }
 
     public void background(Canvas canvas, float f, float f2, long j) {
-        theme.background(canvas,f,f2);
+        theme.background(canvas,f,f2,j);
     }
     public void crest(Canvas c,String id,float x,float y,float size,int color) {
         c.save();c.translate(x,y);c.scale(size/50,size/50);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.4f);p.setStrokeCap(Paint.Cap.ROUND);

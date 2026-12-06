@@ -23,7 +23,7 @@ public class TransitionUiTest {
     @Before public void setup(){RuntimeEnvironment.setQualifiers("w620dp-h540dp-land-xhdpi");UiMotion.set(RuntimeEnvironment.getApplication(),0);view=new DsMenuView(RuntimeEnvironment.getApplication());view.listener(new DsMenuView.Listener(){public void command(String op,String arg){commands.add(op+":"+arg);}public Bitmap icon(String id){return null;}});}
     private Object get(Object target,String field)throws Exception{Field f=target.getClass().getDeclaredField(field);f.setAccessible(true);return f.get(target);}
     private Bitmap draw(View v,int w,int h){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
-    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui042/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
+    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui043/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
     private void call(Object target,String name,Class<?>[] types,Object...args)throws Exception{Method m=target.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(target,args);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     private void tap(String op,String arg)throws Exception {
         for(Object hit:(List<?>)get(view,"hits"))if(op.equals(get(hit,"op"))&&arg.equals(get(hit,"arg"))){float s=(Float)get(view,"scale"),x=(Float)get(hit,"focusX")*s,y=(Float)get(hit,"focusY")*s;long t=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(t,t,0,x,y,0),up=MotionEvent.obtain(t,t,1,x,y,0);view.onTouchEvent(down);view.onTouchEvent(up);down.recycle();up.recycle();return;}fail("Missing control "+op+":"+arg);
@@ -95,5 +95,15 @@ public class TransitionUiTest {
     }
     @Test public void importedLegacyGameRemainsReachableWithoutChangingTheActiveEdition()throws Exception {
         LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();File game=new File(GameLibrary.slot(a,"legacy"),"game");game.mkdirs();Files.write(new File(game,".ashdroid_installed").toPath(),new byte[]{1});GameLibrary.select(a,"kanto");call(a,"render",new Class<?>[0]);assertTrue(text(a.getWindow().getDecorView()).contains("Imported game"));assertEquals("kanto",GameLibrary.active(a));
+    }
+    @Test public void cartoonDialogActionsKeepNativeClickAndDismissSemantics() {
+        android.app.Activity a=Robolectric.buildActivity(android.app.Activity.class).setup().get();
+        java.util.concurrent.atomic.AtomicInteger confirmed=new java.util.concurrent.atomic.AtomicInteger();
+        AlertDialog dialog=new AdventureDialog.Builder(a).setTitle("Ready").setMessage("Sample confirmation")
+            .setPositiveButton("Continue",(d,w)->confirmed.incrementAndGet()).setNegativeButton("Back",null).show();
+        android.widget.Button button=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        assertEquals(KantoTheme.INK,button.getCurrentTextColor());assertTrue(button.getBackground() instanceof FusionChrome.Surface);
+        assertEquals("Continue",button.getText().toString());button.performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1,confirmed.get());assertFalse(dialog.isShowing());
     }
 }

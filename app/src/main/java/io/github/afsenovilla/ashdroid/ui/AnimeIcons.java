@@ -26,6 +26,7 @@ public final class AnimeIcons {
     private final Paint paint = new Paint(1);
     private int opacity = 255;
     private final KantoArt detailed = new KantoArt();
+    private final CartoonIcons cartoon = new CartoonIcons();
     private final Path moving = new Path();
 
     static {
@@ -47,6 +48,7 @@ public final class AnimeIcons {
     }
 
     public void draw(Canvas canvas, String str, float f, float f2, float f3, boolean z, long j, int i) {
+        if(cartoon.draw(canvas,str,f,f2,f3,z,j,i))return;
         if(detailed.draw(canvas,str,f,f2,f3,z,j,i))return;
         this.opacity = Math.max(0, Math.min(255, i));
         String str2 = str;

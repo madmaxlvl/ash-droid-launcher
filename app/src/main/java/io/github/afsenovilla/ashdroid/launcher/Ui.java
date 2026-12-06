@@ -94,7 +94,7 @@ final class Ui
 
     Button button(String label, View.OnClickListener l)
     {
-        Button b = new Button(mAct);
+        Button b = new ComicButton(mAct);
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
@@ -104,7 +104,6 @@ final class Ui
         b.setOnClickListener(l);
         b.setPadding(dp(20), dp(12), dp(20), dp(12));
 
-        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x285af0d7),new FusionChrome.Surface(mAct,ACCENT,false),null));
         b.setBackgroundTintList((ColorStateList) null);
         b.setStateListAnimator(null);
         focusStyle(b);
@@ -274,8 +273,9 @@ final class Ui
         view.setOnFocusChangeListener((v,on)->{if(UiMotion.enabled())v.animate().translationZ(on?dp(4):0).setDuration(160).start();else v.setTranslationZ(0);});
         view.setOnTouchListener((v,e)->{
             if(UiMotion.enabled()) {
-                int action=e.getActionMasked();if(action==android.view.MotionEvent.ACTION_DOWN)v.animate().scaleX(.985f).scaleY(.985f).setDuration(70).start();
-                else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)v.animate().scaleX(1).scaleY(1).setDuration(160).start();
+                // Use depth feedback without moving or shrinking the actual touch target.
+                int action=e.getActionMasked();if(action==android.view.MotionEvent.ACTION_DOWN)v.animate().translationZ(dp(1)).setDuration(65).start();
+                else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)v.animate().translationZ(v.isFocused()?dp(4):0).setDuration(180).setInterpolator(new android.view.animation.OvershootInterpolator(1.5f)).start();
             }return false;
         });
     }

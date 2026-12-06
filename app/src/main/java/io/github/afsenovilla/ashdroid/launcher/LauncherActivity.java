@@ -86,9 +86,7 @@ public class LauncherActivity extends Activity
         android.widget.ScrollView sv = mUi.scroll(mRoot);
         sv.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         mFrame = new android.widget.FrameLayout(this);
-        mFrame.setBackground(new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xffd9ecff, 0xffedf5ff }));
+        mFrame.setBackground(new io.github.afsenovilla.ashdroid.ui.FusionChrome.Surface(this,Ui.ACCENT,true));
         mFrame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(mFrame);
         // Only on a fresh launch from the home screen, not when returning from the game

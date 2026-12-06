@@ -33,5 +33,23 @@ public final class AdventureDialog {
         @Override public Builder setTitle(CharSequence title) {
             setCustomTitle(new Caption(context,title));return this;
         }
+        @Override public AlertDialog create() {
+            AlertDialog dialog=super.create();
+            dialog.setOnShowListener(ignored->style(dialog));return dialog;
+        }
+        private void style(AlertDialog dialog) {
+                if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawable(new FusionChrome.Surface(context,KantoMenu.color("INFO"),false));
+                float d=context.getResources().getDisplayMetrics().density;
+                for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}) {
+                    android.widget.Button button=dialog.getButton(which);if(button==null)continue;
+                    button.setAllCaps(false);button.setTextColor(KantoTheme.INK);button.setTextSize(14);
+                    button.setBackground(new FusionChrome.Surface(context,KantoMenu.color(which==AlertDialog.BUTTON_POSITIVE?"POKEMON":"BAG"),false));
+                    button.setBackgroundTintList(null);button.setPadding((int)(13*d),(int)(9*d),(int)(13*d),(int)(9*d));
+                    button.setMinHeight((int)(44*d));
+                }
+        }
+        @Override public AlertDialog show(){
+            AlertDialog dialog=create();dialog.show();style(dialog);return dialog;
+        }
     }
 }

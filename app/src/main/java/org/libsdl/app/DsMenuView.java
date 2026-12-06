@@ -1296,31 +1296,11 @@ public final class DsMenuView extends View {
 
     private void moveFrame(Canvas canvas, RectF rectF, String str, boolean z, boolean z2) {
         int iColor = BattleSymbols.color(str);
-        String str2 = str + ":" + z2;
-        LinearGradient linearGradient = this.moveTints.get(str2);
-        if (linearGradient == null) {
-            linearGradient = new LinearGradient(0.0f, 0.0f, 0.0f, 1.0f, KantoTheme.mix(KantoTheme.PAPER,iColor,z2?.22f:.06f), KantoTheme.mix(KantoTheme.PAPER,iColor,z2?.45f:.10f), Shader.TileMode.CLAMP);
-            this.moveTints.put(str2, linearGradient);
-        }
-        this.gradientMatrix.setScale(rectF.width(), rectF.height());
-        this.gradientMatrix.postTranslate(rectF.left, rectF.top);
-        linearGradient.setLocalMatrix(this.gradientMatrix);
-        this.p.setStyle(Paint.Style.FILL);
-        this.p.setShader(linearGradient);
-        this.p.setAlpha(255);
-        canvas.drawRoundRect(rectF, 8.0f, 8.0f, this.p);
-        this.p.setShader(null);
-        this.p.setStyle(Paint.Style.STROKE);
-        this.p.setStrokeWidth(z ? 3.0f : 1.5f);
-        Paint paint = this.p;
-        if (z) {
-            iColor = -3139;
-        } else if (!z2) {
-            iColor = -10916482;
-        }
-        paint.setColor(iColor);
-        canvas.drawRoundRect(rectF, 8.0f, 8.0f, this.p);
-        this.p.setStyle(Paint.Style.FILL);
+        this.chrome.panel(canvas,rectF,z,z2,this.pressed>=0&&this.pressed<this.hits.size()&&this.hits.get(this.pressed).r.equals(rectF),iColor,this.frameTime);
+        // A strong cel-colored rail preserves type coding without washing over names or PP.
+        this.p.setShader(null);this.p.setStyle(Paint.Style.FILL);this.p.setAlpha(255);
+        this.p.setColor(z2?iColor:0xffa4aebd);
+        canvas.drawRoundRect(rectF.left+7,rectF.top+6,rectF.right-7,rectF.top+9,1.5f,1.5f,this.p);
     }
 
     private static int shadeType(int i, float f) {
