@@ -40,7 +40,7 @@ public class AdventureFlowTest {
     private void save(String name,View view,int width,int height)throws Exception {
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));view.layout(0,0,width,height);
         Bitmap b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);view.draw(new Canvas(b));
-        File file=new File("build/reports/ds-ui043/"+name);file.getParentFile().mkdirs();try(OutputStream out=new FileOutputStream(file)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}b.recycle();
+        File file=new File("build/reports/ds-ui044/"+name);file.getParentFile().mkdirs();try(OutputStream out=new FileOutputStream(file)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}b.recycle();
     }
     @Test public void launcherIsAnEditionLibraryAndOptionsAreSeparate()throws Exception {
         call("render",new Class<?>[0]);View root=activity.getWindow().getDecorView();String copy=allText(root);
@@ -50,9 +50,10 @@ public class AdventureFlowTest {
         call("showFusionGame",new Class<?>[]{GameLibrary.Game.class},GameLibrary.Game.KANTO);copy=allText(root);
         assertTrue(copy.contains("Download official game"));assertTrue(copy.contains("Choose the install folder before downloading"));assertTrue(copy.contains("Use an existing game folder"));
         save("adventure-kanto-setup.png",root,1240,1080);
-        activity.onBackPressed();assertTrue(allText(root).contains("Choose your adventure"));
+        activity.onBackPressed();assertTrue(allText(root).contains("Select a game"));
     }
     @Test public void downloadPromptsForLocationBeforeStartingWorkAndCancelChangesNothing()throws Exception {
+        activity.getSharedPreferences(CommunityNotice.PREFS,0).edit().putBoolean(CommunityNotice.key("kanto",false),true).commit();
         String before=GameLibrary.active(activity);File target=GameLibrary.slot(activity,"kanto");
         call("installFusionGame",new Class<?>[]{GameLibrary.Game.class},GameLibrary.Game.KANTO);
         AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertTrue(dialog.isShowing());

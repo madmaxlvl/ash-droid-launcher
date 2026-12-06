@@ -39,7 +39,7 @@ end
 SpriteWrapper=Sprite
 class AnimatedBitmap
   attr_reader :bitmap
-  def initialize(path);@bitmap=Bitmap.new(432,536);@bitmap.fill_rect(0,0,432,536,Color.new(8,12,20));end
+  def initialize(path);@bitmap=Bitmap.new(432,536);@bitmap.fill_rect(0,0,432,536,Color.new(8,12,20));@bitmap.fill_rect(0,222,432,222,Color.new(35,52,83));end
   def width;bitmap.width;end
   def dispose;bitmap.dispose;end
 end
@@ -78,17 +78,18 @@ check.call(panel.bitmap.texts.any?{|t|t[0]=='Max'},'Lost the native trainer labe
 check.call(panel.bitmap.texts.any?{|t|t[0]=='3'},'Lost the native badge count')
 check.call(panel.bitmap.texts.any?{|t|t[0]=='1h 0m'},'Lost native play time')
 check.call(panel.bitmap.texts.any?{|t|t[0]=='Pallet Town'},'Lost native map label')
-check.call(panel.bitmap.texts.first[4].rgba==[23,43,73,255],'Continue text is not navy')
+check.call(panel.bitmap.texts.first[4].equal?(PokemonLoadPanel::TEXTCOLOR),'Replaced native panel text color')
 check.call(PokemonLoadPanel::TEXTCOLOR.rgba==[232,232,232,255],'Changed game-global text colors')
 selected=panel.bitmap.pixels[5*432+216]
 panel.selected=false
-check.call(panel.bitmap.pixels[5*432+216]!=selected,'Native selection did not repaint the enamel focus rim')
+check.call(panel.bitmap.pixels[5*432+216]!=selected,'Native selection did not use the original selected art')
 owned=panel.instance_variable_get(:@bgbitmap).bitmap;front=panel.bitmap;panel.dispose
 check.call(owned.disposed?&&front.disposed?,'Panel-owned bitmap leaked')
 scene=PokemonLoad_Scene.new;scene.pbStartScene(['Continue','New Game','System Options'],true,trainer,216000,1)
 sprites=scene.instance_variable_get(:@sprites)
-check.call(!sprites['background'].visible,'Old title background still visible')
-check.call(sprites['pfd-load-background'].bitmap.width==Graphics.width,'Backdrop is not game-sized')
+check.call(sprites['background'].visible,'Native title background was hidden')
+check.call(!sprites.key?('pfd-load-background'),'Injected a replacement title background')
+check.call(sprites['panel0'].instance_variable_get(:@bgbitmap).is_a?(AnimatedBitmap),'Replaced the original loadPanels asset')
 check.call(PokemonLoad_Scene.instance_method(:pbSetParty).owner==PokemonLoad_Scene,'Replaced native party layout')
 check.call(sprites['cmdwindow'].index==0,'Changed native starting command')
 check.call(sprites['panel0'].visible&&!sprites['panel1'].visible&&!sprites['panel2'].visible,'Continue page contains secondary commands')
@@ -100,6 +101,6 @@ check.call(sprites['cmdwindow'].index==0&&sprites['panel0'].visible&&!sprites['p
 scene.pbSelectPanel(0,1)
 check.call(!sprites['panel0'].selected&&sprites['panel1'].selected,'Native panel navigation changed')
 check.call(!sprites['panel0'].visible&&sprites['panel1'].visible,'Physical selection did not reveal its native options page')
-backdrop=sprites['pfd-load-background'].bitmap;scene.pbEndScene
-check.call(backdrop.disposed?,'Scene background leaked')
-puts "#{edition}: #{checks} native Continue theme/data/selection/lifetime checks passed"
+scene.pbEndScene
+check.call(sprites.values.all?(&:disposed?),'Native scene sprites leaked')
+puts "#{edition}: #{checks} native Continue original-art/data/selection/lifetime checks passed"

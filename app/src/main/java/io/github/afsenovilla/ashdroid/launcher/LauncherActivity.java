@@ -36,6 +36,7 @@ public class LauncherActivity extends Activity
     private static final int REQ_IMPORT_SAVES = 5;
 
     private Ui mUi;
+    private CommunityNotice communityNotice;
     private LinearLayout mRoot;
     private DeviceProfile mDevice;
     private volatile boolean mBusy = false;
@@ -81,6 +82,7 @@ public class LauncherActivity extends Activity
         super.onCreate(savedInstanceState);
         if(savedInstanceState!=null)pendingZipProfile=savedInstanceState.getString("zip-profile");
         mUi = new Ui(this);
+        communityNotice = new CommunityNotice(this);
         mRoot = mUi.column();
         mRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         android.widget.ScrollView sv = mUi.scroll(mRoot);
@@ -92,6 +94,11 @@ public class LauncherActivity extends Activity
         // Only on a fresh launch from the home screen, not when returning from the game
         mAutostartPending = false; // always start in the library
         // PokéFusionDS test builds do not install upstream Ash Droid updates.
+    }
+
+    @Override protected void onDestroy(){
+        if(communityNotice!=null)communityNotice.dismiss();
+        mHandler.removeCallbacks(mTick);super.onDestroy();
     }
 
     // ---- updates (GitHub releases)
@@ -297,8 +304,8 @@ public class LauncherActivity extends Activity
 
     private void renderLibrary() {
         mRoot.setOrientation(LinearLayout.VERTICAL);
-        mRoot.addView(mUi.hero("YOUR NEXT ADVENTURE STARTS HERE"));
-        mRoot.addView(mUi.big("Choose your adventure"));
+        mRoot.addView(mUi.hero("GAME LIBRARY"));
+        mRoot.addView(mUi.big("Select a game"));
         if(legacyInstalled())mRoot.addView(mUi.action("Imported game","Open your existing manual installation","POKEMON",v->{libraryPage=4;render();}));
         if(getResources().getConfiguration().screenWidthDp>=560) {
             LinearLayout cards=mUi.row();
@@ -345,6 +352,7 @@ public class LauncherActivity extends Activity
             mUi.item(g1,"Manage games",mUi.value("›"),false,v->chooseManagedGame());
             mUi.item(g1,"Game & sprite updates",mUi.value("›"),false,v->chooseGameUpdateCheck());
             mUi.item(g1,"Diagnostics & recovery",mUi.value("›"),false,v->showFusionDiagnostics());
+            mUi.item(g1,"Official community & first-run guide",mUi.value("›"),false,v->communityNotice.guide());
             mUi.item(g1,"Artwork & credits",mUi.value("›"),false,v->showArtworkCredits());
         }
         mRoot.addView(g1);mRoot.addView(mUi.small("L / R: change page  ·  D-pad: select  ·  A: confirm  ·  Back: Game Library"));
@@ -368,7 +376,7 @@ public class LauncherActivity extends Activity
         LinearLayout commands=new LinearLayout(this);commands.setOrientation(LinearLayout.VERTICAL);
         if(present)commands.addView(mUi.primaryButton("Continue your adventure",v->showFusionGame(game)));
         else if(!linked) {
-            commands.addView(mUi.action("Download official game","Choose the install folder before downloading","POKEMON",v->installFusionGame(game)));
+            commands.addView(mUi.action("Download official game","Choose the install folder before downloading","DOWNLOAD",v->installFusionGame(game)));
             commands.addView(mUi.action("Install from a ZIP","Pick an archive, then choose its destination","BAG",v->pickZipFor(game.id)));
             commands.addView(mUi.action("Use an existing game folder","Play the original folder without copying it","POKEDEX",v->linkFusionGame(game)));
             commands.addView(mUi.action("Copy an existing game","Choose a source and a new installation folder","SAVE",v->chooseFusionSource(game)));
@@ -409,14 +417,14 @@ public class LauncherActivity extends Activity
             }).setNegativeButton("Back",null).show();
     }
     private void playEdition(GameLibrary.Game game) {
-        if(operationRunning())return;
+        if(operationRunning()||communityNotice.intercept(game.id,true,()->playEdition(game)))return;
         try{GameLibrary.select(this,game.id);play();}catch(IOException e){showError("Open adventure",e.getMessage());}
     }
     private void showSaveActions() {
         new AdventureDialog.Builder(this).setTitle("Your saved adventure").setItems(new String[]{"Export saves & backups","Import saves","Restore automatic backup"},(d,i)->{if(i==0)pickExportSaves();else if(i==1)pickImportSaves();else showSaveBackups();}).setNegativeButton("Back",null).show();
     }
     private void linkFusionGame(GameLibrary.Game game) {
-        if(operationRunning())return;requestSharedStorage(()->fusionStorageRoots(folder->{
+        if(operationRunning()||communityNotice.intercept(game.id,false,()->linkFusionGame(game)))return;requestSharedStorage(()->fusionStorageRoots(folder->{
             try{GameLibrary.link(this,game,folder);GameLibrary.select(this,game.id);render();}catch(Exception e){showError("Use existing game",e.getMessage());}
         }));
     }
@@ -494,7 +502,7 @@ public class LauncherActivity extends Activity
 
     private void play(boolean safe)
     {
-        if (operationRunning()) return;
+        if (operationRunning() || communityNotice.intercept(GameLibrary.active(this),true,()->play(safe))) return;
         String reviewKey = "legacy-saves-reviewed-" + GameLibrary.active(this);
         android.content.SharedPreferences storage = getSharedPreferences("pfd-storage", MODE_PRIVATE);
         if (GameInstaller.hasUnassignedSaves(this) && !storage.getBoolean(reviewKey, false)) {
@@ -603,7 +611,7 @@ public class LauncherActivity extends Activity
             .setNegativeButton("Back",null).show();
     }
     private void pickZipFor(String profile) {
-        if(operationRunning())return;cancelAutostart();pendingZipProfile=profile;
+        if(operationRunning()||communityNotice.intercept(profile,false,()->pickZipFor(profile)))return;cancelAutostart();pendingZipProfile=profile;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -1023,7 +1031,7 @@ public class LauncherActivity extends Activity
     }
     private void chooseFusionStorage(GameLibrary.Game game){chooseInstallLocation(game.id,"Use this location",()->showFusionGame(game));}
     private void chooseFusionSource(GameLibrary.Game game) {
-        if(operationRunning())return;
+        if(operationRunning()||communityNotice.intercept(game.id,false,()->chooseFusionSource(game)))return;
         requestSharedStorage(()->fusionStorageRoots(source->{installationSource=source.getAbsolutePath();chooseInstallLocation(game.id,"Copy & install",()->importFusionFolder(game,source));}));
     }
     private void fusionStorageRoots(java.util.function.Consumer<java.io.File> chosen) {
@@ -1091,7 +1099,7 @@ public class LauncherActivity extends Activity
         if(operationRunning())return;cancelAutostart();
         try{GameLibrary.select(this,id);render();}catch(Exception e){showError("Game library",String.valueOf(e.getMessage()));}
     }
-    private void installFusionGame(GameLibrary.Game game){installationSource="Official "+game.title+" release";chooseInstallLocation(game.id,"Download & install",()->beginFusionDownload(game));}
+    private void installFusionGame(GameLibrary.Game game){if(operationRunning()||communityNotice.intercept(game.id,false,()->installFusionGame(game)))return;installationSource="Official "+game.title+" release";chooseInstallLocation(game.id,"Download & install",()->beginFusionDownload(game));}
     private void beginFusionDownload(GameLibrary.Game game) {
         runInstallation("Install "+profileTitle(game.id),GameLibrary.slot(this,game.id),progress->GameLibrary.install(this,game,progress),this::installedAdventure);
     }

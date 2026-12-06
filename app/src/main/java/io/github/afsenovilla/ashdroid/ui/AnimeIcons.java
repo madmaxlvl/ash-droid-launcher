@@ -36,7 +36,7 @@ public final class AnimeIcons {
     }
 
     public static boolean contains(String str) {
-        return str.equals("QUESTS") || str.equals("APP_OPTIONS") || str.equals("GAME_OPTIONS") || ART.containsKey(str);
+        return KantoArt.contains(str) || ART.containsKey(str);
     }
 
     public void draw(Canvas canvas, String str, float f, float f2, float f3, boolean z) {
@@ -48,8 +48,8 @@ public final class AnimeIcons {
     }
 
     public void draw(Canvas canvas, String str, float f, float f2, float f3, boolean z, long j, int i) {
-        if(cartoon.draw(canvas,str,f,f2,f3,z,j,i))return;
         if(detailed.draw(canvas,str,f,f2,f3,z,j,i))return;
+        if(cartoon.draw(canvas,str,f,f2,f3,z,j,i))return;
         this.opacity = Math.max(0, Math.min(255, i));
         String str2 = str;
         if (str2.equals("APP_OPTIONS")) {

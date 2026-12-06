@@ -814,6 +814,7 @@ public final class DsMenuView extends View {
                 iMenuColor = (str3.contains("volume") || str3.contains("mute")) ? -8144897 : -10030374;
             }
         }
+        if(gameMenu) {String[] hues={"POKEMON","POKEDEX","APP_OPTIONS","INFO","PLAYER","BAG"};iMenuColor=KantoMenu.color(hues[(size%6)]);}
         int i = iMenuColor;
         FusionChrome fusionChrome = this.chrome;
         int i2 = -1;
@@ -1596,33 +1597,34 @@ public final class DsMenuView extends View {
     }
 
     private void choices(Canvas canvas, float f, float f2) {
-        choiceWheel(canvas,f,f2,0);
+        choiceList(canvas,f,f2,0);
     }
-    private void choiceWheel(Canvas canvas,float f,float f2,int firstCommand) {
+    private void choiceList(Canvas canvas,float w,float height,int firstCommand) {
         int offset=state.mode.equals("prompt")||state.mode.equals("load")?3:2;
         int length=state.fields.length-offset-firstCommand;if(length<1)return;
         int start=Math.min(page*6,((length-1)/6)*6),count=Math.min(6,length-start);
-        String help=state.mode.equals("load")?"Game options":state.fields[1];float top=help.isEmpty()?28:56;
-        if(!help.isEmpty())labels.label(canvas,help,new RectF(22,30,f-22,53),13,true,true);
+        String help=state.mode.equals("load")?"Game options":state.fields[1];
+        float top=help.isEmpty()?35:58;
+        if(!help.isEmpty())labels.label(canvas,help,new RectF(22,30,w-22,53),14,true,true);
         boolean footer=!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state));
-        float height=f2-top-(footer?31:0)-(length>6?21:0);
-        int save=canvas.save();canvas.translate(0,top);
-        KantoMenu.Geometry layout=cards.choices(f,Math.max(120,height),count);cards.base(canvas,layout,frameTime);
-        cards.emblem(canvas,layout,length>6?(start/6+1)+" / "+((length+5)/6):"Choose",frameTime);
-        int firstHit=hits.size();
-        String[] palette={"POKEMON","POKEDEX","OPTIONS","INFO","PLAYER","BAG"};
+        float bottom=height-(footer?32:8)-(length>6?23:0);
+        float gap=5,row=Math.min(38,(bottom-top-gap*(count-1))/count);
+        String[] palette={"POKEMON","POKEDEX","APP_OPTIONS","INFO","PLAYER","BAG"};
         for(int i=0;i<count;i++) {
-            int actual=firstCommand+start+i,index=hits.size();String id=palette[actual%palette.length],label=state.fields[offset+actual];
-            hits.add(new Hit(layout.choices.get(i),"choose",""+actual,!busy));
-            cards.button(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1),pressed==index,frameTime,choiceArtwork(label));
-            cards.label(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1));
+            int actual=firstCommand+start+i,index=hits.size();String label=state.fields[offset+actual];
+            RectF box=new RectF(22,top+i*(row+gap),w-22,top+i*(row+gap)+row);
+            hits.add(new Hit(box,"choose",""+actual,!busy));
+            boolean selected=active(index,actual==state.number(0,-1)?index:-1);
+            chrome.panel(canvas,box,selected,!busy,pressed==index,KantoMenu.color(palette[actual%palette.length]),frameTime);
+            float size=Math.min(31,row-5);RectF art=new RectF(box.left+4,box.centerY()-size/2,box.left+4+size,box.centerY()+size/2);
+            int save=canvas.save();canvas.clipRect(art);chrome.artwork(canvas,choiceArtwork(label),art.centerX(),art.centerY(),size*.9f,!busy,frameTime,255);canvas.restoreToCount(save);
+            labels.label(canvas,label,new RectF(art.right+9,box.top+3,box.right-13,box.bottom-3),Math.min(14,row*.45f),!busy,true);
         }
-        circularFeedback(canvas,layout);canvas.restoreToCount(save);
-        for(int i=firstHit;i<hits.size();i++){Hit hit=hits.get(i);hit.r.offset(0,top);hit.focusY+=top;hit.offsetY+=top;}
-        if (length > 6) {
-            float bottom=f2-(footer?30:6);
-            button(canvas,new RectF(23,bottom-19,100,bottom),"Previous","localpage","previous",start>0&&!busy,-1);
-            button(canvas,new RectF(f-100,bottom-19,f-23,bottom),"Next","localpage","next",start+6<length&&!busy,-1);
+        if(length>6) {
+            float y=height-(footer?30:6);
+            button(canvas,new RectF(23,y-19,100,y),"Previous","localpage","previous",start>0&&!busy,-1);
+            fitText(canvas,(start/6+1)+" / "+((length+5)/6),w/2,y-5,10,w-210,INK);
+            button(canvas,new RectF(w-100,y-19,w-23,y),"Next","localpage","next",start+6<length&&!busy,-1);
         }
     }
 
@@ -1634,7 +1636,7 @@ public final class DsMenuView extends View {
             continuation.draw(c,w,height,state.fields[3],!busy,active(index,index),pressed==index,frameTime);
             if(state.fields.length>4)button(c,new RectF(w-142,h-27,w-16,h-7),"Game options ›","load-options","1",!busy,-1);
         } else {
-            int start=hits.size(),save=c.save();c.translate(0,-28);choiceWheel(c,w,h+28,1);c.restoreToCount(save);
+            int start=hits.size(),save=c.save();c.translate(0,-28);choiceList(c,w,h+28,1);c.restoreToCount(save);
             for(int i=start;i<hits.size();i++){Hit hit=hits.get(i);hit.r.offset(0,-28);hit.focusY-=28;hit.offsetY-=28;}
             button(c,new RectF(16,h-25,w*.59f,h-6),"‹ Continue","load-options","0",!busy,-1);
             button(c,new RectF(w*.59f+5,h-25,w-16,h-6),"App Options","game-menu","",!busy,-1);
