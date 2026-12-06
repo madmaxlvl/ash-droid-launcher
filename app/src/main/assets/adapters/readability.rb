@@ -1,7 +1,7 @@
 # Opaque text-window bodies. The original skin, borders, cursors and game fonts
 # are preserved; only a window-owned copy is changed and freed on disposal.
 module PFDReadability0313
-  PAPER = [255, 242, 217]
+  PAPER = [245, 250, 255]
   INK = [41, 45, 50]
   def self.body(skin)
     return nil if !skin || skin.disposed?

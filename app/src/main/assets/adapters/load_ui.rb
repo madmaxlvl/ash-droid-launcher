@@ -1,5 +1,5 @@
 # Load-screen presentation only. The game's saved trainer/party, commands and input stay native.
-module PFDLoadUi041
+module PFDLoadUi042
   PAPER = [245,250,255].freeze
   INK = [23,43,73].freeze
   RED = [219,62,89].freeze
@@ -32,10 +32,10 @@ module PFDLoadUi041
     attr_reader :bitmap
     def initialize(width)
       @bitmap=Bitmap.new(width,536)
-      PFDLoadUi041.card(@bitmap,0,width,222,false,true)
-      PFDLoadUi041.card(@bitmap,222,width,222,true,true)
-      PFDLoadUi041.card(@bitmap,444,width,46,false,false)
-      PFDLoadUi041.card(@bitmap,490,width,46,true,false)
+      PFDLoadUi042.card(@bitmap,0,width,222,false,true)
+      PFDLoadUi042.card(@bitmap,222,width,222,true,true)
+      PFDLoadUi042.card(@bitmap,444,width,46,false,false)
+      PFDLoadUi042.card(@bitmap,490,width,46,true,false)
     end
     def width;@bitmap.width;end
     def dispose;@bitmap.dispose unless @bitmap.disposed?;end
@@ -45,7 +45,7 @@ module PFDLoadUi041
       super
       old=@bgbitmap;replacement=nil
       begin
-        replacement=PFDLoadUi041::Sheet.new(old.width)
+        replacement=PFDLoadUi042::Sheet.new(old.width)
         @bgbitmap=replacement;@pfd_load_palette=true;@refreshBitmap=true;refresh
         old.dispose
       rescue StandardError => error
@@ -60,7 +60,7 @@ module PFDLoadUi041
           row=original.dup
           rgb=row[4].equal?(PokemonLoadPanel::MALETEXTCOLOR) ? [40,98,198] :
               row[4].equal?(PokemonLoadPanel::FEMALETEXTCOLOR) ? RED : INK
-          row[4]=PFDLoadUi041.color(rgb);row[5]=PFDLoadUi041.color([219,231,243]);row
+          row[4]=PFDLoadUi042.color(rgb);row[5]=PFDLoadUi042.color([219,231,243]);row
         end
       end
       super(bitmap,positions,*args)
@@ -70,30 +70,52 @@ module PFDLoadUi041
     def pbStartScene(*args)
       super
       begin
-        backdrop=PFDLoadUi041::Backdrop.new(@viewport)
+        backdrop=PFDLoadUi042::Backdrop.new(@viewport)
         @sprites['background'].visible=false if @sprites['background']
         @sprites['pfd-load-background']=backdrop
+        @sprites['cmdwindow'].instance_variable_set(:@pfd_load_scene,self)
+        pfd_load_layout(0)
       rescue StandardError => error
         PFDScene.warn_once('load background presentation',error) if defined?(PFDScene)
+      end
+    end
+    def pfd_load_options(window,options)
+      return if options && @commands.length<2
+      old=window.index;window.index=options ? [1,window.index].max : 0
+      pbSelectPanel(old,window.index);pfd_load_layout(window.index)
+    end
+    def pbSelectPanel(old,new_index)
+      super
+      pfd_load_layout(new_index)
+    end
+    def pfd_load_layout(index)
+      options=index>0;first=options ? [1,index-5].max : 0
+      @commands.length.times do |i|
+        panel=@sprites["panel#{i}"];next unless panel
+        panel.visible=options ? i>=first && i<first+6 : i==0
+        panel.y=options ? 32+(i-first)*48 : 32
+      end
+      @sprites.each do |key,sprite|
+        sprite.visible=!options if key=='player' || key.start_with?('party')
       end
     end
   end
 end
 
 if defined?(PokemonLoadPanel) && defined?(PokemonLoad_Scene) && defined?(Sprite)
-  module PFDLoadUi041
+  module PFDLoadUi042
     class Backdrop < Sprite
       def initialize(viewport)
         super(viewport)
         self.bitmap=Bitmap.new(Graphics.width,Graphics.height);self.z=-1
-        bitmap.fill_rect(0,0,bitmap.width,bitmap.height,PFDLoadUi041.color([225,239,255]))
+        bitmap.fill_rect(0,0,bitmap.width,bitmap.height,PFDLoadUi042.color([225,239,255]))
         x=(bitmap.width*0.91).to_i;y=(bitmap.height*0.86).to_i;r=(bitmap.height*0.47).to_i
-        PFDLoadUi041.disc(bitmap,x,y,r,[206,227,248])
-        PFDLoadUi041.disc(bitmap,x,y,r-3,[235,246,255])
-        PFDLoadUi041.disc(bitmap,x,y,r*0.65,[215,233,249])
-        PFDLoadUi041.disc(bitmap,x,y,r*0.65-3,[235,246,255])
-        bitmap.fill_rect(6,12,5,[bitmap.height/4,80].min,PFDLoadUi041.color(PFDLoadUi041::RED))
-        bitmap.fill_rect(bitmap.width-11,bitmap.height-[bitmap.height/4,80].min-12,5,[bitmap.height/4,80].min,PFDLoadUi041.color([53,184,208]))
+        PFDLoadUi042.disc(bitmap,x,y,r,[206,227,248])
+        PFDLoadUi042.disc(bitmap,x,y,r-3,[235,246,255])
+        PFDLoadUi042.disc(bitmap,x,y,r*0.65,[215,233,249])
+        PFDLoadUi042.disc(bitmap,x,y,r*0.65-3,[235,246,255])
+        bitmap.fill_rect(6,12,5,[bitmap.height/4,80].min,PFDLoadUi042.color(PFDLoadUi042::RED))
+        bitmap.fill_rect(bitmap.width-11,bitmap.height-[bitmap.height/4,80].min-12,5,[bitmap.height/4,80].min,PFDLoadUi042.color([53,184,208]))
       end
       def dispose
         bitmap.dispose if bitmap && !bitmap.disposed?
@@ -101,6 +123,6 @@ if defined?(PokemonLoadPanel) && defined?(PokemonLoad_Scene) && defined?(Sprite)
       end
     end
   end
-  PokemonLoadPanel.prepend(PFDLoadUi041::Panel) unless PokemonLoadPanel.ancestors.include?(PFDLoadUi041::Panel)
-  PokemonLoad_Scene.prepend(PFDLoadUi041::Scene) unless PokemonLoad_Scene.ancestors.include?(PFDLoadUi041::Scene)
+  PokemonLoadPanel.prepend(PFDLoadUi042::Panel) unless PokemonLoadPanel.ancestors.include?(PFDLoadUi042::Panel)
+  PokemonLoad_Scene.prepend(PFDLoadUi042::Scene) unless PokemonLoad_Scene.ancestors.include?(PFDLoadUi042::Scene)
 end
