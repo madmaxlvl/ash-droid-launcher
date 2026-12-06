@@ -2,29 +2,36 @@ package io.github.afsenovilla.ashdroid.launcher;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import io.github.afsenovilla.ashdroid.ui.KantoTheme;
+import io.github.afsenovilla.ashdroid.ui.*;
+import android.graphics.Canvas;
+import android.graphics.RectF;
+import android.os.SystemClock;
 
-/** Shared game-style dialog title; native buttons keep accessibility and keyboard behavior. */
+/** Touch-menu enamel and lettering; native dialog buttons keep their normal semantics. */
 public final class AdventureDialog {
     private AdventureDialog() {}
+    private static final class Caption extends View {
+        private final String title;
+        private final KantoTheme theme=new KantoTheme();
+        private final AnimeIcons art=new AnimeIcons();
+        private final PokemonTypography type;
+        Caption(Context c,CharSequence title){super(c);this.title=title.toString();type=new PokemonTypography(c);KantoArt.load(c);setContentDescription(title);if(android.os.Build.VERSION.SDK_INT>=28)setAccessibilityHeading(true);}
+        @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),(int)(76*getResources().getDisplayMetrics().density));}
+        @Override protected void onDraw(Canvas canvas) {
+            float d=getResources().getDisplayMetrics().density;int save=canvas.save();canvas.scale(d,d);float w=getWidth()/d,h=getHeight()/d;
+            theme.panel(canvas,new RectF(5,6,w-5,h-5),KantoMenu.color("INFO"),false,true,false);
+            art.draw(canvas,"POKEMON",34,h/2,43,true,UiMotion.enabled()?SystemClock.uptimeMillis():0,255);
+            type.label(canvas,title,new RectF(64,12,w-17,h-12),21,true,true);canvas.restoreToCount(save);
+            if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&UiMotion.enabled())postInvalidateDelayed(UiMotion.interval());
+        }
+    }
     public static class Builder extends AlertDialog.Builder {
         private final Context context;
         public Builder(Context context){super(context);this.context=context;}
         @Override public Builder setTitle(int title){return setTitle(context.getText(title));}
         @Override public Builder setTitle(CharSequence title) {
-            float d=context.getResources().getDisplayMetrics().density;
-            LinearLayout header=new LinearLayout(context);header.setOrientation(LinearLayout.VERTICAL);header.setPadding((int)(22*d),(int)(16*d),(int)(22*d),(int)(14*d));
-            GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff142d50,0xff2c6095});bg.setCornerRadii(new float[]{14*d,14*d,14*d,14*d,0,0,0,0});header.setBackground(bg);
-            TextView brand=new TextView(context);brand.setText("POKÉFUSION DS");brand.setTextSize(10);brand.setTextColor(0xff8cdde9);brand.setLetterSpacing(.14f);header.addView(brand);
-            TextView text=new TextView(context);text.setText(title);text.setTextSize(20);text.setTextColor(Color.WHITE);text.setTypeface(Typeface.DEFAULT_BOLD);text.setPadding(0,(int)(5*d),0,0);header.addView(text);
-            View accent=new View(context);accent.setBackgroundColor(KantoTheme.SELECTED);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams((int)(36*d),(int)(3*d));lp.topMargin=(int)(9*d);header.addView(accent,lp);
-            setCustomTitle(header);return this;
+            setCustomTitle(new Caption(context,title));return this;
         }
     }
 }

@@ -94,7 +94,7 @@ public final class FusionSceneBridge {
           case 5:transformed=GameScriptHooks.battle(original[i]);adapter="battle";break;
           case 7:transformed=GameScriptHooks.messages(original[i]);break;
           case 8:transformed=GameScriptHooks.options(original[i]);adapter="options";break;
-          case 9:transformed=GameScriptHooks.loadMenu(original[i]);break;
+          case 9:transformed=GameScriptHooks.loadMenu(original[i]);adapter="load_ui";break;
           case 11:transformed=GameScriptHooks.textContrast(original[i]);adapter="readability";break;
           case 28:transformed=GameScriptHooks.textWindows(original[i]);break;
           case 29:transformed=GameScriptHooks.textWindowColors(original[i]);break;
