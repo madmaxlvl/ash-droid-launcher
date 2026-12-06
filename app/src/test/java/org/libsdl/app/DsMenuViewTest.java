@@ -347,7 +347,7 @@ public class DsMenuViewTest {
     view.update(new DsMenuState("settings","123-33",new String[]{"9","Options","11","8","Value from the game","8\tOption eight\tOne\tvalue\t0\t1","9\tOption nine\tTwo\tvalue\t1\t1","10\tConfirm\t\tdone\t0\t0"}));
     draw(720,480);tapControl("option-right","9");
     assertEquals(Collections.singletonList("option-right:9"),commands);commands.clear();
-    view.update(DsMenuState.idle());draw(720,480);tap(600,395);
+    view.update(DsMenuState.idle());draw(720,480);assertEquals(0,controlCount("game-menu",""));tapControl("input","confirm");
     assertEquals(Collections.singletonList("input:confirm"),commands);
   }
 
@@ -462,7 +462,7 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui041");
+    File dir = new File("build/reports/ds-ui042");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
