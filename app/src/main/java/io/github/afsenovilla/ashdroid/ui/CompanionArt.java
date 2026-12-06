@@ -12,6 +12,7 @@ public final class CompanionArt {
     private static boolean loaded;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF target=new RectF();
+    private static final ColorFilter STICKER=new PorterDuffColorFilter(Color.WHITE,PorterDuff.Mode.SRC_IN);
     public static synchronized void load(Context c) {
         if(loaded)return;loaded=true;
         for(int id:new int[]{1,4,7,252,255,258})try(InputStream in=c.getAssets().open("ui/companions/"+id+".png")) {
@@ -30,8 +31,10 @@ public final class CompanionArt {
         c.restoreToCount(save);return true;
     }
     private void character(Canvas c,int id,float x,float y,float size,long time,long offset) {
-        Bitmap b=IMAGES.get(id);int save=c.save();float wave=time>0&&UiMotion.enabled()?(float)Math.sin((time+offset)/650.0)*UiMotion.amount():0;
-        c.translate(0,-Math.max(0,wave)*size*.03f);c.rotate(wave*2,x,y+size*.3f);
-        target.set(x-size/2,y-size/2,x+size/2,y+size/2);p.setColor(Color.WHITE);p.setAlpha(255);c.drawBitmap(b,null,target,p);c.restoreToCount(save);
+        Bitmap b=IMAGES.get(id);int save=c.save();float wave=time>0&&UiMotion.enabled()?(float)Math.sin((time+offset)/370.0)*UiMotion.amount():0;
+        float hop=Math.max(0,wave);c.translate(0,-hop*size*.075f);c.rotate(wave*5,x,y+size*.3f);c.scale(1-wave*.025f,1+wave*.035f,x,y+size*.3f);
+        target.set(x-size/2,y-size/2,x+size/2,y+size/2);p.setColor(Color.WHITE);p.setAlpha(255);p.setColorFilter(STICKER);
+        float rim=size*.014f;for(int i=0;i<8;i++){int outline=c.save();double a=i*Math.PI/4;c.translate((float)Math.cos(a)*rim,(float)Math.sin(a)*rim);c.drawBitmap(b,null,target,p);c.restoreToCount(outline);}
+        p.setColorFilter(null);c.drawBitmap(b,null,target,p);c.restoreToCount(save);
     }
 }

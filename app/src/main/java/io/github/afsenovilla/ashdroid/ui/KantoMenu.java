@@ -13,6 +13,7 @@ public final class KantoMenu {
     private final AnimeIcons icons=new AnimeIcons();
     private final PokemonTypography type;
     private final Path glint=new Path();
+    private final ToonEffects comic=new ToonEffects();
     private Geometry cached;
     private Geometry choiceCached;
 
@@ -120,7 +121,7 @@ public final class KantoMenu {
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0x357e6240);
         c.drawCircle(g.cx,g.cy+3,g.radius+7,paint);
         paint.setColor(0xff1b375b);c.drawCircle(g.cx,g.cy,g.radius+6,paint);
-        paint.setColor(0xff719cce);c.drawCircle(g.cx,g.cy,g.radius+4.8f,paint);
+        paint.setColor(0xffffcc45);c.drawCircle(g.cx,g.cy,g.radius+4.8f,paint);
         paint.setColor(CREAM);c.drawCircle(g.cx,g.cy,g.radius+2.3f,paint);
         paint.setColor(0xff2b4e79);c.drawCircle(g.cx,g.cy,g.radius*.405f,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
@@ -155,14 +156,14 @@ public final class KantoMenu {
     }
     public static int color(String id){
         switch(id){
-            case "POKEDEX":case "FIGHT":return 0xfff06a72;
-            case "BAG":return 0xffffcf4e;
-            case "PLAYER":return 0xff86b9e9;
-            case "SAVE":case "POKEMON":return 0xff69cca0;
-            case "QUESTS":return 0xffffae59;
-            case "INFO":return 0xff70c6eb;
-            case "RUN":return 0xfff3a0a8;
-            default:return 0xff9b9aeb;
+            case "POKEDEX":case "FIGHT":return 0xffff6572;
+            case "BAG":return 0xffffd044;
+            case "PLAYER":return 0xff66b5fa;
+            case "SAVE":case "POKEMON":return 0xff4ed4a5;
+            case "QUESTS":return 0xffffad46;
+            case "INFO":return 0xff45cdeb;
+            case "RUN":return 0xffff91b5;
+            default:return 0xffaaa0ff;
         }
     }
     public void surface(Canvas c,Segment s,String id,boolean enabled,boolean focus,boolean pressed){
@@ -172,23 +173,28 @@ public final class KantoMenu {
         if(s.face==null||s.faceTint!=color(id)) {
             s.faceTint=color(id);
             s.face=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,
-                    new int[]{KantoTheme.mix(CREAM,s.faceTint,.28f),KantoTheme.mix(CREAM,s.faceTint,.76f),KantoTheme.mix(s.faceTint,0xff31568b,.12f)},
-                    new float[]{0,.48f,1},Shader.TileMode.CLAMP);
+                    new int[]{KantoTheme.mix(Color.WHITE,s.faceTint,.67f),s.faceTint,KantoTheme.mix(s.faceTint,0xff31568b,.12f)},
+                    new float[]{0,.74f,1},Shader.TileMode.CLAMP);
             s.disabledFace=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,0xffe7e0d1,0xffbcb4a6,Shader.TileMode.CLAMP);
         }
         paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.FILL);
         paint.setShader(enabled?s.face:s.disabledFace);
         c.drawPath(s.path,paint);paint.setShader(null);
         int save=c.save();c.clipPath(s.path);
-        // A quiet cream label band keeps saturated enamel and motion away from the lettering.
-        paint.setColor(enabled?0xeef8fcff:0xeed8e2ed);
+        // Comic halftone and action accents have their own region above the fixed label.
+        int artClip=c.save();c.clipRect(s.artworkBounds);
+        comic.dots(c,s.artworkBounds,enabled?0x24703f59:0x2081898d,7);
+        c.restoreToCount(artClip);
+        paint.setColor(enabled?0xfffffff6:0xffd8e2ed);
+        c.drawRoundRect(s.labelBounds.left-3,s.labelBounds.top-1,s.labelBounds.right+3,s.labelBounds.bottom+2,4,4,paint);
+        paint.setStyle(Paint.Style.STROKE);paint.setColor(INK);paint.setStrokeWidth(1.1f);
         c.drawRoundRect(s.labelBounds.left-3,s.labelBounds.top-1,s.labelBounds.right+3,s.labelBounds.bottom+2,4,4,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(5);paint.setColor(0x44805b35);c.drawPath(s.path,paint);
         c.restoreToCount(save);
         if(pressed){paint.setStyle(Paint.Style.FILL);paint.setColor(0x22485d75);c.drawPath(s.path,paint);}
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeWidth(3);paint.setColor(0xfffffcf0);c.drawPath(s.path,paint);
-        paint.setStrokeWidth(focus?2:1);paint.setColor(focus&&enabled?KantoTheme.RED:INK);c.drawPath(s.path,paint);
+        paint.setStrokeWidth(4.5f);paint.setColor(0xfffffff6);c.drawPath(s.path,paint);
+        paint.setStrokeWidth(focus?2.6f:1.65f);paint.setColor(focus&&enabled?KantoTheme.RED:INK);c.drawPath(s.path,paint);
         float selection=s.selection((focus||pressed)&&enabled,time);
         if(selection>0) {
             float breathe=time>0&&UiMotion.enabled()?(float)Math.sin(time/240.0)*UiMotion.amount():0;

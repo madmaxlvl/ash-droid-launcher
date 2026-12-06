@@ -10,6 +10,7 @@ public final class MenuHero extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final PokemonTypography type;
     private final AnimeIcons art=new AnimeIcons();
+    private final ToonEffects comic=new ToonEffects();
     private final String subtitle,version;
     private final float density;
     public MenuHero(Context c,String subtitle,String version) {
@@ -19,9 +20,12 @@ public final class MenuHero extends View {
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);int save=c.save();c.scale(density,density);float w=getWidth()/density,h=getHeight()/density;
         long time=UiMotion.enabled()?SystemClock.uptimeMillis():0;
-        p.setShader(new LinearGradient(0,0,w,h,0xff102747,0xff255789,Shader.TileMode.CLAMP));
-        c.drawRoundRect(0,0,w,h,16,16,p);p.setShader(null);
-        p.setColor(KantoTheme.RED);c.drawRoundRect(0,13,5,h-13,2,2,p);
+        p.setColor(KantoTheme.INK);c.drawRoundRect(1,3,w-1,h,12,12,p);
+        p.setColor(0xff246db8);c.drawRoundRect(1,1,w-1,h-4,12,12,p);p.setShader(null);
+        int clip=c.save();Path shape=new Path();shape.addRoundRect(1,1,w-1,h-4,12,12,Path.Direction.CW);c.clipPath(shape);
+        comic.dots(c,new RectF(w*.70f,6,w-4,h-9),0x33ffffff,9);comic.burst(c,w-44,h*.44f,h*.37f,0xffffd34a,-12);c.restoreToCount(clip);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);p.setColor(KantoTheme.INK);c.drawRoundRect(1,1,w-1,h-4,12,12,p);p.setStyle(Paint.Style.FILL);
+        p.setColor(0xffff586d);c.drawRoundRect(1,13,6,h-16,2,2,p);
         float right=Math.max(120,w-90);
         float titleRight=Math.min(right-26,248);
         type.label(c,"PokéFusion",new RectF(15,8,titleRight,h-26),Math.min(36,h*.47f),true,false);
