@@ -1,3 +1,11 @@
+## 0.4.2 — Focused Continue, passive loading and one shared aesthetic
+
+- Replace the Continue wheel with one circular action and move real native secondary commands to a separate Game Options page.
+- Synchronize native page/highlight changes without activating commands; retain original command indices, save/party data and game fonts.
+- Remove menu sectors and controls from loading/waiting; keep actual stages and elapsed time.
+- Separate launcher Continue from Manage Games; unify backgrounds, animated action cards and readable native window paper colors.
+- Verify circle-shaped touch bounds, cancellation, management access, load protocol and native page transitions. Android code 31.
+
 ## 0.4.1 — Matching Continue and loading screens
 
 - Match Continue, language, difficulty and other prompts to the circular touchscreen UI, retaining native command indices and cancel rules.
