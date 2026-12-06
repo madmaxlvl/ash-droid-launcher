@@ -41,7 +41,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert all(name in dex for name in [b'AdventureCard',b'CompanionArt',b'InstallationProgress',b'InstallFolders']), 'Missing guided adventure interface'
     assert all(name in dex for name in [b'JourneyChrome',b'JourneyProgressView',b'MenuActionButton']), 'Missing matching continuation/loading UI'
     assert all(name in dex for name in [b'ContinueChrome',b'CircularContinueButton',b'ContinueScreen',b'load-page',b'CartoonIcons',b'ToonEffects',b'ComicButton']), 'Missing focused Continue page and separate native options'
-    assert b'PFDLoadUi043' in z.read('assets/adapters/load_ui.rb'), 'Missing native Continue presentation'
+    assert b'CommunityNotice' in dex and b'https://discord.com/invite/infinitefusion' in dex, 'Missing first-run community guidance'
+    assert 'assets/ui/utility-icons.png' in z.namelist(), 'Missing detailed utility illustrations'
+    assert b'PFDLoadUi044' in z.read('assets/adapters/load_ui.rb'), 'Missing native Continue presentation'
     for species in [1,4,7,252,255,258]:
         assert 'assets/ui/companions/'+str(species)+'.png' in z.namelist(), 'Missing edition character artwork'
     assert 'assets/ui/companions/provenance.json' in z.namelist() and 'assets/ui/companions/LICENCE.txt' in z.namelist()
