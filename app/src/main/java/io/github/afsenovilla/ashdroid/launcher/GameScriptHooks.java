@@ -8,19 +8,40 @@ public final class GameScriptHooks {
 
   public static String textContrast(String source)throws IOException {
     source=once(source,"def getDefaultTextColors(windowskin)","def pfd_default_text_colors_0313(windowskin)");
-    return once(source,"def getSkinColor(windowskin,color,isDarkSkin)","def pfd_skin_color_0313(windowskin,color,isDarkSkin)");
+    source=once(source,"def getSkinColor(windowskin,color,isDarkSkin)","def pfd_skin_color_0313(windowskin,color,isDarkSkin)");
+    for(String font:new String[]{"System","Small","Narrow"})source=once(source,
+        "def pbSet"+font+"Font(bitmap)\n","def pbSet"+font+"Font(bitmap)\n  PFDReadability0313.clean_font(bitmap) if defined?(PFDReadability0313)\n");
+    return source;
   }
   public static String textWindows(String source)throws IOException {
     source=once(source,"  def __setWindowskin(skin)\n","  def __setWindowskin(skin)\n    skin=PFDReadability0313.skin_for(self,skin) if defined?(PFDReadability0313)\n");
     source=once(source,"    self.windowskin=skin\n  end\n\n  def __resolveSystemFrame",
         "    self.windowskin=skin\n    PFDReadability0313.assigned(self) if defined?(PFDReadability0313)\n  end\n\n  def __resolveSystemFrame");
-    return once(source,"    @customskin.dispose if @customskin\n    super\n  end\nend",
+    source=once(source,"    if @width>trimWidth && @height>trimHeight\n",
+        "    if defined?(PFDReadability0313)\n      trimStartX+=PFDReadability0313.padding_x(self)\n      trimStartY+=PFDReadability0313.padding_y(self)\n      trimWidth+=PFDReadability0313.padding_x(self)*2\n      trimHeight+=PFDReadability0313.padding_y(self)*2\n    end\n    if @width>trimWidth && @height>trimHeight\n");
+    source=once(source,"    @customskin.dispose if @customskin\n    super\n  end\nend",
         "    @customskin.dispose if @customskin\n    super\n  ensure\n    PFDReadability0313.release(self) if defined?(PFDReadability0313)\n  end\nend");
+    return source+"\nSpriteWindow_Base.prepend(PFDReadability0313::Insets) if defined?(PFDReadability0313::Insets) && !SpriteWindow_Base.ancestors.include?(PFDReadability0313::Insets)\n";
   }
   public static String textWindowColors(String source)throws IOException {
     String anchor="    @baseColor = value\n";
     if(source.split(java.util.regex.Pattern.quote(anchor),-1).length!=4)throw new IOException("Unsupported text window color setters");
-    return source.replace(anchor,"    @baseColor = defined?(PFDReadability0313) ? PFDReadability0313.readable_color(self.windowskin,value) : value\n");
+    source=source.replace(anchor,"    @baseColor = defined?(PFDReadability0313) ? PFDReadability0313.readable_color(self.windowskin,value) : value\n");
+    String shadow="shadowctag(@baseColor, @shadowColor)";
+    if(source.split(java.util.regex.Pattern.quote(shadow),-1).length!=3)throw new IOException("Unsupported formatted text color prefixes");
+    source=source.replace(shadow,"shadowc3tag(@baseColor, @shadowColor)");
+    source=once(source,"        @commands[index], rect.height, true, true)\n",
+        "        shadowc3tag(self.baseColor,self.shadowColor)+@commands[index], rect.height, true, true)\n");
+    // Explicit native rectangles keep their vertical row capacity; automatic sizes include the new inset.
+    String fixed="    ret.x = x\n";
+    if(source.split(java.util.regex.Pattern.quote(fixed),-1).length!=7)throw new IOException("Unsupported fixed text-window constructors");
+    source=source.replace(fixed,"    ret.instance_variable_set(:@pfd_fixed_readable_size,true)\n"+fixed);
+    for(String signature:new String[]{"  def resizeToFit(text, maxwidth = -1)\n","  def resizeToFit(commands, width = nil)\n",
+        "  def resizeToFit2(text, maxwidth, maxheight)\n","  def resizeHeightToFit(text, width = -1)\n"}) {
+      if(!source.contains(signature))throw new IOException("Unsupported text sizing method");
+      source=source.replace(signature,signature+"    @pfd_fixed_readable_size=false\n");
+    }
+    return source;
   }
 
   public static String once(String source, String before, String after) throws IOException {
