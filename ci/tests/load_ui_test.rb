@@ -13,6 +13,8 @@ end
 class Bitmap
   attr_reader :width,:height,:pixels
   attr_accessor :texts
+  def font;@font||=OpenStruct.new(color:nil);end
+  def draw_text(*args);@texts<<args;end
   def initialize(w,h);@width=w;@height=h;@pixels=Array.new(w*h){[0,0,0,0]};@texts=[];end
   def clear;@pixels.fill([0,0,0,0]);end
   def fill_rect(x,y,w,h,color)
@@ -59,6 +61,7 @@ module Graphics
 end
 def _INTL(text,*values);values.each_with_index{|v,i|text=text.gsub("{#{i+1}}",v.to_s)};text;end
 def pbSetSystemFont(bitmap);end
+def pbSetSmallFont(bitmap);end
 def pbDrawTextPositions(bitmap,texts);bitmap.texts=texts;end
 def getDisplayDifficultyFromIndex(index);'Normal';end
 def getGameModeFromIndex(index);'Classic';end
@@ -101,6 +104,22 @@ check.call(sprites['cmdwindow'].index==0&&sprites['panel0'].visible&&!sprites['p
 scene.pbSelectPanel(0,1)
 check.call(!sprites['panel0'].selected&&sprites['panel1'].selected,'Native panel navigation changed')
 check.call(!sprites['panel0'].visible&&sprites['panel1'].visible,'Physical selection did not reveal its native options page')
+hint=sprites['pfd-load-hint'];hint_bitmap=hint.bitmap
+check.call(hint.visible && hint_bitmap.texts.last[4].include?('UP / BACK'),'Missing native options navigation cue')
+scene.pfd_load_options(sprites['cmdwindow'],false)
+check.call(hint.visible && hint_bitmap.texts.last[4].include?('DOWN / START'),'Missing native title overflow cue')
+check.call(hint.y+hint_bitmap.height<=Graphics.height,'Native overflow cue escaped viewport')
+many=PokemonLoad_Scene.new;many.pbStartScene(['Continue']+(1..9).map{|i|"Option #{i}"},true,trainer,216000,1)
+many_sprites=many.instance_variable_get(:@sprites);many.pfd_load_options(many_sprites['cmdwindow'],true)
+check.call(many_sprites['pfd-load-hint'].bitmap.texts.last[4].include?('DOWN for more'),'Long native title list has no down hint')
+many.pbSelectPanel(1,9)
+check.call(many_sprites['panel9'].visible,'Last native option is unreachable')
+check.call(many_sprites['pfd-load-hint'].bitmap.texts.last[4].include?('UP / BACK'),'End of native list has no up hint')
+many.pbEndScene
+single=PokemonLoad_Scene.new;single.pbStartScene(['New Game'],false,nil,0,1)
+check.call(!single.instance_variable_get(:@sprites)['pfd-load-hint'].visible,'Single-choice title shows fake overflow')
+single.pbEndScene
 scene.pbEndScene
+check.call(hint_bitmap.disposed?,'Native overflow cue bitmap leaked')
 check.call(sprites.values.all?(&:disposed?),'Native scene sprites leaked')
 puts "#{edition}: #{checks} native Continue original-art/data/selection/lifetime checks passed"
