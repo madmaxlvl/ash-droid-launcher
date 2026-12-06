@@ -72,7 +72,7 @@ module PFDScene
     def label(value); safe(value.to_s.gsub(/<[^>]*>/, '').gsub(/\\[cC]\[[^\]]*\]/, '')); end
     # Shared by the game's message choices (including language/difficulty) and
     # load menu. The native window still handles physical input and owns index.
-    def command_input(window, commands, cancel = 0, help = '')
+    def command_input(window, commands, cancel = 0, help = '', kind = 'prompt')
       return nil unless window && commands.is_a?(Array) && !commands.empty?
       available = ready?
       return nil unless available
@@ -82,9 +82,15 @@ module PFDScene
         window.instance_variable_set(:@pfd_command_context, ctx)
       end
       allowed_cancel = cancel.is_a?(Numeric) && cancel != 0
-      delivered = publish('prompt', ctx, window.index, label(help), allowed_cancel ? '1' : '0', *commands.map { |s| label(s) })
+      kind = 'prompt' unless kind == 'load'
+      delivered = publish(kind, ctx, window.index, label(help), allowed_cancel ? '1' : '0', *commands.map { |s| label(s) })
       return nil unless delivered
       actions(ctx).each do |op, value|
+        if kind == 'load' && op == 'load-page' && ['0','1'].include?(value)
+          scene=window.instance_variable_get(:@pfd_load_scene)
+          scene.pfd_load_options(window,value=='1') if scene && scene.respond_to?(:pfd_load_options)
+          next
+        end
         if op == 'back' && allowed_cancel
           return [cancel > 0 ? cancel - 1 : cancel]
         end
