@@ -154,16 +154,21 @@ public final class KantoMenu {
     private void arc(Canvas c,Geometry g,float radius,float start,float sweep){
         c.drawArc(g.cx-radius,g.cy-radius,g.cx+radius,g.cy+radius,start,sweep,false,paint);
     }
+    /** Distinct saturated hues on each menu; captions keep their own opaque paper. */
     public static int color(String id){
         switch(id){
-            case "POKEDEX":case "FIGHT":return 0xffff6572;
-            case "BAG":return 0xffffd044;
-            case "PLAYER":return 0xff66b5fa;
-            case "SAVE":case "POKEMON":return 0xff4ed4a5;
-            case "QUESTS":return 0xffffad46;
-            case "INFO":return 0xff45cdeb;
-            case "RUN":return 0xffff91b5;
-            default:return 0xffaaa0ff;
+            case "POKEMON":return 0xff00d65a;
+            case "POKEDEX":case "FIGHT":return 0xfff52240;
+            case "BAG":return 0xffffba00;
+            case "PLAYER":return 0xff0868f5;
+            case "SAVE":return 0xff00d7d2;
+            case "APP_OPTIONS":return 0xff7b2bf3;
+            case "MENU":return 0xffff6900;
+            case "OPTIONS":case "GAME_OPTIONS":return 0xffee15a6;
+            case "QUESTS":return 0xffa5d800;
+            case "INFO":return 0xff149eea;
+            case "RUN":return 0xff8c27eb;
+            default:return 0xff217bf1;
         }
     }
     public void surface(Canvas c,Segment s,String id,boolean enabled,boolean focus,boolean pressed){
@@ -173,7 +178,7 @@ public final class KantoMenu {
         if(s.face==null||s.faceTint!=color(id)) {
             s.faceTint=color(id);
             s.face=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,
-                    new int[]{KantoTheme.mix(Color.WHITE,s.faceTint,.67f),s.faceTint,KantoTheme.mix(s.faceTint,0xff31568b,.12f)},
+                    new int[]{KantoTheme.mix(Color.WHITE,s.faceTint,.93f),s.faceTint,KantoTheme.mix(s.faceTint,0xff183052,.18f)},
                     new float[]{0,.74f,1},Shader.TileMode.CLAMP);
             s.disabledFace=new LinearGradient(s.bounds.left,s.bounds.top,s.bounds.left,s.bounds.bottom,0xffe7e0d1,0xffbcb4a6,Shader.TileMode.CLAMP);
         }

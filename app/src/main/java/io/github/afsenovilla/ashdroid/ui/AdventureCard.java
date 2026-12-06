@@ -22,7 +22,7 @@ public final class AdventureCard extends View {
         super(c);this.name=name;this.status=status;this.ready=ready;hoenn=name.equals("HOENN");
         action=ready?"OPEN ADVENTURE":"SET UP GAME";lettering=new PokemonTypography(c);density=getResources().getDisplayMetrics().density;
         KantoArt.load(c);CompanionArt.load(c);setClickable(true);setFocusable(true);setMinimumHeight((int)(202*density));
-        setContentDescription(name+". "+status+". "+action);
+        setContentDescription("Pokémon Infinite Fusion"+(hoenn?" 2":"")+" — "+name+". "+status+". "+action);
     }
     @Override protected void onMeasure(int width,int height) {
         setMeasuredDimension(resolveSize((int)(340*density),width),resolveSize((int)(202*density),height));
@@ -34,31 +34,27 @@ public final class AdventureCard extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);int save=canvas.save();canvas.scale(density,density);
         float w=getWidth()/density,h=getHeight()/density;long time=UiMotion.enabled()?SystemClock.uptimeMillis():0;
-        int vivid=hoenn?0xff2ecbc1:0xffff6574,deep=hoenn?0xff1f81b1:0xffe84371;
-        r.set(2,2,w-2,h-5);p.setStyle(Paint.Style.FILL);p.setColor(KantoTheme.INK);canvas.drawRoundRect(2,7,w-2,h,18,18,p);
-        p.setColor(vivid);canvas.drawRoundRect(r,18,18,p);p.setShader(null);
-        int clip=canvas.save();cut.reset();cut.addRoundRect(r,18,18,Path.Direction.CW);canvas.clipPath(cut);
-        p.setStyle(Paint.Style.FILL);p.setColor(deep);canvas.drawRect(0,h*.49f,w,h,p);
-        r.set(w*.59f,12,w-8,h-54);comic.dots(canvas,r,0x30ffffff,10);
-        comic.burst(canvas,w*.79f,h*.39f,h*.35f,hoenn?0xffa9f4ee:0xffffda64,-12);
-        p.setStyle(Paint.Style.FILL);p.setColor(0x29ffffff);
-        cut.reset();cut.moveTo(w*.58f,0);cut.lineTo(w*.70f,0);cut.lineTo(w*.30f,h);cut.lineTo(w*.18f,h);cut.close();canvas.drawPath(cut,p);
-        int art=canvas.save();r.set(w*.56f,25,w-9,h-55);canvas.clipRect(r);
-        float size=Math.min(r.width(),r.height())*.88f;
-        if(!companions.group(canvas,hoenn,r,time))icons.draw(canvas,hoenn?"POKEMON":"POKEDEX",r.centerX(),r.centerY(),size,true,time,255);
+        int vivid=hoenn?0xff0868f5:0xfff52240;
+        r.set(2,2,w-2,h-5);p.setStyle(Paint.Style.FILL);p.setColor(KantoTheme.INK);canvas.drawRoundRect(2,6,w-2,h-1,15,15,p);
+        p.setColor(KantoTheme.PAPER);canvas.drawRoundRect(r,15,15,p);
+        int clip=canvas.save();cut.reset();cut.addRoundRect(r,15,15,Path.Direction.CW);canvas.clipPath(cut);
+        p.setColor(vivid);canvas.drawRect(2,2,10,h-5,p);
+        // Edition labels remain separate from artwork and from the action strip.
+        lettering.label(canvas,"Pokémon",new RectF(20,11,w*.65f,42),26,true,false);
+        text(canvas,hoenn?"INFINITE FUSION 2":"INFINITE FUSION",23,59,12,KantoTheme.INK);
+        text(canvas,hoenn?"Hoenn":"Kanto",23,84,20,KantoTheme.INK);
+        RectF artBox=new RectF(w*.64f,15,w-15,h-71);
+        int art=canvas.save();canvas.clipRect(artBox);
+        if(!companions.group(canvas,hoenn,artBox,time))icons.draw(canvas,"POKEMON",artBox.centerX(),artBox.centerY(),Math.min(artBox.width(),artBox.height())*.85f,true,time,255);
         canvas.restoreToCount(art);
-        text(canvas,"INFINITE FUSION",18,27,10,0xfffffff6);
-        lettering.label(canvas,name,new RectF(15,38,w*.57f,h*.58f),38,true,false);
-        text(canvas,hoenn?"A new horizon awaits":"Your Kanto story begins",19,h*.64f,11,0xfff4faff);
-        r.set(17,h-49,w-17,h-15);p.setColor(KantoTheme.INK);canvas.drawRoundRect(17,h-46,w-17,h-12,9,9,p);
-        p.setColor(isPressed()?0xffeab536:0xffffd75b);canvas.drawRoundRect(r,9,9,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);p.setColor(KantoTheme.INK);canvas.drawRoundRect(r,9,9,p);p.setStyle(Paint.Style.FILL);
-        text(canvas,action,28,h-27,12,0xff173253);
-        p.setColor(0xff173253);cut.reset();cut.moveTo(w-37,h-40);cut.lineTo(w-29,h-32);cut.lineTo(w-37,h-24);cut.close();canvas.drawPath(cut,p);
-        p.setColor(ready?0xff8ee8b8:0xffffdc93);canvas.drawCircle(22,h-59,2.5f,p);
-        text(canvas,status,30,h-55.5f,9.5f,0xfff5fbff);
+        p.setColor(vivid);canvas.drawCircle(25,h-65,3,p);
+        text(canvas,status,35,h-61,11,KantoTheme.INK);
+        r.set(18,h-49,w-18,h-14);p.setColor(isPressed()?KantoTheme.mix(vivid,KantoTheme.INK,.23f):vivid);canvas.drawRoundRect(r,8,8,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(KantoTheme.INK);canvas.drawRoundRect(r,8,8,p);p.setStyle(Paint.Style.FILL);
+        p.setTypeface(copy);p.setTextSize(12);p.setColor(0xffffffff);canvas.drawText(action,29,h-27,p);
+        cut.reset();cut.moveTo(w-39,h-39);cut.lineTo(w-31,h-31);cut.lineTo(w-39,h-23);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);canvas.drawPath(cut,p);p.setStyle(Paint.Style.FILL);
         canvas.restoreToCount(clip);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(isFocused()?3.5f:2.2f);p.setColor(isFocused()?KantoTheme.SELECTED:KantoTheme.INK);r.set(2,2,w-2,h-5);canvas.drawRoundRect(r,18,18,p);
-        p.setColor(Color.WHITE);p.setStrokeWidth(1);canvas.drawRoundRect(5,5,w-5,h-8,15,15,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(isFocused()?3:1.7f);p.setColor(isFocused()?vivid:KantoTheme.INK);r.set(2,2,w-2,h-5);canvas.drawRoundRect(r,15,15,p);
         p.setStyle(Paint.Style.FILL);canvas.restoreToCount(save);
         if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&UiMotion.enabled())postInvalidateDelayed(UiMotion.interval());
     }
