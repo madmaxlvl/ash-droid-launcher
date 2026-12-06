@@ -11,8 +11,8 @@ android {
         applicationId "com.pokefusionds.player"
         minSdk 24
         targetSdk 36
-        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "29")
-        versionName System.getenv("VERSION_NAME") ?: "0.4.0"
+        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "30")
+        versionName System.getenv("VERSION_NAME") ?: "0.4.1"
         buildConfigField "String", "BUILD_COMMIT", "\"${System.getenv('PFD_BUILD_COMMIT') ?: 'local'}\""
         archivesBaseName = "pokefusionds-$versionName"
         ndk {
