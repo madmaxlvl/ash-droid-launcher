@@ -1,3 +1,9 @@
+## 0.4.6 — Dialogue spacing and title arrows
+
+- Keep the original game padding and two-line height in character dialogue; retain readable colors and lighter text. Status and command windows retain their measured menu margins.
+- Replace native title/options overflow instructions with graphical up/down arrows. Use a downward touch arrow below circular Continue and arrow/dot pagination for secondary title choices.
+- Preserve native command order, cancellation, original title art and source ownership. Android code 35.
+
 ## 0.4.5 — Readable native menus and discoverable options
 
 - Fix native formatted menu commands bypassing contrast colors and preserve transparent shadow alpha in advanced text.

@@ -443,8 +443,15 @@ public final class DsMenuView extends View {
             this.lastBattle = new BattleDetails(new String[0], 0);
         }
         this.state = dsMenuState;
-        setContentDescription("PokéFusionDS " + this.state.mode + " menu");
+        updateMenuDescription();
         invalidate();
+    }
+
+    private void updateMenuDescription() {
+        String description="PokéFusionDS "+state.mode+" menu";
+        if(state.mode.equals("load"))description=loadOptions?"Game options. Back returns to Continue.":
+            state.fields.length>4?"Continue. Down arrow opens game options.":"Continue";
+        setContentDescription(description);
     }
 
     private void rect(Canvas canvas, RectF rectF, int i, float f) {
@@ -1599,6 +1606,15 @@ public final class DsMenuView extends View {
     private void choices(Canvas canvas, float f, float f2) {
         choiceList(canvas,f,f2,0);
     }
+    private void arrowButton(Canvas canvas,RectF box,String op,String arg,boolean enabled,int direction) {
+        button(canvas,box,"",op,arg,enabled,-1);
+        int save=canvas.save();canvas.translate(box.centerX(),box.centerY());
+        canvas.rotate(direction==0?90:direction==1?-90:0);
+        selectionArrow.reset();selectionArrow.moveTo(-9,-4);selectionArrow.lineTo(0,5);selectionArrow.lineTo(9,-4);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);p.setColor(enabled?INK:0xff9299a3);canvas.drawPath(selectionArrow,p);
+        p.setStyle(Paint.Style.FILL);p.setStrokeCap(Paint.Cap.BUTT);canvas.restoreToCount(save);
+    }
     private void choiceList(Canvas canvas,float w,float height,int firstCommand) {
         int offset=state.mode.equals("prompt")||state.mode.equals("load")?3:2;
         int length=state.fields.length-offset-firstCommand;if(length<1)return;
@@ -1622,21 +1638,27 @@ public final class DsMenuView extends View {
         }
         if(length>6) {
             float y=height-(footer?30:6);
-            button(canvas,new RectF(23,y-19,100,y),"Previous","localpage","previous",start>0&&!busy,-1);
-            fitText(canvas,(start/6+1)+" / "+((length+5)/6),w/2,y-5,10,w-210,INK);
-            button(canvas,new RectF(w-100,y-19,w-23,y),"Next","localpage","next",start+6<length&&!busy,-1);
+            if(state.mode.equals("load")) {
+                arrowButton(canvas,new RectF(23,y-23,83,y),"localpage","previous",start>0&&!busy,0);
+                int pages=(length+5)/6;
+                for(int i=0;i<pages;i++){p.setColor(i==start/6?INK:0xffadb6c5);canvas.drawCircle(w/2+(i-(pages-1)/2f)*10,y-10,2.5f,p);}
+                arrowButton(canvas,new RectF(w-83,y-23,w-23,y),"localpage","next",start+6<length&&!busy,1);
+            } else {
+                button(canvas,new RectF(23,y-19,100,y),"Previous","localpage","previous",start>0&&!busy,-1);
+                fitText(canvas,(start/6+1)+" / "+((length+5)/6),w/2,y-5,10,w-210,INK);
+                button(canvas,new RectF(w-100,y-19,w-23,y),"Next","localpage","next",start+6<length&&!busy,-1);
+            }
         }
     }
 
     private void loadMenu(Canvas c,float w,float h) {
         cards.background(c,w,h);if(state.fields.length<4)return;
         if(!loadOptions) {
-            float height=h-34;KantoMenu.Segment shape=continuation.layout(w,height);
+            float height=h-(state.fields.length>4?58:34);KantoMenu.Segment shape=continuation.layout(w,height);
             int index=hits.size();hits.add(new Hit(shape,"choose","0",!busy));
             continuation.draw(c,w,height,state.fields[3],!busy,active(index,index),pressed==index,frameTime);
             if(state.fields.length>4) {
-                fitText(c,"DOWN / START: more game options",w/2,h-34,8,w-36,INK);
-                button(c,new RectF(w-172,h-27,w-16,h-7),"More game options ›","load-options","1",!busy,-1);
+                arrowButton(c,new RectF(w/2-28,h-51,w/2+28,h-9),"load-options","1",!busy,2);
             }
         } else {
             int start=hits.size(),save=c.save();c.translate(0,-28);choiceList(c,w,h+28,1);c.restoreToCount(save);
@@ -1650,6 +1672,7 @@ public final class DsMenuView extends View {
         if(busy||loading||launching||!state.mode.equals("load"))return;
         if(options&&state.fields.length<5)return;
         loadOptions=options;page=0;keyFocus=0;localController=false;pressed=hover=-1;hits.clear();
+        updateMenuDescription();
         if(listener!=null)listener.command("load-page",options?"1":"0");invalidate();
     }
 

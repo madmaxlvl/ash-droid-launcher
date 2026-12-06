@@ -114,6 +114,7 @@ assert.call(PFDReadability0313.readable_color(cases.last[1],Color.new(0,0,0,0)).
 # Exercise the real patched font setters; engine outlines must not multiply native text passes.
 def getCurrentLanguage;:ENGLISH;end
 module MessageConfig
+  def self.pbGetSpeechFrame;'fixture';end
   def self.pbGetSystemFontName;'Power Green';end
   def self.pbGetSmallFontName;'Power Green Small';end
   def self.pbGetNarrowFontName;'Power Green Narrow';end
@@ -154,6 +155,31 @@ fixed.resizeToFit(['A','B','C'],200)
 assert.call(!fixed.instance_variable_get(:@pfd_fixed_readable_size),'Native auto-size method retained fixed layout mode')
 assert.call(fixed.height==136 && fixed.send(:priv_page_item_max)==3,'Switching to auto size did not reserve text margin')
 assert.call(PFDReadability0313.padding_x(plain)==0,'Non-text artwork received text insets')
+# Run the actual dialogue factory and original positioning method. Marking the
+# role before native sizing must restore the original two-line geometry.
+load File.join(patched,edition,'011_Messages.rb')
+class ReadabilityDialog
+  attr_accessor :x,:y,:z,:visible,:letterbyletter,:back_opacity,:width,:height
+  def initialize(*args);__setWindowskin($pfd_layout_skin);end
+  def setSkin(skin);end
+end
+class << Window_AdvancedTextPokemon
+  alias pfd_fixture_new new
+  def new(*args);ReadabilityDialog.pfd_fixture_new(*args);end
+end
+dialogue=pbCreateMessageWindow(nil,'fixture')
+assert.call(dialogue.instance_variable_get(:@pfd_dialogue_window),'Actual message factory did not mark dialogue')
+assert.call(dialogue.height==96 && dialogue.width==512 && dialogue.y==288,'Dialogue gained blank space beyond the original two-line geometry')
+assert.call(dialogue.borderX==32 && dialogue.borderY==32 && dialogue.startX==16 && dialogue.startY==16,'Dialogue still has extra menu insets')
+[true,false].each do |instant|
+  dialogue.letterbyletter=instant
+  assert.call(PFDReadability0313.padding_x(dialogue)==0 && PFDReadability0313.padding_y(dialogue)==0,'Instant text changed dialogue margins')
+end
+status=pbCreateStatusWindow
+assert.call(!status.instance_variable_get(:@pfd_dialogue_window) && status.height==104,'Dialogue exception leaked into status/menu windows')
+assert.call(PFDReadability0313.padding_x(status)==6 && PFDReadability0313.padding_y(status)==4,'Status/menu text lost its readable margins')
+PFDReadability0313.release(dialogue);PFDReadability0313.release(status)
+class << Window_AdvancedTextPokemon;alias new pfd_fixture_new;end
 # Icon-bearing native pause commands take the formatted branch. It must carry
 # the window's own contrast colors and preserve transparent shadow alpha.
 class ReadabilityAdvancedCommands < Window_AdvancedCommandPokemon

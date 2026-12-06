@@ -120,6 +120,11 @@ public final class GameScriptHooks {
   }
 
   public static String messages(String s) throws IOException {
+    s = once(s, "def pbCreateMessageWindow(viewport = nil, skin = nil)\n"
+        + "  msgwindow = Window_AdvancedTextPokemon.new(\"\")\n",
+        "def pbCreateMessageWindow(viewport = nil, skin = nil)\n"
+        + "  msgwindow = Window_AdvancedTextPokemon.new(\"\")\n"
+        + "  msgwindow.instance_variable_set(:@pfd_dialogue_window, true)\n");
     s = method(s, "def pbShowCommands(", "def pbShowCommandsWithHelp(", new String[][] {
       {"    yield if block_given?\n", "    yield if block_given?\n"
           + "    pfd_choice = PFDScene.command_input(cmdwindow, commands, cmdIfCancel, msgwindow ? msgwindow.text : '') if defined?(PFDScene)\n"
