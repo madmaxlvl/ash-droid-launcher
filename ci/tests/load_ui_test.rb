@@ -33,7 +33,7 @@ class Bitmap
 end
 BitmapWrapper=Bitmap
 class Sprite
-  attr_accessor :bitmap,:x,:y,:z,:visible,:viewport
+  attr_accessor :bitmap,:x,:y,:z,:visible,:viewport,:opacity
   def initialize(viewport=nil);@viewport=viewport;@visible=true;@z=0;end
   def disposed?;!!@disposed;end
   def dispose;@disposed=true;end
@@ -55,6 +55,8 @@ class Window_CommandPokemon < Sprite
   def initialize(commands);super();@commands=commands;@index=0;end
 end
 module Graphics
+  class << self;attr_accessor :frame_count;end
+  self.frame_count=0
   def self.width;512;end
   def self.height;384;end
   def self.frame_rate;60;end
@@ -69,6 +71,7 @@ def pbGetMapNameFromId(index);'Pallet Town';end
 def addBackgroundOrColoredPlane(hash,key,*args);hash[key]=Sprite.new;end
 def pbFadeOutAndHide(sprites);end
 def pbDisposeSpriteHash(sprites);sprites.each_value(&:dispose);end
+def pbUpdateSpriteHash(sprites);end
 load File.join(patched,edition,'013_UI_Load.rb')
 checks=0
 check=lambda{|v,message|raise message unless v;checks+=1}
@@ -111,13 +114,26 @@ check.call(hint_bitmap.pixels.any?{|pixel|pixel[3]>0},'Native up arrow has no vi
 check.call(hint_bitmap.pixels.first[3]==0,'Native arrow cue added an opaque text plate')
 scene.pfd_load_options(sprites['cmdwindow'],false)
 check.call(hint.visible && scene.instance_variable_get(:@pfd_hint_directions)==[false,true],'Missing native title down arrow')
-check.call(hint_bitmap.pixels[22*64+32][3]>0 && hint_bitmap.pixels[5*64+32][3]==0,'Title arrow does not point down')
+gold=[255,215,40,255]
+check.call(hint_bitmap.pixels[37*160+80]==gold && hint_bitmap.pixels[14*160+80]!=gold,'Title double chevrons do not point down')
+check.call(hint_bitmap.width>=160 && hint_bitmap.height>=56,'Native title arrows are still too small')
+check.call(hint_bitmap.pixels.count{|pixel|pixel==gold}>250,'Native double chevrons lack a substantial visible area')
+check.call(hint_bitmap.pixels[20*160+8]==[23,43,73,255],'Native arrows lack their contrasting dark badge')
+before=[hint.y,hint.opacity];panel_y=sprites['panel0'].y;pixels=hint_bitmap.pixels.map(&:dup)
+Graphics.frame_count=16;scene.pbUpdate
+check.call([hint.y,hint.opacity]!=before,'Original native scene update did not animate title arrows')
+check.call(sprites['panel0'].y==panel_y && sprites['cmdwindow'].index==0,'Decorative native animation moved or selected a game option')
+check.call(hint_bitmap.pixels==pixels,'Native arrow animation repainted its cached bitmap')
+[0,16,33,49,66].each do |frame|
+  Graphics.frame_count=frame;scene.pbUpdate
+  check.call(hint.y>=Graphics.height-64 && hint.y+hint_bitmap.height<=Graphics.height,'Animated native arrows escaped their footer')
+end
 check.call(hint.y+hint_bitmap.height<=Graphics.height,'Native overflow cue escaped viewport')
 many=PokemonLoad_Scene.new;many.pbStartScene(['Continue']+(1..9).map{|i|"Option #{i}"},true,trainer,216000,1)
 many_sprites=many.instance_variable_get(:@sprites);many.pfd_load_options(many_sprites['cmdwindow'],true)
 check.call(many.instance_variable_get(:@pfd_hint_directions)==[true,true],'Long native title list needs both arrows')
 many_bitmap=many_sprites['pfd-load-hint'].bitmap
-check.call(many_bitmap.pixels[5*64+18][3]>0 && many_bitmap.pixels[22*64+46][3]>0,'Long native list did not draw both arrows')
+check.call(many_bitmap.pixels[16*160+40]==gold && many_bitmap.pixels[37*160+120]==gold,'Long native list did not draw both double arrows')
 many.pbSelectPanel(1,9)
 check.call(many_sprites['panel9'].visible,'Last native option is unreachable')
 check.call(many.instance_variable_get(:@pfd_hint_directions)==[true,false],'End of native list needs only the up arrow')
