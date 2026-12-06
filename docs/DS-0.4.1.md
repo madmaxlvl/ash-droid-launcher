@@ -1,0 +1,17 @@
+# PokéFusionDS 0.4.1
+
+The screens between the library and play now use the circular touchscreen menu's presentation. Continue, language, difficulty and other native choice prompts use curved, individually colored segments around the same Poké Ball hub, enamel surfaces, illustrated icons, Pokémon display lettering, selection rims and contained motion. Only actual commands become touch targets. Pages contain up to six choices and show their page number; long lists retain the original global command indices.
+
+Forced choices have no inactive Back/Home/App Options strip. Optional choices retain permitted navigation. The game's own selection, cancel rules, physical input and command ordering remain authoritative. Prompt questions are retained. The redundant “Your adventure” heading is removed from the load-menu bridge.
+
+The launcher preparation dialog and runtime loading panel share one renderer, including the four illustrated Files/Saves/Display/Menus sectors. Startup stages and elapsed time still come from the preparation worker/runtime journal. The highlighted sector describes the current stage; it is not a percentage or a promise that all earlier stages completed. Startup sectors are informational and do not accept commands. Waiting for the game uses this same presentation. Motion honors Dynamic/Reduced/Still and the Android animator setting.
+
+Launcher Continue/Play actions now use the touch menu's artwork, paper/enamel palette, Pokémon lettering and focus border while retaining native Android Button input/accessibility semantics. Dialog captions use the same style instead of a separate branded navy banner. Native dialog content and action buttons remain readable standard Android controls.
+
+The game-owned top-screen Continue cards and background receive a reversible load-menu presentation adapter: paper/navy/coral/cyan colors, rounded enamel cards, gold/coral selection edges and a subtle Poké Ball motif. The original game still draws trainer name, badges, difficulty/mode, play time, map and party using its own fonts and layout. No save reader, new-game logic or load command implementation is substituted. Color changes apply only to a themed panel's text draw call; game-global colors and source image assets are unchanged. Panel/scene-owned replacement bitmaps are disposed by their owners. Disabling DS menus or using safe launch restores the original scripts through the existing backup mechanism.
+
+Version 0.4.1 uses Android code 30 and the existing package/signing key. Native ARM64 libraries and existing packaged assets are unchanged; one load presentation adapter is added.
+
+Verification covers original-index touch targets for one through six choices at wide, Thor and portrait sizes; long-page navigation; forced-cancel rules; identical preparation/runtime rendering; and the existing Android regressions. Both pinned Kanto and Hoenn sources are executed with bounded engine fixtures to check native Continue labels/data, selection, game-global colors and bitmap lifetime. The existing real message/load command loops, readability, naming, Pokédex, quest and battle checks remain in CI.
+
+The delivered PNGs/video render production Android UI classes with sample data at 1240 × 1080. They are not physical Thor recordings or captures of a real save. Native RGSS presentation is covered by source/fixture tests, not an on-device screenshot. Physical Thor validation of both displays, native title/Continue rendering, permissions, controller/touch behavior and gameplay is still required.
