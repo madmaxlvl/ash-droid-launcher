@@ -1,5 +1,7 @@
 package io.github.afsenovilla.ashdroid.launcher;
 
+import java.io.File;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -199,7 +201,7 @@ public class LauncherActivity extends Activity
         if (!mAutostartPending) return;
         mAutostartPending = false;
         mHandler.removeCallbacks(mTick);
-        if (mPlayButton != null) mPlayButton.setText(R.string.btn_play);
+        if (mPlayButton != null) mPlayButton.setText(mPlayButton instanceof io.github.afsenovilla.ashdroid.ui.CircularContinueButton?"Continue":getString(R.string.btn_play));
     }
 
     @Override
@@ -280,14 +282,15 @@ public class LauncherActivity extends Activity
         mRoot.removeAllViews();
         mRoot.setOrientation(LinearLayout.VERTICAL);
         if (GameLibrary.busy(this)) {
-            mRoot.addView(mUi.body("Your adventure is running on the game display."));
-            mRoot.addView(mUi.primaryButton("Return to game",v->DisplayRouter.launch(this)));
-            mRoot.addView(mUi.button("Refresh", v -> render()));
+            io.github.afsenovilla.ashdroid.ui.ContinueScreen running=new io.github.afsenovilla.ashdroid.ui.ContinueScreen(this,"Your adventure",v->DisplayRouter.launch(this));
+            running.button().setText("Return to game");mRoot.addView(running,new LinearLayout.LayoutParams(-1,-2));
             return;
         }
 
         if(libraryPage==1)renderAppOptions();
-        else if(libraryPage==2&&detailGame!=null)renderEdition();
+        else if(libraryPage==4)renderLegacyContinue();
+        else if(libraryPage==2&&detailGame!=null&&GameLibrary.installed(this,detailGame))renderContinue();
+        else if((libraryPage==2||libraryPage==3)&&detailGame!=null)renderEdition();
         else renderLibrary();
     }
 
@@ -297,12 +300,8 @@ public class LauncherActivity extends Activity
     private void renderLibrary() {
         mRoot.setOrientation(LinearLayout.VERTICAL);
         mRoot.addView(mUi.hero("YOUR NEXT ADVENTURE STARTS HERE"));
-        if(GameInstaller.isInstalled(this)) {
-            String active=GameLibrary.active(this);
-            mPlayButton=mUi.primaryButton("Continue "+(active.equals("kanto")?"Kanto":active.equals("hoenn")?"Hoenn":GameInstaller.gameTitle(this)),v->{cancelAutostart();play();});
-            mRoot.addView(mPlayButton);
-        }
         mRoot.addView(mUi.big("Choose your adventure"));
+        if(legacyInstalled())mRoot.addView(mUi.action("Imported game","Open your existing manual installation","POKEMON",v->{libraryPage=4;render();}));
         if(getResources().getConfiguration().screenWidthDp>=560) {
             LinearLayout cards=mUi.row();
             for(GameLibrary.Game game:GameLibrary.Game.values()) {
@@ -314,7 +313,7 @@ public class LauncherActivity extends Activity
         LinearLayout actions=mUi.row();
         Button importGame=mUi.button("Import a ZIP",v->pickZip());
         Button settings=mUi.button("App Options",v->{libraryPage=1;render();});
-        actions.addView(importGame);actions.addView(settings);mRoot.addView(actions);
+        actions.addView(importGame);actions.addView(mUi.button("Manage games",v->chooseManagedGame()));actions.addView(settings);mRoot.addView(actions);
         mRoot.addView(mUi.small("Choose internal storage or your SD card during setup. Your saved adventures stay separate."));
         if(mPlayButton!=null)mPlayButton.requestFocus();else settings.requestFocus();
     }
@@ -345,6 +344,7 @@ public class LauncherActivity extends Activity
             mRoot.addView(mUi.small(DisplayRouter.summary(this)));
         } else {
             mRoot.addView(mUi.big("Updates & recovery"));
+            mUi.item(g1,"Manage games",mUi.value("›"),false,v->chooseManagedGame());
             mUi.item(g1,"Game & sprite updates",mUi.value("›"),false,v->chooseGameUpdateCheck());
             mUi.item(g1,"Diagnostics & recovery",mUi.value("›"),false,v->showFusionDiagnostics());
             mUi.item(g1,"Artwork & credits",mUi.value("›"),false,v->showArtworkCredits());
@@ -364,11 +364,11 @@ public class LauncherActivity extends Activity
         boolean wide=getResources().getConfiguration().screenWidthDp>=560;
         LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         LinearLayout cover=new LinearLayout(this);cover.setOrientation(LinearLayout.VERTICAL);
-        View art=mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",present?"Ready to play":"Choose how to install",0,v->{if(present)playEdition(game);else chooseInstallMethod(game);});cover.addView(art);
+        View art=mUi.gameCard(game==GameLibrary.Game.KANTO?"KANTO":"HOENN",present?"Ready to play":"Choose how to install",0,v->{if(present)showFusionGame(game);else chooseInstallMethod(game);});cover.addView(art);
         TextView location=mUi.small((linked?"Linked game":"Game files")+"\n"+GameLibrary.gameFolder(this,game).getAbsolutePath());location.setTextIsSelectable(true);cover.addView(location);
         cover.addView(mUi.small("Saves and automatic backups are kept separately from replaceable game files."));
         LinearLayout commands=new LinearLayout(this);commands.setOrientation(LinearLayout.VERTICAL);
-        if(present)commands.addView(mUi.primaryButton("Play "+(game==GameLibrary.Game.KANTO?"Kanto":"Hoenn"),v->playEdition(game)));
+        if(present)commands.addView(mUi.primaryButton("Continue your adventure",v->showFusionGame(game)));
         else if(!linked) {
             commands.addView(mUi.action("Download official game","Choose the install folder before downloading","POKEMON",v->installFusionGame(game)));
             commands.addView(mUi.action("Install from a ZIP","Pick an archive, then choose its destination","BAG",v->pickZipFor(game.id)));
@@ -384,6 +384,25 @@ public class LauncherActivity extends Activity
         if(wide){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,.9f);lp.rightMargin=mUi.dp(20);body.addView(cover,lp);body.addView(commands,new LinearLayout.LayoutParams(0,-2,1.1f));}
         else{body.addView(cover);body.addView(commands);}
         mRoot.addView(body);
+    }
+    private void renderContinue() {
+        final GameLibrary.Game game=detailGame;
+        mRoot.addView(mUi.button("‹ Back to Game Library",v->showFusionLibrary()));
+        io.github.afsenovilla.ashdroid.ui.ContinueScreen panel=new io.github.afsenovilla.ashdroid.ui.ContinueScreen(this,game==GameLibrary.Game.KANTO?"Kanto":"Hoenn",v->playEdition(game));
+        mPlayButton=panel.button();mRoot.addView(panel,new LinearLayout.LayoutParams(-1,-2));mPlayButton.requestFocus();
+    }
+    private boolean legacyInstalled() {
+        if(GameLibrary.active(this).equals("legacy"))return GameInstaller.isInstalled(this);
+        return new File(new File(GameLibrary.slot(this,"legacy"),"game"),".ashdroid_installed").isFile();
+    }
+    private void renderLegacyContinue() {
+        mRoot.addView(mUi.button("‹ Back to Game Library",v->showFusionLibrary()));
+        io.github.afsenovilla.ashdroid.ui.ContinueScreen panel=new io.github.afsenovilla.ashdroid.ui.ContinueScreen(this,"Imported game",v->{try{GameLibrary.select(this,"legacy");play();}catch(IOException e){showError("Open imported game",e.getMessage());}});
+        mPlayButton=panel.button();mRoot.addView(panel,new LinearLayout.LayoutParams(-1,-2));mPlayButton.requestFocus();
+    }
+    private void chooseManagedGame() {
+        GameLibrary.Game[] editions=GameLibrary.Game.values();String[] names=new String[editions.length];for(int i=0;i<names.length;i++)names[i]=editions[i].title;
+        new AdventureDialog.Builder(this).setTitle("Manage games").setItems(names,(d,i)->{detailGame=editions[i];libraryPage=3;render();}).setNegativeButton("Back",null).show();
     }
     private void chooseInstallMethod(GameLibrary.Game game) {
         new AdventureDialog.Builder(this).setTitle("Set up "+(game==GameLibrary.Game.KANTO?"Kanto":"Hoenn"))
@@ -498,6 +517,7 @@ public class LauncherActivity extends Activity
             startActivityForResult(new Intent(this, ButtonWizardActivity.class), REQ_WIZARD_THEN_PLAY);
             return;
         }
+        final CharSequence readyLabel=mPlayButton==null?getString(R.string.btn_play):mPlayButton.getText();
         mStarting = true;
         if (mPlayButton != null) {
             mPlayButton.setText(R.string.preparing);
@@ -543,7 +563,7 @@ public class LauncherActivity extends Activity
                 mStarting = false;progressUi.removeCallbacks(tick);
                 if(!isFinishing()&&!isDestroyed())preparing.dismiss();
                 if (mPlayButton != null) {
-                    mPlayButton.setText(R.string.btn_play);
+                    mPlayButton.setText(readyLabel);
                     mPlayButton.setEnabled(true);
                 }
                 if (e2 != null) {
