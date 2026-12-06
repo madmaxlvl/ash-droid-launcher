@@ -462,7 +462,7 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui043");
+    File dir = new File("build/reports/ds-ui044");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {
