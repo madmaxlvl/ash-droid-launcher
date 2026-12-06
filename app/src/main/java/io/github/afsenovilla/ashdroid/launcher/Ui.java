@@ -94,7 +94,9 @@ final class Ui
 
     Button button(String label, View.OnClickListener l)
     {
-        Button b = new ComicButton(mAct);
+        ComicButton b = new ComicButton(mAct);
+        String action=label.toLowerCase(java.util.Locale.ROOT);
+        b.accent(KantoMenu.color(action.contains("app options")?"APP_OPTIONS":action.contains("manage")?"PLAYER":action.contains("back")||action.contains("continue")?"POKEMON":action.contains("next")?"INFO":"BAG"));
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
