@@ -31,7 +31,7 @@ public class CartoonIconsTest {
             assertTrue("A requested action has no animation: "+IDS[row],changed);assertTrue("Icon is blank: "+IDS[row],visible>500);
             c.drawText(IDS[row],6,row*112+109,text);first.recycle();
         }
-        File out=new File("build/reports/ds-ui046/cartoon-icon-actions.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));}sheet.recycle();
+        File out=new File("build/reports/ds-ui047/cartoon-icon-actions.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));}sheet.recycle();
     }
     @Test public void disabledAndStillActionsRemainPixelIdenticalAcrossTheWholeCycle() {
         UiMotion.set(RuntimeEnvironment.getApplication(),2);

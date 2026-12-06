@@ -1607,12 +1607,31 @@ public final class DsMenuView extends View {
         choiceList(canvas,f,f2,0);
     }
     private void arrowButton(Canvas canvas,RectF box,String op,String arg,boolean enabled,int direction) {
-        button(canvas,box,"",op,arg,enabled,-1);
+        boolean prominent=op.equals("load-options");
+        float amount=prominent&&enabled&&frameTime>0&&UiMotion.enabled()?UiMotion.amount():0;
+        float wave=(float)Math.sin(frameTime*Math.PI*2/1100.0),bounce=wave*3*amount;
+        if(prominent) {
+            int index=hits.size();hits.add(new Hit(box,op,arg,enabled));
+            p.setShader(null);p.setAlpha(255);
+            rect(canvas,new RectF(box.left,box.top+2,box.right,box.bottom+2),INK,12);
+            rect(canvas,box,active(index,-1)?0xffffffff:0xffffd728,12);
+            rect(canvas,new RectF(box.left+3,box.top+3,box.right-3,box.bottom-3),INK,9);
+        } else button(canvas,box,"",op,arg,enabled,-1);
         int save=canvas.save();canvas.translate(box.centerX(),box.centerY());
         canvas.rotate(direction==0?90:direction==1?-90:0);
-        selectionArrow.reset();selectionArrow.moveTo(-9,-4);selectionArrow.lineTo(0,5);selectionArrow.lineTo(9,-4);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setStrokeJoin(Paint.Join.ROUND);
-        p.setStrokeCap(Paint.Cap.ROUND);p.setColor(enabled?INK:0xff9299a3);canvas.drawPath(selectionArrow,p);
+        float radius=prominent?21:9,dy=prominent?13:6,top=prominent?-13:-6;
+        selectionArrow.reset();
+        for(int i=0;i<2;i++) {
+            float y=top+i*dy+bounce;
+            selectionArrow.moveTo(-radius,y);selectionArrow.lineTo(0,y+radius*.6f);selectionArrow.lineTo(radius,y);
+        }
+        p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        if(prominent){p.setStrokeWidth(8);p.setColor(0xffffffff);canvas.drawPath(selectionArrow,p);}
+        p.setStrokeWidth(prominent?5:3);
+        float pulse=amount*(wave+1)/2;
+        p.setColor(!enabled?0xff9299a3:prominent?Color.rgb(255,215+Math.round(25*pulse),40+Math.round(80*pulse)):INK);
+        canvas.drawPath(selectionArrow,p);
         p.setStyle(Paint.Style.FILL);p.setStrokeCap(Paint.Cap.BUTT);canvas.restoreToCount(save);
     }
     private void choiceList(Canvas canvas,float w,float height,int firstCommand) {
@@ -1654,11 +1673,11 @@ public final class DsMenuView extends View {
     private void loadMenu(Canvas c,float w,float h) {
         cards.background(c,w,h);if(state.fields.length<4)return;
         if(!loadOptions) {
-            float height=h-(state.fields.length>4?58:34);KantoMenu.Segment shape=continuation.layout(w,height);
+            float height=h-(state.fields.length>4?78:34);KantoMenu.Segment shape=continuation.layout(w,height);
             int index=hits.size();hits.add(new Hit(shape,"choose","0",!busy));
             continuation.draw(c,w,height,state.fields[3],!busy,active(index,index),pressed==index,frameTime);
             if(state.fields.length>4) {
-                arrowButton(c,new RectF(w/2-28,h-51,w/2+28,h-9),"load-options","1",!busy,2);
+                arrowButton(c,new RectF(w/2-64,h-64,w/2+64,h-10),"load-options","1",!busy,2);
             }
         } else {
             int start=hits.size(),save=c.save();c.translate(0,-28);choiceList(c,w,h+28,1);c.restoreToCount(save);

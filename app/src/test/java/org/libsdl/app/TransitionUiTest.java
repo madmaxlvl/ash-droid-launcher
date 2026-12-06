@@ -23,7 +23,7 @@ public class TransitionUiTest {
     @Before public void setup(){RuntimeEnvironment.setQualifiers("w620dp-h540dp-land-xhdpi");UiMotion.set(RuntimeEnvironment.getApplication(),0);view=new DsMenuView(RuntimeEnvironment.getApplication());view.listener(new DsMenuView.Listener(){public void command(String op,String arg){commands.add(op+":"+arg);}public Bitmap icon(String id){return null;}});}
     private Object get(Object target,String field)throws Exception{Field f=target.getClass().getDeclaredField(field);f.setAccessible(true);return f.get(target);}
     private Bitmap draw(View v,int w,int h){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
-    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui046/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
+    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui047/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
     private void call(Object target,String name,Class<?>[] types,Object...args)throws Exception{Method m=target.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(target,args);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     private void tap(String op,String arg)throws Exception {
         for(Object hit:(List<?>)get(view,"hits"))if(op.equals(get(hit,"op"))&&arg.equals(get(hit,"arg"))){float s=(Float)get(view,"scale"),x=(Float)get(hit,"focusX")*s,y=(Float)get(hit,"focusY")*s;long t=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(t,t,0,x,y,0),up=MotionEvent.obtain(t,t,1,x,y,0);view.onTouchEvent(down);view.onTouchEvent(up);down.recycle();up.recycle();return;}fail("Missing control "+op+":"+arg);
@@ -71,18 +71,37 @@ public class TransitionUiTest {
             if(get(hit,"op").equals("load-options"))arrowBounds=(android.graphics.RectF)get(hit,"r");
         }
         assertNotNull(continueBounds);assertNotNull(arrowBounds);
-        assertTrue(arrowBounds.height()>=40 && arrowBounds.width()>=44);
+        assertTrue(arrowBounds.height()>=50 && arrowBounds.width()>=120);
         assertFalse("Arrow covers Continue",android.graphics.RectF.intersects(continueBounds,arrowBounds));
         tap("load-options","1");assertEquals(Collections.singletonList("load-page:1"),commands);
         assertEquals("Game options. Back returns to Continue.",view.getContentDescription().toString());
         RuntimeEnvironment.setQualifiers("w360dp-h540dp-port-xhdpi");LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();
         call(a,"showFusionGame",new Class<?>[]{GameLibrary.Game.class},GameLibrary.Game.KANTO);View root=a.getWindow().getDecorView();
-        Bitmap image=draw(root,720,1080);File out=new File("build/reports/ds-ui046/launcher-more-options.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){image.compress(Bitmap.CompressFormat.PNG,100,stream);}image.recycle();
+        Bitmap image=draw(root,720,1080);File out=new File("build/reports/ds-ui047/launcher-more-options.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){image.compress(Bitmap.CompressFormat.PNG,100,stream);}image.recycle();
         android.widget.TextView hint=root.findViewWithTag("pfd-scroll-hint");assertNotNull(hint);assertEquals(View.VISIBLE,hint.getVisibility());assertTrue(hint.getText().toString().contains("more options"));
     }
     @Test public void captureMotionWithoutMovingLabelsOrTouchTargets()throws Exception {
         UiMotion.set(RuntimeEnvironment.getApplication(),2);view.update(new DsMenuState("load","motion",new String[]{"0","","0","Continue","New Game","System Options","Language"}));
         for(int i=0;i<48;i++){save(String.format(Locale.ROOT,"transition-motion/frame-%03d",i),view);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50));}
+    }
+    private android.graphics.RectF titleArrowBounds()throws Exception {
+        for(Object hit:(List<?>)get(view,"hits"))if(get(hit,"op").equals("load-options"))return new android.graphics.RectF((android.graphics.RectF)get(hit,"r"));
+        throw new AssertionError("Missing title arrow");
+    }
+    private Bitmap titleArrowPixels()throws Exception {
+        Bitmap image=draw(view,1240,1080);android.graphics.RectF box=titleArrowBounds();float scale=(Float)get(view,"scale");
+        Bitmap arrow=Bitmap.createBitmap(image,Math.round(box.left*scale),Math.round(box.top*scale),Math.round(box.width()*scale),Math.round(box.height()*scale));image.recycle();return arrow;
+    }
+    @Test public void titleArrowsAnimateWithoutMovingTheirHitAreaAndStopInStillMode()throws Exception {
+        UiMotion.set(RuntimeEnvironment.getApplication(),2);view.update(new DsMenuState("load","animated-arrow",new String[]{"0","","0","Continue","New Game","System Options"}));
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1100-SystemClock.uptimeMillis()%1100));
+        Bitmap first=titleArrowPixels();android.graphics.RectF target=titleArrowBounds();
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(275));Bitmap second=titleArrowPixels();
+        assertFalse("Title chevrons are not animated",first.sameAs(second));assertEquals(target,titleArrowBounds());assertTrue(commands.isEmpty());first.recycle();second.recycle();
+        UiMotion.set(RuntimeEnvironment.getApplication(),0);first=titleArrowPixels();
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(275));second=titleArrowPixels();
+        assertTrue("Still mode animated the title arrow",first.sameAs(second));assertEquals(target,titleArrowBounds());first.recycle();second.recycle();
+        UiMotion.set(RuntimeEnvironment.getApplication(),2);
     }
     @Test public void nativeContinueHasOneActionAndSecondaryCommandsLiveOnTheirOwnPage()throws Exception {
         String[] fields={"0","","0","Continue","New Game","System Options","Language"};
