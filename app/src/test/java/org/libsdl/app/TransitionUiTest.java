@@ -23,7 +23,7 @@ public class TransitionUiTest {
     @Before public void setup(){RuntimeEnvironment.setQualifiers("w620dp-h540dp-land-xhdpi");UiMotion.set(RuntimeEnvironment.getApplication(),0);view=new DsMenuView(RuntimeEnvironment.getApplication());view.listener(new DsMenuView.Listener(){public void command(String op,String arg){commands.add(op+":"+arg);}public Bitmap icon(String id){return null;}});}
     private Object get(Object target,String field)throws Exception{Field f=target.getClass().getDeclaredField(field);f.setAccessible(true);return f.get(target);}
     private Bitmap draw(View v,int w,int h){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
-    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui045/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
+    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui046/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
     private void call(Object target,String name,Class<?>[] types,Object...args)throws Exception{Method m=target.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(target,args);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     private void tap(String op,String arg)throws Exception {
         for(Object hit:(List<?>)get(view,"hits"))if(op.equals(get(hit,"op"))&&arg.equals(get(hit,"arg"))){float s=(Float)get(view,"scale"),x=(Float)get(hit,"focusX")*s,y=(Float)get(hit,"focusY")*s;long t=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(t,t,0,x,y,0),up=MotionEvent.obtain(t,t,1,x,y,0);view.onTouchEvent(down);view.onTouchEvent(up);down.recycle();up.recycle();return;}fail("Missing control "+op+":"+arg);
@@ -63,10 +63,21 @@ public class TransitionUiTest {
     }
     @Test public void initialTitleAndNarrowLauncherExposeMoreOptionsWithoutExtraActivation()throws Exception {
         view.update(new DsMenuState("load","hint",new String[]{"0","","0","Continue","New Game","System Options","Language"}));
-        save("title-more-options",view);tap("load-options","1");assertEquals(Collections.singletonList("load-page:1"),commands);
+        save("title-more-options",view);
+        assertEquals("Continue. Down arrow opens game options.",view.getContentDescription().toString());
+        android.graphics.RectF continueBounds=null,arrowBounds=null;
+        for(Object hit:(List<?>)get(view,"hits")) {
+            if(get(hit,"op").equals("choose"))continueBounds=(android.graphics.RectF)get(hit,"r");
+            if(get(hit,"op").equals("load-options"))arrowBounds=(android.graphics.RectF)get(hit,"r");
+        }
+        assertNotNull(continueBounds);assertNotNull(arrowBounds);
+        assertTrue(arrowBounds.height()>=40 && arrowBounds.width()>=44);
+        assertFalse("Arrow covers Continue",android.graphics.RectF.intersects(continueBounds,arrowBounds));
+        tap("load-options","1");assertEquals(Collections.singletonList("load-page:1"),commands);
+        assertEquals("Game options. Back returns to Continue.",view.getContentDescription().toString());
         RuntimeEnvironment.setQualifiers("w360dp-h540dp-port-xhdpi");LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();
         call(a,"showFusionGame",new Class<?>[]{GameLibrary.Game.class},GameLibrary.Game.KANTO);View root=a.getWindow().getDecorView();
-        Bitmap image=draw(root,720,1080);File out=new File("build/reports/ds-ui045/launcher-more-options.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){image.compress(Bitmap.CompressFormat.PNG,100,stream);}image.recycle();
+        Bitmap image=draw(root,720,1080);File out=new File("build/reports/ds-ui046/launcher-more-options.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){image.compress(Bitmap.CompressFormat.PNG,100,stream);}image.recycle();
         android.widget.TextView hint=root.findViewWithTag("pfd-scroll-hint");assertNotNull(hint);assertEquals(View.VISIBLE,hint.getVisibility());assertTrue(hint.getText().toString().contains("more options"));
     }
     @Test public void captureMotionWithoutMovingLabelsOrTouchTargets()throws Exception {
