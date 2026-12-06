@@ -72,7 +72,7 @@ cases.each do |name,original|
     copy=window.windowskin;area=PFDReadability0313.body(copy)
     assert.call(copy!=original,"#{name}: native text window kept its dark source")
     area.height.times do |y|;area.width.times do |x|
-      assert.call(copy.get_pixel(area.x+x,area.y+y).rgba==[255,242,217,255],"#{name}: body is not opaque paper")
+      assert.call(copy.get_pixel(area.x+x,area.y+y).rgba==[245,250,255,255],"#{name}: body is not opaque paper")
     end;end
     assert.call(original.pixels.map(&:rgba)==original_bytes,"#{name}: original game skin was modified")
     assert.call(copy.get_pixel(copy.width-1,0).rgba==original.get_pixel(original.width-1,0).rgba,"#{name}: border was overwritten")

@@ -20,8 +20,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.4.1'
-      VERSION_CODE: '30'
+      VERSION_NAME: '0.4.2'
+      VERSION_CODE: '31'
       PFD_FULL_NATIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_native && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
@@ -112,8 +112,8 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.4.1.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.4.1.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.4.2.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.4.2.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Preserve native debug symbols for crash analysis
         if: env.PFD_FULL_NATIVE == '1'
         run: |
@@ -125,28 +125,28 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: env.PFD_FULL_NATIVE == '1'
         with:
-          name: pokefusionds-041-native-symbols
+          name: pokefusionds-042-native-symbols
           path: native-symbols/
           if-no-files-found: error
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-041-apk
+          name: pokefusionds-042-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-041-logs
+          name: pokefusionds-042-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-041-ui-checks
+          name: pokefusionds-042-ui-checks
           path: |
-            app/build/reports/ds-ui041/
+            app/build/reports/ds-ui042/
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore

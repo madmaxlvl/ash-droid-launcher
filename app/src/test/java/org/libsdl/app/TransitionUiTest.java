@@ -23,7 +23,7 @@ public class TransitionUiTest {
     @Before public void setup(){RuntimeEnvironment.setQualifiers("w620dp-h540dp-land-xhdpi");UiMotion.set(RuntimeEnvironment.getApplication(),0);view=new DsMenuView(RuntimeEnvironment.getApplication());view.listener(new DsMenuView.Listener(){public void command(String op,String arg){commands.add(op+":"+arg);}public Bitmap icon(String id){return null;}});}
     private Object get(Object target,String field)throws Exception{Field f=target.getClass().getDeclaredField(field);f.setAccessible(true);return f.get(target);}
     private Bitmap draw(View v,int w,int h){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
-    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui041/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
+    private void save(String name,View v)throws Exception{Bitmap b=draw(v,1240,1080);File out=new File("build/reports/ds-ui042/"+name+".png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,stream));}b.recycle();}
     private void call(Object target,String name,Class<?>[] types,Object...args)throws Exception{Method m=target.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(target,args);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     private void tap(String op,String arg)throws Exception {
         for(Object hit:(List<?>)get(view,"hits"))if(op.equals(get(hit,"op"))&&arg.equals(get(hit,"arg"))){float s=(Float)get(view,"scale"),x=(Float)get(hit,"focusX")*s,y=(Float)get(hit,"focusY")*s;long t=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(t,t,0,x,y,0),up=MotionEvent.obtain(t,t,1,x,y,0);view.onTouchEvent(down);view.onTouchEvent(up);down.recycle();up.recycle();return;}fail("Missing control "+op+":"+arg);
@@ -51,7 +51,7 @@ public class TransitionUiTest {
         save("transition-preparation",preparation);view.loadingState("Loading game scripts and data",8000,true);save("transition-runtime",view);
     }
     @Test public void captureContinueLanguageDifficultyAndInstalledLibrary()throws Exception {
-        view.update(new DsMenuState("prompt","continue",new String[]{"0","","0","Continue","New Game","System Options","Language"}));save("transition-continue",view);
+        view.update(new DsMenuState("load","continue",new String[]{"0","","0","Continue","New Game","System Options","Language"}));save("transition-continue",view);tap("load-options","1");save("transition-game-options",view);
         view.update(new DsMenuState("prompt","language",new String[]{"1","Choose your language","0","English","Français","Español","Deutsch"}));save("transition-language",view);
         view.update(new DsMenuState("prompt","difficulty",new String[]{"1","Choose difficulty","1","Easy","Normal","Hard"}));save("transition-difficulty",view);
         LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();
@@ -62,7 +62,38 @@ public class TransitionUiTest {
         AlertDialog dialog=new AdventureDialog.Builder(a).setTitle("Your adventure is ready").setMessage("Your game is installed. Saves and backups stay with this adventure.").setPositiveButton("Play now",null).setNegativeButton("Game Library",null).show();save("transition-ready-dialog",dialog.getWindow().getDecorView());dialog.dismiss();
     }
     @Test public void captureMotionWithoutMovingLabelsOrTouchTargets()throws Exception {
-        UiMotion.set(RuntimeEnvironment.getApplication(),2);view.update(new DsMenuState("prompt","motion",new String[]{"0","","0","Continue","New Game","System Options","Language"}));
+        UiMotion.set(RuntimeEnvironment.getApplication(),2);view.update(new DsMenuState("load","motion",new String[]{"0","","0","Continue","New Game","System Options","Language"}));
         for(int i=0;i<48;i++){save(String.format(Locale.ROOT,"transition-motion/frame-%03d",i),view);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50));}
+    }
+    @Test public void nativeContinueHasOneActionAndSecondaryCommandsLiveOnTheirOwnPage()throws Exception {
+        String[] fields={"0","","0","Continue","New Game","System Options","Language"};
+        view.update(new DsMenuState("load","123-500",fields));draw(view,1240,1080).recycle();
+        int count=0;for(Object hit:(List<?>)get(view,"hits"))if(get(hit,"op").equals("choose")){count++;assertEquals("0",get(hit,"arg"));assertNotNull(get(hit,"cardSegment"));}assertEquals(1,count);
+        tap("choose","0");assertEquals(Collections.singletonList("choose:0"),commands);commands.clear();
+        tap("load-options","1");assertEquals(Collections.singletonList("load-page:1"),commands);commands.clear();draw(view,1240,1080).recycle();
+        count=0;for(Object hit:(List<?>)get(view,"hits"))if(get(hit,"op").equals("choose")){count++;assertNotEquals("0",get(hit,"arg"));}assertEquals(3,count);
+        tap("game-menu","");draw(view,1240,1080).recycle();tap("tools-close","");draw(view,1240,1080).recycle();assertTrue(commands.stream().noneMatch(v->v.startsWith("choose:")));commands.clear();
+        tap("choose","2");assertEquals(Collections.singletonList("choose:2"),commands);commands.clear();
+        tap("load-options","0");assertEquals(Collections.singletonList("load-page:0"),commands);commands.clear();
+        view.controller(KeyEvent.KEYCODE_BUTTON_A,0);assertEquals(Collections.singletonList("choose:0"),commands);
+        fields[0]="3";view.update(new DsMenuState("load","123-500",fields));draw(view,1240,1080).recycle();assertEquals(true,get(view,"loadOptions"));
+        commands.clear();view.controller(KeyEvent.KEYCODE_BUTTON_B,0);assertEquals(Collections.singletonList("load-page:0"),commands);
+    }
+    @Test public void circularContinueTouchRegionRejectsCornersAndCancelledDrags()throws Exception {
+        android.app.Activity a=Robolectric.buildActivity(android.app.Activity.class).setup().get();CircularContinueButton b=new CircularContinueButton(a);android.widget.FrameLayout root=new android.widget.FrameLayout(a);root.addView(b,new android.widget.FrameLayout.LayoutParams(400,400));a.setContentView(root);Shadows.shadowOf(Looper.getMainLooper()).idle();draw(root,1240,1080).recycle();
+        java.util.concurrent.atomic.AtomicInteger clicks=new java.util.concurrent.atomic.AtomicInteger();b.setOnClickListener(v->clicks.incrementAndGet());long t=SystemClock.uptimeMillis();
+        MotionEvent corner=MotionEvent.obtain(t,t,0,5,5,0);assertFalse(b.onTouchEvent(corner));corner.recycle();
+        for(float[] sequence:new float[][]{{200,200,5,5},{200,200,200,200}}){MotionEvent down=MotionEvent.obtain(t,t,0,sequence[0],sequence[1],0),up=MotionEvent.obtain(t,t,1,sequence[2],sequence[3],0);b.onTouchEvent(down);b.onTouchEvent(up);down.recycle();up.recycle();Shadows.shadowOf(Looper.getMainLooper()).idle();}
+        assertEquals(1,clicks.get());
+    }
+    private String text(View v){String s=v instanceof android.widget.TextView?((android.widget.TextView)v).getText().toString():"";if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)s+='\n'+text(((ViewGroup)v).getChildAt(i));return s;}
+    @Test public void launcherContinueIsSeparateFromManagement()throws Exception {
+        LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();File game=new File(GameLibrary.slot(a,"kanto"),"game");game.mkdirs();Files.write(new File(game,".ashdroid_installed").toPath(),new byte[]{1});
+        call(a,"showFusionGame",new Class<?>[]{GameLibrary.Game.class},GameLibrary.Game.KANTO);String copy=text(a.getWindow().getDecorView());assertTrue(copy.contains("Continue"));assertFalse(copy.contains("Uninstall"));assertFalse(copy.contains("Save files"));assertFalse(copy.contains("Check game"));
+        call(a,"chooseManagedGame",new Class<?>[0]);android.app.AlertDialog d=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();assertTrue(d.isShowing());
+        d.getListView().performItemClick(d.getListView().getChildAt(0),0,0);Shadows.shadowOf(Looper.getMainLooper()).idle();copy=text(a.getWindow().getDecorView());assertTrue(copy.contains("Uninstall game"));assertTrue(copy.contains("Save files"));
+    }
+    @Test public void importedLegacyGameRemainsReachableWithoutChangingTheActiveEdition()throws Exception {
+        LauncherActivity a=Robolectric.buildActivity(LauncherActivity.class).create().get();File game=new File(GameLibrary.slot(a,"legacy"),"game");game.mkdirs();Files.write(new File(game,".ashdroid_installed").toPath(),new byte[]{1});GameLibrary.select(a,"kanto");call(a,"render",new Class<?>[0]);assertTrue(text(a.getWindow().getDecorView()).contains("Imported game"));assertEquals("kanto",GameLibrary.active(a));
     }
 }

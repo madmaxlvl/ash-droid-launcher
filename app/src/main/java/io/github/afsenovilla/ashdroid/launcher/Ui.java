@@ -44,7 +44,7 @@ final class Ui
     ScrollView scroll(View child)
     {
         ScrollView sv = new ScrollView(mAct);
-        sv.setBackgroundColor(BG);
+        sv.setBackgroundColor(Color.TRANSPARENT);
         sv.setFillViewport(true);
         sv.addView(child);
         return sv;
@@ -288,11 +288,11 @@ final class Ui
     View action(String title,String detail,String icon,View.OnClickListener listener) {
         LinearLayout row=row();row.setPadding(dp(12),dp(9),dp(13),dp(9));row.setMinimumHeight(dp(65));
         row.setClickable(true);row.setFocusable(true);row.setOnClickListener(listener);focusStyle(row);
-        row.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x302d8acc),new FusionChrome.Surface(mAct,ACCENT,false),null));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x302d8acc),new FusionChrome.Surface(mAct,KantoMenu.color(icon),false),null));
         View picture=new View(mAct) {
             final AnimeIcons artwork=new AnimeIcons();
             final android.graphics.Paint p=new android.graphics.Paint(3);
-            @Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);artwork.draw(c,icon,getWidth()/2f,getHeight()/2f,Math.min(getWidth(),getHeight()),true,0,255);}
+            @Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);artwork.draw(c,icon,getWidth()/2f,getHeight()/2f,Math.min(getWidth(),getHeight()),true,UiMotion.enabled()?android.os.SystemClock.uptimeMillis():0,255);if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&UiMotion.enabled())postInvalidateDelayed(UiMotion.interval());}
         };
         row.addView(picture,new LinearLayout.LayoutParams(dp(44),dp(44)));
         LinearLayout copy=new LinearLayout(mAct);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(12),0,dp(8),0);

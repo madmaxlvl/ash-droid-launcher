@@ -132,7 +132,7 @@ public final class GameScriptHooks {
   public static String loadMenu(String s) throws IOException {
     return method(s, "  def pbChoose(commands)\n", "  def pbEndScene\n", new String[][] {
       {"      pbUpdate\n", "      pbUpdate\n"
-          + "      pfd_choice = PFDScene.command_input(@sprites[\"cmdwindow\"], commands, 0, \"\") if defined?(PFDScene)\n"
+          + "      pfd_choice = PFDScene.command_input(@sprites[\"cmdwindow\"], commands, 0, \"\", \"load\") if defined?(PFDScene)\n"
           + "      if pfd_choice\n        PFDScene.idle\n        return pfd_choice[0]\n      end\n"},
       {"        return @sprites[\"cmdwindow\"].index\n", "        PFDScene.idle if defined?(PFDScene)\n        return @sprites[\"cmdwindow\"].index\n"}
     });

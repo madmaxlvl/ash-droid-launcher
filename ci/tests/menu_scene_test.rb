@@ -191,4 +191,12 @@ def load_scene.pbUpdate; @sprites['cmdwindow'].update; end
 reset.call([[['choose','1']]])
 raise 'Load menu did not return actual selected command' unless load_scene.pbChoose(['Continue','Language','Options'])==1
 checks+=1
+load_window.index=0
+def load_scene.pfd_load_options(window,enabled);(@page_requests||=[])<<enabled;window.index=enabled ? 1 : 0;end
+load_window.instance_variable_set(:@pfd_load_scene,load_scene)
+reset.call([[['load-page','2']],[['load-page','1']],[['choose','2']]])
+raise 'Opening Game options activated or remapped a native command' unless load_scene.pbChoose(['Continue','Language','Options'])==2
+raise 'Load page validation or native scene routing failed' unless load_scene.instance_variable_get(:@page_requests)==[true]
+raise 'Load menu was published as a generic choice prompt' unless PFDNative.packets.any?{|p|p[2]=='load'}
+checks+=3
 puts "#{edition}: #{checks} real message/language/options/load-loop assertions passed"

@@ -27,6 +27,7 @@ import io.github.afsenovilla.ashdroid.ui.RingSegment;
 import io.github.afsenovilla.ashdroid.ui.TouchPrefs;
 import io.github.afsenovilla.ashdroid.ui.UiMotion;
 import io.github.afsenovilla.ashdroid.ui.JourneyChrome;
+import io.github.afsenovilla.ashdroid.ui.ContinueChrome;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -57,6 +58,8 @@ public final class DsMenuView extends View {
     private long lastSavedAt;
     private final KantoMenu cards;
     private final JourneyChrome journey;
+    private final ContinueChrome continuation;
+    private boolean loadOptions;
     private int extraPage;
     private int fitMode;
     private final Typeface font;
@@ -280,6 +283,7 @@ public final class DsMenuView extends View {
         this.chrome = new FusionChrome();
         this.cards = new KantoMenu(context);
         this.journey = new JourneyChrome(context);
+        this.continuation = new ContinueChrome(context);
         KantoArt.load(context);
         this.glyphs = new BattleSymbols();
         this.lastBattle = new BattleDetails(new String[0], 0);
@@ -369,6 +373,9 @@ public final class DsMenuView extends View {
     }
 
     public void update(DsMenuState dsMenuState) {
+        if(dsMenuState.mode.equals("load")&&(!state.mode.equals("load")||!state.context.equals(dsMenuState.context)||state.number(0,-1)!=dsMenuState.number(0,-1))) {
+            loadOptions=dsMenuState.number(0,0)>0;page=Math.max(0,dsMenuState.number(0,0)-1)/6;
+        }
         for (String field : dsMenuState.fields) if (field.startsWith("LAST_SAVE|")) {
             try { lastSavedAt = Long.parseLong(field.substring(10)) * 1000L; }
             catch (NumberFormatException ignored) { }
@@ -413,8 +420,8 @@ public final class DsMenuView extends View {
             this.extraPage = 0;
             this.keyboardTab = 0;
         }
-        if ((dsMenuState.mode.equals("menu") || dsMenuState.mode.equals("choices") || dsMenuState.mode.equals("prompt")) && (!this.state.context.equals(dsMenuState.context) || this.state.number(0, -1) != dsMenuState.number(0, -1))) {
-            this.page = Math.max(0, dsMenuState.number(0, 0)) / (dsMenuState.mode.equals("menu") ? 7 : 6);
+        if ((dsMenuState.mode.equals("menu") || dsMenuState.mode.equals("choices") || dsMenuState.mode.equals("prompt") || dsMenuState.mode.equals("load")) && (!this.state.context.equals(dsMenuState.context) || this.state.number(0, -1) != dsMenuState.number(0, -1))) {
+            this.page = Math.max(0, dsMenuState.number(0, 0)-(dsMenuState.mode.equals("load")?1:0)) / (dsMenuState.mode.equals("menu") ? 7 : 6);
             if (dsMenuState.mode.equals("menu")) {
                 int i = 0;
                 for (int i2 = 1; i2 < dsMenuState.fields.length; i2++) {
@@ -586,6 +593,11 @@ public final class DsMenuView extends View {
                 return;
             }
             chrome.background(c,w,h,frameTime);
+            if(state.mode.equals("load")&&!gameMenu&&!loading&&!launching){loadMenu(c,w,h);motion(c);return;}
+            if(state.mode.equals("idle")&&!gameMenu&&!loading&&!launching) {
+                cards.background(c,w,h);KantoMenu.Segment shape=continuation.layout(w,h);
+                hits.add(new Hit(shape,"input","confirm",!busy));continuation.draw(c,w,h,"Continue",!busy,false,pressed==0,frameTime);return;
+            }
             // Reclaim the former banner while preserving the page's bottom controls.
             int content=c.save();c.translate(0,-28);float pageHeight=h+28;
             if(gameMenu||exitConfirm)gameMenu(c,w,pageHeight);
@@ -614,7 +626,7 @@ public final class DsMenuView extends View {
     }
 
     private void navigation(Canvas c,float w,float h) {
-        if(launching||(state.mode.equals("prompt")&&!MenuNavigation.canBack(state)))return;
+        if(launching||loading||(state.mode.equals("prompt")&&!MenuNavigation.canBack(state)))return;
         if(naming()||exitConfirm)return; // These pages own their confirmation/cancellation controls.
         String back=gameMenu?(guide?"guide-close":"tools-close"):moreOpen?"more-close":infoOpen?(moveDetail>=0?"move-list":"local-close"):"back";
         String label=infoOpen&&moveDetail>=0?"Back to Info":"Back";
@@ -1169,7 +1181,7 @@ public final class DsMenuView extends View {
 
     private void loadingPanel(Canvas canvas,float w,float h) {
         int save=canvas.save();canvas.translate(0,28);
-        journey.draw(canvas,w,h-28-(launching?0:32),loadStage,loadElapsed,frameTime,!launching);
+        journey.draw(canvas,w,h-28,loadStage,loadElapsed,frameTime,!launching);
         canvas.restoreToCount(save);
     }
 
@@ -1604,10 +1616,13 @@ public final class DsMenuView extends View {
     }
 
     private void choices(Canvas canvas, float f, float f2) {
-        int offset=state.mode.equals("prompt")?3:2;
-        int length=state.fields.length-offset;if(length<1)return;
+        choiceWheel(canvas,f,f2,0);
+    }
+    private void choiceWheel(Canvas canvas,float f,float f2,int firstCommand) {
+        int offset=state.mode.equals("prompt")||state.mode.equals("load")?3:2;
+        int length=state.fields.length-offset-firstCommand;if(length<1)return;
         int start=Math.min(page*6,((length-1)/6)*6),count=Math.min(6,length-start);
-        String help=state.fields[1];float top=help.isEmpty()?28:56;
+        String help=state.mode.equals("load")?"Game options":state.fields[1];float top=help.isEmpty()?28:56;
         if(!help.isEmpty())labels.label(canvas,help,new RectF(22,30,f-22,53),13,true,true);
         boolean footer=!(state.mode.equals("prompt")&&!MenuNavigation.canBack(state));
         float height=f2-top-(footer?31:0)-(length>6?21:0);
@@ -1617,7 +1632,7 @@ public final class DsMenuView extends View {
         int firstHit=hits.size();
         String[] palette={"POKEMON","POKEDEX","OPTIONS","INFO","PLAYER","BAG"};
         for(int i=0;i<count;i++) {
-            int actual=start+i,index=hits.size();String id=palette[actual%palette.length],label=state.fields[offset+actual];
+            int actual=firstCommand+start+i,index=hits.size();String id=palette[actual%palette.length],label=state.fields[offset+actual];
             hits.add(new Hit(layout.choices.get(i),"choose",""+actual,!busy));
             cards.button(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1),pressed==index,frameTime,choiceArtwork(label));
             cards.label(canvas,layout.choices.get(i),id,label,!busy,active(index,actual==state.number(0,-1)?index:-1));
@@ -1629,6 +1644,28 @@ public final class DsMenuView extends View {
             button(canvas,new RectF(23,bottom-19,100,bottom),"Previous","localpage","previous",start>0&&!busy,-1);
             button(canvas,new RectF(f-100,bottom-19,f-23,bottom),"Next","localpage","next",start+6<length&&!busy,-1);
         }
+    }
+
+    private void loadMenu(Canvas c,float w,float h) {
+        cards.background(c,w,h);if(state.fields.length<4)return;
+        if(!loadOptions) {
+            float height=h-34;KantoMenu.Segment shape=continuation.layout(w,height);
+            int index=hits.size();hits.add(new Hit(shape,"choose","0",!busy));
+            continuation.draw(c,w,height,state.fields[3],!busy,active(index,index),pressed==index,frameTime);
+            if(state.fields.length>4)button(c,new RectF(w-142,h-27,w-16,h-7),"Game options ›","load-options","1",!busy,-1);
+        } else {
+            int start=hits.size(),save=c.save();c.translate(0,-28);choiceWheel(c,w,h+28,1);c.restoreToCount(save);
+            for(int i=start;i<hits.size();i++){Hit hit=hits.get(i);hit.r.offset(0,-28);hit.focusY-=28;hit.offsetY-=28;}
+            button(c,new RectF(16,h-25,w*.59f,h-6),"‹ Continue","load-options","0",!busy,-1);
+            button(c,new RectF(w*.59f+5,h-25,w-16,h-6),"App Options","game-menu","",!busy,-1);
+        }
+    }
+
+    private void showLoadOptions(boolean options) {
+        if(busy||loading||launching||!state.mode.equals("load"))return;
+        if(options&&state.fields.length<5)return;
+        loadOptions=options;page=0;keyFocus=0;localController=false;pressed=hover=-1;hits.clear();
+        if(listener!=null)listener.command("load-page",options?"1":"0");invalidate();
     }
 
     private String choiceArtwork(String label) {
@@ -1744,7 +1781,9 @@ public final class DsMenuView extends View {
         if (TouchPrefs.get(getContext(), "haptic")) {
             performHapticFeedback(3);
         }
-        if (hit.op.equals("native-menu")) {
+        if (hit.op.equals("load-options")) {
+            showLoadOptions(hit.arg.equals("1"));
+        } else if (hit.op.equals("native-menu")) {
             this.nativeMenuOpen = true;
             this.page = 0;
             this.nativePageFocus = "";
@@ -1987,6 +2026,12 @@ public final class DsMenuView extends View {
         Listener listener4;
         Listener listener5;
         int i3 = i;
+        if(state.mode.equals("load")&&!gameMenu) {
+            if(i3==108||i3==82||i3==102||i3==103){if(i2==0)showLoadOptions(!loadOptions);return true;}
+            if(loadOptions&&(i3==97||i3==4||i3==52)){if(i2==0)showLoadOptions(false);return true;}
+            if(!loadOptions&&(i3==96||i3==31||i3==66)){if(i2==0&&!busy&&!loading&&!launching&&this.listener!=null)this.listener.command("choose","0");return true;}
+            return false; // The native window owns option highlighting and physical selection.
+        }
         // Physical naming stays in the native game; its cursor is mirrored below.
         if(naming()&&!gameMenu)return false;
         if (i3 == 24 || i3 == 25 || i3 == 164 || i3 == 79) {
