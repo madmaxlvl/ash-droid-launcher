@@ -1,3 +1,11 @@
+## 0.4.4 — Detailed illustrations and native menu continuity
+
+- Restore detailed primary artwork and add matching illustrated utility controls; retain closed-ball wobble and the left-facing sneaker with bounded animation.
+- Give all main and battle options distinct saturated colors; retain fixed captions and touch paths.
+- Simplify game selection and restore original native Continue background/panels. Show game choices in their original order and preserve native labels, indices and cancellation.
+- Add per-edition setup/first-play guidance, an optional red official Discord link, non-affiliation notice and warning about the game's download-source question.
+- Keep installation destination/folder creation, save guards, native text repairs and existing game integration. Android code 33.
+
 ## 0.4.3 — Animated cartoon presentation
 
 - Add code-native cel-shaded icon rigs with clashing swords, a left-facing stepping sneaker, a hinged bag flap, open Gen 1 Pokédex, closed-ball wobble and independent page/gear/save actions.
