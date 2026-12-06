@@ -1,3 +1,11 @@
+## 0.4.5 — Readable native menus and discoverable options
+
+- Fix native formatted menu commands bypassing contrast colors and preserve transparent shadow alpha in advanced text.
+- Remove stacked native font outlines/shadows on reading surfaces, add measured text margins and keep fixed native rectangles' row capacity.
+- Remove the touch lettering's extra outer stroke/halo while retaining the Pokémon font and original letter details.
+- Add title/options overflow ranges and DOWN / UP / BACK guidance. Add reserved, actionable launcher scroll cues and non-fading scrollbars.
+- Verify native colors, font flags, geometry, fixed/auto sizing, title hints and launcher navigation. Android code 34.
+
 ## 0.4.4 — Detailed illustrations and native menu continuity
 
 - Restore detailed primary artwork and add matching illustrated utility controls; retain closed-ball wobble and the left-facing sneaker with bounded animation.
