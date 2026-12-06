@@ -20,8 +20,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.4.3'
-      VERSION_CODE: '32'
+      VERSION_NAME: '0.4.4'
+      VERSION_CODE: '33'
       PFD_FULL_NATIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_native && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
@@ -112,8 +112,8 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.4.3.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.4.3.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.4.4.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.4.4.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Preserve native debug symbols for crash analysis
         if: env.PFD_FULL_NATIVE == '1'
         run: |
