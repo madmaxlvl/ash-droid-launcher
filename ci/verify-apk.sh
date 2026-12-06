@@ -39,6 +39,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert b'TouchPrefs' in dex and b'APP OPTIONS' in dex and b'Back to Info' in dex, 'Missing App Options or INFO navigation'
     assert all(name in dex for name in [b'KantoMenu',b'KantoTheme',b'KantoArt',b'GameFontRepair',b'PFD_SCENE_0313']), 'Missing current card/theme/readability installer'
     assert all(name in dex for name in [b'AdventureCard',b'CompanionArt',b'InstallationProgress',b'InstallFolders']), 'Missing guided adventure interface'
+    assert all(name in dex for name in [b'JourneyChrome',b'JourneyProgressView',b'MenuActionButton']), 'Missing matching continuation/loading UI'
+    assert b'PFDLoadUi041' in z.read('assets/adapters/load_ui.rb'), 'Missing native Continue presentation'
     for species in [1,4,7,252,255,258]:
         assert 'assets/ui/companions/'+str(species)+'.png' in z.namelist(), 'Missing edition character artwork'
     assert 'assets/ui/companions/provenance.json' in z.namelist() and 'assets/ui/companions/LICENCE.txt' in z.namelist()

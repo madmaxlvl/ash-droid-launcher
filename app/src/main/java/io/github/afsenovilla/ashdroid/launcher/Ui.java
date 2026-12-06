@@ -117,18 +117,11 @@ final class Ui
         return b;
     }
 
-    /** Full-width blue button for the main action. */
+    /** Native action semantics with the touchscreen's illustrated enamel style. */
     Button primaryButton(String label, View.OnClickListener l)
     {
-        Button b = button(label, l);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(Color.WHITE);
-        b.setPadding(dp(22), dp(15), dp(22), dp(15));
-        GradientDrawable normal=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff214d8c,0xff357cc7});normal.setCornerRadius(dp(13));normal.setStroke(dp(1),0xff153457);
-        GradientDrawable focused=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff214d8c,0xff357cc7});focused.setCornerRadius(dp(13));focused.setStroke(dp(3),KantoTheme.SELECTED);
-        StateListDrawable faces=new StateListDrawable();faces.addState(new int[]{android.R.attr.state_focused},focused);faces.addState(new int[]{},normal);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x44ffffff),faces,null));
+        Button b = new MenuActionButton(mAct);b.setText(label);b.setOnClickListener(l);b.setFocusable(true);b.setStateListAnimator(null);
+        b.setPadding(dp(18),dp(10),dp(18),dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(12), 0, dp(16));

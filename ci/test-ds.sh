@@ -30,6 +30,7 @@ if [[ -n "${PFD_REFERENCE_ROOT:-}" ]]; then
   for edition in kanto hoenn; do
     ruby ci/tests/unreal_time_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
     ruby ci/tests/menu_scene_test.rb "$work/patched" "$PFD_REFERENCE_ROOT" "$edition"
+    ruby ci/tests/load_ui_test.rb "$work/patched" "$edition"
     ruby ci/tests/naming_scene_test.rb "$work/patched" "$edition"
     ruby ci/tests/pokedex_scene_test.rb "$work/patched" "$edition"
     ruby ci/tests/quest_scene_test.rb "$work/patched" "$edition"

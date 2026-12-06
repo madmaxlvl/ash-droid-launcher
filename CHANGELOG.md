@@ -1,3 +1,10 @@
+## 0.4.1 — Matching Continue and loading screens
+
+- Match Continue, language, difficulty and other prompts to the circular touchscreen UI, retaining native command indices and cancel rules.
+- Replace the preparation spinner and runtime/wait loading presentation with one illustrated circular renderer; style Continue/Play actions and dialog captions consistently.
+- Add a reversible native Continue-card/background theme while keeping game-owned trainer/party/save data, fonts, layout and command logic.
+- Verify curved touch regions, pagination, shared loading rendering and both Kanto/Hoenn native load panels. Android code 30.
+
 ## 0.4.0 — Adventure library and guided installation
 
 - Rebuild the launcher around illustrated Kanto/Hoenn adventure covers, actual starter artwork, edition management pages and three numbered App Options pages.

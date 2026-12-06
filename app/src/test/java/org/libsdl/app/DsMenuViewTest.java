@@ -270,7 +270,7 @@ public class DsMenuViewTest {
   @Test
   public void footerBackAndHomeRespectForcedPrompts() throws Exception {
     view.update(new DsMenuState("prompt","123-60",new String[]{"0","Choose language","0","English","Français"}));
-    draw(720,480);tapControl("back","");tapControl("home","");assertTrue(commands.isEmpty());
+    draw(720,480);assertEquals(0,controlCount("back",""));assertEquals(0,controlCount("home",""));view.controller(KeyEvent.KEYCODE_BUTTON_B,0);assertTrue(commands.isEmpty());
     view.update(new DsMenuState("prompt","123-61",new String[]{"0","Optional choice","1","Yes","No"}));
     draw(720,480);tapControl("back","");tapControl("home","");assertEquals(Arrays.asList("back:","home:"),commands);
   }
@@ -321,7 +321,7 @@ public class DsMenuViewTest {
     assertTrue(mint(initial,(int)(selected.left*scale),(int)(selected.top*scale),(int)(selected.right*scale),(int)(selected.bottom*scale)));
     tapControl("choose","1");
     assertEquals(Collections.singletonList("choose:1"),commands);
-    commands.clear();tapControl("back","");assertTrue(commands.isEmpty());
+    commands.clear();assertEquals(0,controlCount("back",""));view.controller(KeyEvent.KEYCODE_BUTTON_B,0);assertTrue(commands.isEmpty());
     view.update(new DsMenuState("prompt","123-31",new String[]{"2","Difficulty","1","Easy","Normal","Hard"}));
     draw(720,480);tapControl("choose","2");
     assertEquals(Collections.singletonList("choose:2"),commands);
@@ -462,7 +462,7 @@ public class DsMenuViewTest {
   }
 
   private void save(String name, Bitmap image) throws IOException {
-    File dir = new File("build/reports/ds-ui040");
+    File dir = new File("build/reports/ds-ui041");
     dir.mkdirs();
     new File(dir,name).getParentFile().mkdirs();
     try (OutputStream out = new FileOutputStream(new File(dir, name))) {

@@ -1,0 +1,98 @@
+# Execute the patched official Continue panels/scene using a bounded RGSS fixture.
+require 'ostruct'
+patched,edition=ARGV
+class Color
+  attr_accessor :red,:green,:blue,:alpha
+  def initialize(r,g,b,a=255);@red=r;@green=g;@blue=b;@alpha=a;end
+  def rgba;[red,green,blue,alpha];end
+end
+class Rect
+  attr_accessor :x,:y,:width,:height
+  def initialize(x,y,w,h);@x=x;@y=y;@width=w;@height=h;end
+end
+class Bitmap
+  attr_reader :width,:height,:pixels
+  attr_accessor :texts
+  def initialize(w,h);@width=w;@height=h;@pixels=Array.new(w*h){[0,0,0,0]};@texts=[];end
+  def clear;@pixels.fill([0,0,0,0]);end
+  def fill_rect(x,y,w,h,color)
+    [0,y.to_i].max.upto([height-1,(y+h-1).to_i].min) do |py|
+      left=[0,x.to_i].max;right=[width,(x+w).to_i].min
+      @pixels[py*width+left,right-left]=Array.new(right-left){color.rgba} if right>left
+    end
+  end
+  def blt(x,y,source,rect)
+    rect.height.times do |dy|
+      @pixels[(y+dy)*width+x,rect.width]=source.pixels[(rect.y+dy)*source.width+rect.x,rect.width].map(&:dup)
+    end
+  end
+  def disposed?;!!@disposed;end
+  def dispose;raise 'Double bitmap disposal' if disposed?;@disposed=true;end
+end
+BitmapWrapper=Bitmap
+class Sprite
+  attr_accessor :bitmap,:x,:y,:z,:visible,:viewport
+  def initialize(viewport=nil);@viewport=viewport;@visible=true;@z=0;end
+  def disposed?;!!@disposed;end
+  def dispose;@disposed=true;end
+end
+SpriteWrapper=Sprite
+class AnimatedBitmap
+  attr_reader :bitmap
+  def initialize(path);@bitmap=Bitmap.new(432,536);@bitmap.fill_rect(0,0,432,536,Color.new(8,12,20));end
+  def width;bitmap.width;end
+  def dispose;bitmap.dispose;end
+end
+class Viewport
+  attr_accessor :z
+  def initialize(*args);end
+  def dispose;end
+end
+class Window_CommandPokemon < Sprite
+  attr_accessor :index,:commands
+  def initialize(commands);super();@commands=commands;@index=0;end
+end
+module Graphics
+  def self.width;512;end
+  def self.height;384;end
+  def self.frame_rate;60;end
+end
+def _INTL(text,*values);values.each_with_index{|v,i|text=text.gsub("{#{i+1}}",v.to_s)};text;end
+def pbSetSystemFont(bitmap);end
+def pbDrawTextPositions(bitmap,texts);bitmap.texts=texts;end
+def getDisplayDifficultyFromIndex(index);'Normal';end
+def getGameModeFromIndex(index);'Classic';end
+def pbGetMapNameFromId(index);'Pallet Town';end
+def addBackgroundOrColoredPlane(hash,key,*args);hash[key]=Sprite.new;end
+def pbFadeOutAndHide(sprites);end
+def pbDisposeSpriteHash(sprites);sprites.each_value(&:dispose);end
+load File.join(patched,edition,'013_UI_Load.rb')
+checks=0
+check=lambda{|v,message|raise message unless v;checks+=1}
+trainer=OpenStruct.new(name:'Max',badge_count:3,lowest_difficulty:1,game_mode:0)
+def trainer.male?;true;end
+def trainer.female?;false;end
+panel=PokemonLoadPanel.new(0,'Continue',true,trainer,60*3600,1)
+check.call(panel.instance_variable_get(:@trainer).equal?(trainer),'Replaced the saved trainer')
+check.call(panel.bitmap.texts.any?{|t|t[0]=='Max'},'Lost the native trainer label')
+check.call(panel.bitmap.texts.any?{|t|t[0]=='3'},'Lost the native badge count')
+check.call(panel.bitmap.texts.any?{|t|t[0]=='1h 0m'},'Lost native play time')
+check.call(panel.bitmap.texts.any?{|t|t[0]=='Pallet Town'},'Lost native map label')
+check.call(panel.bitmap.texts.first[4].rgba==[23,43,73,255],'Continue text is not navy')
+check.call(PokemonLoadPanel::TEXTCOLOR.rgba==[232,232,232,255],'Changed game-global text colors')
+selected=panel.bitmap.pixels[5*432+216]
+panel.selected=false
+check.call(panel.bitmap.pixels[5*432+216]!=selected,'Native selection did not repaint the enamel focus rim')
+owned=panel.instance_variable_get(:@bgbitmap).bitmap;front=panel.bitmap;panel.dispose
+check.call(owned.disposed?&&front.disposed?,'Panel-owned bitmap leaked')
+scene=PokemonLoad_Scene.new;scene.pbStartScene(['Continue','New Game','System Options'],true,trainer,216000,1)
+sprites=scene.instance_variable_get(:@sprites)
+check.call(!sprites['background'].visible,'Old title background still visible')
+check.call(sprites['pfd-load-background'].bitmap.width==Graphics.width,'Backdrop is not game-sized')
+check.call(PokemonLoad_Scene.instance_method(:pbSetParty).owner==PokemonLoad_Scene,'Replaced native party layout')
+check.call(sprites['cmdwindow'].index==0,'Changed native starting command')
+scene.pbSelectPanel(0,1)
+check.call(!sprites['panel0'].selected&&sprites['panel1'].selected,'Native panel navigation changed')
+backdrop=sprites['pfd-load-background'].bitmap;scene.pbEndScene
+check.call(backdrop.disposed?,'Scene background leaked')
+puts "#{edition}: #{checks} native Continue theme/data/selection/lifetime checks passed"

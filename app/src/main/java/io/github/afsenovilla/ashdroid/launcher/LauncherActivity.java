@@ -504,11 +504,13 @@ public class LauncherActivity extends Activity
             mPlayButton.setEnabled(false);
         }
         final java.util.concurrent.atomic.AtomicReference<String> stage=new java.util.concurrent.atomic.AtomicReference<>("Preparing game");
-        final long began=android.os.SystemClock.elapsedRealtime();final android.app.ProgressDialog preparing=new android.app.ProgressDialog(this);
-        preparing.setTitle("Loading game");preparing.setMessage(stage.get());preparing.setCancelable(false);preparing.show();
+        final long began=android.os.SystemClock.elapsedRealtime();
+        final io.github.afsenovilla.ashdroid.ui.JourneyProgressView preparation=new io.github.afsenovilla.ashdroid.ui.JourneyProgressView(this);
+        final AlertDialog preparing=new AdventureDialog.Builder(this).setView(preparation).setCancelable(false).create();
+        preparing.show();
         final android.os.Handler progressUi=new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable tick=new Runnable(){public void run(){if(!mStarting||isFinishing()||isDestroyed())return;
-            preparing.setMessage(stage.get()+"\nElapsed: "+((android.os.SystemClock.elapsedRealtime()-began)/1000)+"s");progressUi.postDelayed(this,250);}};progressUi.post(tick);
+            preparation.setState(stage.get(),android.os.SystemClock.elapsedRealtime()-began);progressUi.postDelayed(this,250);}};progressUi.post(tick);
         new Thread(() -> {
             String err = null, attempt = null;
             try {

@@ -2,9 +2,16 @@
 
 Android ARM64 player for Pokémon Infinite Fusion Kanto and Hoenn, built around mkxp-z and the AYN Thor's two displays.
 
-**0.4.0 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.4.0.md). A source snapshot is not a claim that a matching public release has been published.
+**0.4.1 source snapshot** · [Published downloads](https://github.com/madmaxlvl/ash-droid-launcher/releases) · [Release behavior](docs/DS-0.4.1.md). A source snapshot is not a claim that a matching public release has been published.
 
 The game runs on one display; game-aware touch menus run on the other. On a single display the game uses its native interface. Games and ROMs are not bundled. This is a public testing release: automated verification does not establish physical Thor gameplay stability.
+
+## What's in 0.4.1
+
+- Circular Continue, language and difficulty prompts with the main touch menu's curved colors, artwork, lettering and animation.
+- One matching preparation/runtime loading panel, illustrated Continue/Play actions and themed dialog captions. Forced choices have no inactive navigation strip.
+- Reversible native Continue-card/background styling while retaining game-owned trainer/party/save data, fonts and command handling.
+- [0.4.1 behavior, verification and device checks](docs/DS-0.4.1.md).
 
 ## What's in 0.4.0
 

@@ -14,6 +14,7 @@ public final class KantoMenu {
     private final PokemonTypography type;
     private final Path glint=new Path();
     private Geometry cached;
+    private Geometry choiceCached;
 
     public KantoMenu(Context context){
         type=new PokemonTypography(context);
@@ -71,9 +72,17 @@ public final class KantoMenu {
     public static final class Geometry {
         final float w,h;
         public final float cx,cy,radius;
+        public final Segment hub;
+        public final java.util.List<Segment> choices=new java.util.ArrayList<>();
         public final Map<String,Segment> field=new LinkedHashMap<>(),battle=new LinkedHashMap<>();
-        Geometry(float width,float height){
+        Geometry(float width,float height){this(width,height,-1);}
+        Geometry(float width,float height,int count){
             w=width;h=height;cx=w/2;cy=h/2;radius=Math.min(w,h)/2-12;
+            hub=center();
+            if(count>=0) {
+                for(int i=0;i<count;i++)choices.add(sector(270+360f*i/count,360f/count-4,count>4));
+                return;
+            }
             field.put("POKEMON",center());
             field.put("POKEDEX",sector(270,42,true));field.put("BAG",sector(225,42,true));
             field.put("APP_OPTIONS",sector(180,42,true));field.put("MENU",sector(135,42,true));
@@ -94,6 +103,16 @@ public final class KantoMenu {
     public Geometry layout(float w,float h){
         if(cached==null||cached.w!=w||cached.h!=h)cached=new Geometry(w,h);
         return cached;
+    }
+    public Geometry choices(float w,float h,int count) {
+        if(count<1||count>6)throw new IllegalArgumentException("A wheel page needs 1–6 choices");
+        if(choiceCached==null||choiceCached.w!=w||choiceCached.h!=h||choiceCached.choices.size()!=count)
+            choiceCached=new Geometry(w,h,count);
+        return choiceCached;
+    }
+    public void emblem(Canvas c,Geometry g,String caption,long time) {
+        button(c,g.hub,"POKEMON",caption,true,false,false,time);
+        if(!caption.isEmpty())label(c,g.hub,"POKEMON",caption,true,false);
     }
     public void background(Canvas c,float w,float h){theme.background(c,w,h);}
     public void base(Canvas c,Geometry g){base(c,g,0);}
@@ -180,11 +199,14 @@ public final class KantoMenu {
         paint.setStyle(Paint.Style.FILL);
     }
     public void button(Canvas c,Segment s,String id,String label,boolean enabled,boolean focus,boolean pressed,long time){
+        button(c,s,id,label,enabled,focus,pressed,time,id);
+    }
+    public void button(Canvas c,Segment s,String id,String label,boolean enabled,boolean focus,boolean pressed,long time,String artwork){
         surface(c,s,id,enabled,focus,pressed,time);
         int save=c.save();c.clipPath(s.path);c.clipRect(s.artworkBounds);
         if(pressed)c.scale(.94f,.94f,s.artworkBounds.centerX(),s.artworkBounds.centerY());
         float size=Math.min(s.artworkBounds.width(),s.artworkBounds.height())*.95f;
-        icons.draw(c,id.equals("OPTIONS")?"GAME_OPTIONS":id,s.artworkBounds.centerX(),s.artworkBounds.centerY(),size,enabled,time,255);
+        icons.draw(c,artwork.equals("OPTIONS")?"GAME_OPTIONS":artwork,s.artworkBounds.centerX(),s.artworkBounds.centerY(),size,enabled,time,255);
         if(enabled&&time>0&&UiMotion.enabled()) {
             float phase=((time+Math.abs((long)id.hashCode())%3200)%4800)/4800f;
             if(phase<.24f) {
