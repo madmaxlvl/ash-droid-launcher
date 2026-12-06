@@ -40,7 +40,7 @@ public class AdventureFlowTest {
     private void save(String name,View view,int width,int height)throws Exception {
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));view.layout(0,0,width,height);
         Bitmap b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);view.draw(new Canvas(b));
-        File file=new File("build/reports/ds-ui045/"+name);file.getParentFile().mkdirs();try(OutputStream out=new FileOutputStream(file)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}b.recycle();
+        File file=new File("build/reports/ds-ui046/"+name);file.getParentFile().mkdirs();try(OutputStream out=new FileOutputStream(file)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}b.recycle();
     }
     @Test public void launcherIsAnEditionLibraryAndOptionsAreSeparate()throws Exception {
         call("render",new Class<?>[0]);View root=activity.getWindow().getDecorView();String copy=allText(root);
