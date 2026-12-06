@@ -70,7 +70,7 @@ public final class GameReferenceTest {
             break;
           case 7: next = GameScriptHooks.messages(source); break;
           case 8: next = GameScriptHooks.options(source) + Files.readString(Paths.get("app/src/main/assets/adapters/options.rb")); break;
-          case 9: next = GameScriptHooks.loadMenu(source); break;
+          case 9: next = GameScriptHooks.loadMenu(source)+Files.readString(Paths.get("app/src/main/assets/adapters/load_ui.rb")); break;
           case 10: next = GameScriptHooks.trainerCard(source) + Files.readString(Paths.get("app/src/main/assets/adapters/trainer.rb")); break;
           case 11: next = GameScriptHooks.safeSave(source) + Files.readString(Paths.get("app/src/main/assets/adapters/save_exit.rb")); break;
           case 12: next=GameScriptHooks.pokedex(source)+Files.readString(Paths.get("app/src/main/assets/adapters/pokedex.rb")); break;
