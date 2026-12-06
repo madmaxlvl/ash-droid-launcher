@@ -1,9 +1,9 @@
 # Load-screen presentation only. The game's saved trainer/party, commands and input stay native.
-module PFDLoadUi042
+module PFDLoadUi043
   PAPER = [245,250,255].freeze
   INK = [23,43,73].freeze
-  RED = [219,62,89].freeze
-  GOLD = [255,214,90].freeze
+  RED = [255,82,99].freeze
+  GOLD = [255,206,61].freeze
   def self.color(rgb); Color.new(*rgb); end
   def self.round(bitmap,x,y,w,h,r,rgb)
     h.to_i.times do |dy|
@@ -19,9 +19,12 @@ module PFDLoadUi042
     end
   end
   def self.card(bitmap,y,w,h,selected,continued)
-    round(bitmap,2,y+2,w-4,h-4,18,selected ? RED : INK)
-    round(bitmap,5,y+5,w-10,h-10,15,selected ? GOLD : [255,255,255])
-    round(bitmap,8,y+8,w-16,h-16,12,continued ? [210,240,227] : [221,237,251])
+    # Inked sticker edge, hard cel shadow and quiet opaque paper for native text.
+    round(bitmap,2,y+3,w-4,h-5,18,INK)
+    round(bitmap,5,y+5,w-10,h-12,15,selected ? GOLD : [255,255,246])
+    round(bitmap,9,y+9,w-18,h-21,11,continued ? [216,248,232] : [225,245,255])
+    bitmap.fill_rect(14,y+h-16,w-28,4,color(continued ? [80,214,169] : [69,205,235]))
+    bitmap.fill_rect(13,y+16,3,[h-40,24].min,color(selected ? RED : [69,205,235]))
     # A quiet Poké Ball watermark stays behind the game's own labels and party art.
     x=w-34;cy=y+h/2;r=[h/2-13,16].min
     disc(bitmap,x,cy,r,[188,210,230]);disc(bitmap,x,cy,r-3,PAPER)
@@ -32,10 +35,10 @@ module PFDLoadUi042
     attr_reader :bitmap
     def initialize(width)
       @bitmap=Bitmap.new(width,536)
-      PFDLoadUi042.card(@bitmap,0,width,222,false,true)
-      PFDLoadUi042.card(@bitmap,222,width,222,true,true)
-      PFDLoadUi042.card(@bitmap,444,width,46,false,false)
-      PFDLoadUi042.card(@bitmap,490,width,46,true,false)
+      PFDLoadUi043.card(@bitmap,0,width,222,false,true)
+      PFDLoadUi043.card(@bitmap,222,width,222,true,true)
+      PFDLoadUi043.card(@bitmap,444,width,46,false,false)
+      PFDLoadUi043.card(@bitmap,490,width,46,true,false)
     end
     def width;@bitmap.width;end
     def dispose;@bitmap.dispose unless @bitmap.disposed?;end
@@ -45,7 +48,7 @@ module PFDLoadUi042
       super
       old=@bgbitmap;replacement=nil
       begin
-        replacement=PFDLoadUi042::Sheet.new(old.width)
+        replacement=PFDLoadUi043::Sheet.new(old.width)
         @bgbitmap=replacement;@pfd_load_palette=true;@refreshBitmap=true;refresh
         old.dispose
       rescue StandardError => error
@@ -60,7 +63,7 @@ module PFDLoadUi042
           row=original.dup
           rgb=row[4].equal?(PokemonLoadPanel::MALETEXTCOLOR) ? [40,98,198] :
               row[4].equal?(PokemonLoadPanel::FEMALETEXTCOLOR) ? RED : INK
-          row[4]=PFDLoadUi042.color(rgb);row[5]=PFDLoadUi042.color([219,231,243]);row
+          row[4]=PFDLoadUi043.color(rgb);row[5]=PFDLoadUi043.color([219,231,243]);row
         end
       end
       super(bitmap,positions,*args)
@@ -70,7 +73,7 @@ module PFDLoadUi042
     def pbStartScene(*args)
       super
       begin
-        backdrop=PFDLoadUi042::Backdrop.new(@viewport)
+        backdrop=PFDLoadUi043::Backdrop.new(@viewport)
         @sprites['background'].visible=false if @sprites['background']
         @sprites['pfd-load-background']=backdrop
         @sprites['cmdwindow'].instance_variable_set(:@pfd_load_scene,self)
@@ -103,19 +106,26 @@ module PFDLoadUi042
 end
 
 if defined?(PokemonLoadPanel) && defined?(PokemonLoad_Scene) && defined?(Sprite)
-  module PFDLoadUi042
+  module PFDLoadUi043
     class Backdrop < Sprite
       def initialize(viewport)
         super(viewport)
         self.bitmap=Bitmap.new(Graphics.width,Graphics.height);self.z=-1
-        bitmap.fill_rect(0,0,bitmap.width,bitmap.height,PFDLoadUi042.color([225,239,255]))
+        bitmap.fill_rect(0,0,bitmap.width,bitmap.height,PFDLoadUi043.color([220,246,252]))
         x=(bitmap.width*0.91).to_i;y=(bitmap.height*0.86).to_i;r=(bitmap.height*0.47).to_i
-        PFDLoadUi042.disc(bitmap,x,y,r,[206,227,248])
-        PFDLoadUi042.disc(bitmap,x,y,r-3,[235,246,255])
-        PFDLoadUi042.disc(bitmap,x,y,r*0.65,[215,233,249])
-        PFDLoadUi042.disc(bitmap,x,y,r*0.65-3,[235,246,255])
-        bitmap.fill_rect(6,12,5,[bitmap.height/4,80].min,PFDLoadUi042.color(PFDLoadUi042::RED))
-        bitmap.fill_rect(bitmap.width-11,bitmap.height-[bitmap.height/4,80].min-12,5,[bitmap.height/4,80].min,PFDLoadUi042.color([53,184,208]))
+        PFDLoadUi043.disc(bitmap,x,y,r,[206,227,248])
+        PFDLoadUi043.disc(bitmap,x,y,r-3,[235,246,255])
+        PFDLoadUi043.disc(bitmap,x,y,r*0.65,[215,233,249])
+        PFDLoadUi043.disc(bitmap,x,y,r*0.65-3,[235,246,255])
+        # Comic halftone lives at the margins, outside the native reading panels.
+        10.times do |row|
+          4.times do |column|
+            px=bitmap.width-39+column*10+(row%2)*3
+            PFDLoadUi043.disc(bitmap,px,20+row*12,1,[125,199,219])
+          end
+        end
+        bitmap.fill_rect(6,12,5,[bitmap.height/4,80].min,PFDLoadUi043.color(PFDLoadUi043::RED))
+        bitmap.fill_rect(bitmap.width-11,bitmap.height-[bitmap.height/4,80].min-12,5,[bitmap.height/4,80].min,PFDLoadUi043.color([53,184,208]))
       end
       def dispose
         bitmap.dispose if bitmap && !bitmap.disposed?
@@ -123,6 +133,6 @@ if defined?(PokemonLoadPanel) && defined?(PokemonLoad_Scene) && defined?(Sprite)
       end
     end
   end
-  PokemonLoadPanel.prepend(PFDLoadUi042::Panel) unless PokemonLoadPanel.ancestors.include?(PFDLoadUi042::Panel)
-  PokemonLoad_Scene.prepend(PFDLoadUi042::Scene) unless PokemonLoad_Scene.ancestors.include?(PFDLoadUi042::Scene)
+  PokemonLoadPanel.prepend(PFDLoadUi043::Panel) unless PokemonLoadPanel.ancestors.include?(PFDLoadUi043::Panel)
+  PokemonLoad_Scene.prepend(PFDLoadUi043::Scene) unless PokemonLoad_Scene.ancestors.include?(PFDLoadUi043::Scene)
 end
