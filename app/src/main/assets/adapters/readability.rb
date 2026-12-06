@@ -8,9 +8,14 @@ module PFDReadability0313
   def self.framed_text?(window)
     text_window?(window) && window.windowskin && !window.windowskin.disposed?
   end
-  def self.padding_x(window);framed_text?(window) ? PAD_X : 0;end
+  # Dialogue uses the game's own two-line layout. Keep menu insets separate;
+  # instant text can change letterbyletter without changing a window's role.
+  def self.padded_text?(window)
+    framed_text?(window) && !window.instance_variable_get(:@pfd_dialogue_window)
+  end
+  def self.padding_x(window);padded_text?(window) ? PAD_X : 0;end
   def self.padding_y(window)
-    framed_text?(window) && !window.instance_variable_get(:@pfd_fixed_readable_size) ? PAD_Y : 0
+    padded_text?(window) && !window.instance_variable_get(:@pfd_fixed_readable_size) ? PAD_Y : 0
   end
   def self.clean_font(bitmap)
     return unless bitmap && !bitmap.disposed? && bitmap.font
