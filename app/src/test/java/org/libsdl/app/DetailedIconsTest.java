@@ -28,7 +28,7 @@ public class DetailedIconsTest {
             }
             assertTrue("Blank or flat art: "+IDS[row],colors.size()>100);assertTrue("No action: "+IDS[row],changed);c.drawText(IDS[row],6,row*112+109,label);first.recycle();
         }
-        File out=new File("build/reports/ds-ui044/detailed-icon-actions.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));}sheet.recycle();
+        File out=new File("build/reports/ds-ui045/detailed-icon-actions.png");out.getParentFile().mkdirs();try(OutputStream stream=new FileOutputStream(out)){assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));}sheet.recycle();
     }
     @Test public void stillAndDisabledDetailedArtRemainStableAtLongUptime() {
         for(boolean enabled:new boolean[]{false,true}){UiMotion.set(RuntimeEnvironment.getApplication(),enabled?0:2);for(String id:IDS){Bitmap a=render(id,0,enabled,true),b=render(id,111_000_000_180L,enabled,true);assertTrue(id,a.sameAs(b));a.recycle();b.recycle();}}
