@@ -1,0 +1,22 @@
+--- a/binding/binding-mri.cpp
++++ b/binding/binding-mri.cpp
+@@ -112,6 +112,9 @@
+ #endif
+ 
+ void httpBindingInit();
++#ifdef PFD3DS_PORT
++void pfd3dsBindingInit();
++#endif
+ 
+ RB_METHOD(mkxpDelta);
+ RB_METHOD(mriPrint);
+@@ -201,6 +204,9 @@
+ #endif
+     
+     httpBindingInit();
++#ifdef PFD3DS_PORT
++    pfd3dsBindingInit();
++#endif
+     
+     if (rgssVer >= 3) {
+         _rb_define_module_function(rb_mKernel, "rgss_main", mriRgssMain);
