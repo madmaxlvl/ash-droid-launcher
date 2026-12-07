@@ -4,14 +4,28 @@ Target: New Nintendo 3DS, New 3DS XL and New 2DS XL with a homebrew environment.
 Status: development probe. Infinite Fusion startup, gameplay, saving and physical performance
 are not yet verified. This is not a finished 3DS release. The Android 0.4.7 application is separate.
 
+## Try the native self-check
+
+Copy the archive's `3ds` and `rmxp3ds` folders to the root of a homebrew-ready New 3DS family's
+SD card. Open **PokeFusion3DS** in Homebrew Launcher, then choose **PokeFusion3DS-SelfTest** if
+the runtime shows a game picker. The test displays its real result and memory measurements.
+Press B to close it. Its result is saved to `/rmxp3ds/test/pokefusion-native.txt`; startup/errors
+also go to `/rmxp3ds/mkxp-stderr.txt`. Preserve those files when reporting a hardware result.
+The included self-check is synthetic and contains no game data or saves.
+
+Installing this check does not make Infinite Fusion playable. The runtime still needs a
+separate, complete game installation prepared with the converter, followed by compatibility
+work and validation. Keep existing games and saves backed up; do not merge test folders over
+your game files.
+
 The runtime and converter commits, Ruby version and SDK image are pinned in `runtime-lock.json`.
 The mkxp-z-3ds runtime supplies RGSS1, CRuby and the PICA200 renderer. The converter supplies
 validation and SD packaging. Our extension records actual model/heap measurements and adds an
 Infinite Fusion profile for its loose Ruby script layout and 512 × 384 logical screen.
 
-Build Ruby/dependencies as documented by the pinned runtime, apply the registration patch,
-then configure this directory with `-DPFD3DS_RUNTIME_ROOT=/path/to/runtime` and devkitPro's
-`-DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake`. The output is `engine/mkxp-z.3dsx`.
+With the pinned toolchain installed, run
+`bash ports/3ds/build.sh --runtime-dir /path/to/runtime --build-dir /path/to/build`.
+The script produces `PokeFusion3DS.3dsx` and its Homebrew Launcher metadata.
 
 `prepare-game.py --help` describes preparation of a separately installed game. It copies the
 game to a separate SD layout through the pinned converter, without altering the original.
