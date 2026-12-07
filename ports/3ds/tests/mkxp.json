@@ -1,0 +1,8 @@
+{
+  "rgssVersion": 1,
+  "enableHires": true,
+  "framebufferScalingFactor": 0.625,
+  "textureScalingFactor": 1.0,
+  "pathCache": false,
+  "customScript": "native_probe.rb"
+}
