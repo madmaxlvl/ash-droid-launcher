@@ -1,0 +1,100 @@
+name: Pokefusion3DS compatibility probe
+on:
+  push:
+    branches: [port/3ds-compatibility]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  new3ds-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external runtime and converter
+        shell: bash
+        run: |
+          set -euo pipefail
+          converter=$(python3 -c 'import json;print(json.load(open("ports/3ds/runtime-lock.json"))["converter_commit"])')
+          git init "$RUNNER_TEMP/rmxp3ds"
+          git -C "$RUNNER_TEMP/rmxp3ds" remote add origin https://github.com/michvllni/rmxp3ds.git
+          git -C "$RUNNER_TEMP/rmxp3ds" fetch --depth 1 origin "$converter"
+          git -C "$RUNNER_TEMP/rmxp3ds" checkout --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/rmxp3ds" submodule update --init --depth 1 runtime
+      - name: Install pinned toolchain
+        shell: bash
+        run: |
+          bash "$RUNNER_TEMP/rmxp3ds/tools/setup-workspace.sh" --toolchain-dir "$RUNNER_TEMP/pfd3ds-toolchain" --jobs 2
+      - name: Check preparation and source syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/pfd3ds-toolchain/env.sh"
+          export PFD3DS_CONVERTER_ROOT="$RUNNER_TEMP/rmxp3ds"
+          python3 ports/3ds/tests/test_prepare.py
+          ruby -c ports/3ds/convert.rb
+          ruby -c ports/3ds/preload/000_diagnostics.rb
+          ruby -c ports/3ds/tests/native_probe.rb
+          ruby "$RUNNER_TEMP/rmxp3ds/tests/convert/convert_test.rb"
+      - name: Build native runtime with source identity and resource measurements
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/pfd3ds-toolchain/env.sh"
+          bash ports/3ds/build.sh --runtime-dir "$RUNNER_TEMP/rmxp3ds/runtime" --build-dir "$RUNNER_TEMP/pfd3ds-build" --jobs 2
+          mkdir -p dist/3ds/PokeFusion3DS
+          cp "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" dist/3ds/PokeFusion3DS/
+          cp "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.smdh" dist/3ds/PokeFusion3DS/
+          cp ports/3ds/README.md dist/README.md
+          cp ports/3ds/runtime-lock.json dist/runtime-lock.json
+          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT.txt
+          arm-none-eabi-readelf -h "$RUNNER_TEMP/pfd3ds-build/engine/mkxp-z.elf" > dist/ELF_HEADER.txt
+          sha256sum dist/3ds/PokeFusion3DS/* > dist/SHA256SUMS.txt
+      - name: Run native engine and rendering checks in Azahar
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/pfd3ds-toolchain/env.sh"
+          export PFD3DS_CHECKOUT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP/rmxp3ds"
+          mkdir -p "$GITHUB_WORKSPACE/dist/checks"
+          tests/smoke/azahar-smoke.sh --3dsx "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" \
+            --result rmxp3ds/test/mkxp.txt --expect '^RMXP3DS_TEST mkxp PASS' --timeout 300 \
+            --sd-file tests/runtime/enginecheck/mkxp.json=rmxp3ds/game/mkxp.json \
+            --sd-file tests/runtime/enginecheck/enginecheck.rb=rmxp3ds/game/enginecheck.rb \
+            --screenshot "$GITHUB_WORKSPACE/dist/checks/engine.png" | tee "$GITHUB_WORKSPACE/dist/checks/engine.log"
+          ruby tests/runtime/rendercheck/make-transmap.rb --out build/trans-map.png
+          tests/smoke/azahar-smoke.sh --3dsx "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" \
+            --result rmxp3ds/test/render.txt --expect '^RMXP3DS_TEST render PASS' --timeout 300 \
+            --sd-file tests/runtime/rendercheck/mkxp.json=rmxp3ds/game/mkxp.json \
+            --sd-file tests/runtime/rendercheck/rendercheck.rb=rmxp3ds/game/rendercheck.rb \
+            --sd-file build/trans-map.png=rmxp3ds/game/trans-map.png \
+            --screenshot "$GITHUB_WORKSPACE/dist/checks/render.png" | tee "$GITHUB_WORKSPACE/dist/checks/render.log"
+      - name: Check actual model memory and embedded source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/pfd3ds-toolchain/env.sh"
+          cd "$RUNNER_TEMP/rmxp3ds"
+          tests/smoke/azahar-smoke.sh --3dsx "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" \
+            --result rmxp3ds/test/pokefusion-native.txt --expect "^PFD3DS_NATIVE PASS .*commit=$GITHUB_SHA " --timeout 300 \
+            --sd-file "$GITHUB_WORKSPACE/ports/3ds/tests/mkxp.json"=rmxp3ds/game/mkxp.json \
+            --sd-file "$GITHUB_WORKSPACE/ports/3ds/tests/native_probe.rb"=rmxp3ds/game/native_probe.rb \
+            --screenshot "$GITHUB_WORKSPACE/dist/checks/native.png" | tee "$GITHUB_WORKSPACE/dist/checks/native.log"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: PokeFusion3DS-0.1.0-probe
+          path: dist/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: PokeFusion3DS-build-diagnostics
+          path: |
+            ${{ runner.temp }}/rmxp3ds/runtime/build-3ds/ruby/configure.out
+            ${{ runner.temp }}/rmxp3ds/runtime/build-3ds/ruby/build/config.log
+            ${{ runner.temp }}/pfd3ds-build/CMakeCache.txt
+          if-no-files-found: ignore
