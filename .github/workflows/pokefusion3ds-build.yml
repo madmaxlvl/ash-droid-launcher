@@ -3,6 +3,9 @@ on:
   push:
     branches: [port/3ds-compatibility]
   workflow_dispatch:
+concurrency:
+  group: pokefusion3ds-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -47,11 +50,13 @@ jobs:
           mkdir -p dist/3ds/PokeFusion3DS
           cp "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" dist/3ds/PokeFusion3DS/
           cp "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.smdh" dist/3ds/PokeFusion3DS/
+          mkdir -p dist/rmxp3ds/games/PokeFusion3DS-SelfTest
+          cp ports/3ds/tests/{mkxp.json,native_probe.rb} dist/rmxp3ds/games/PokeFusion3DS-SelfTest/
           cp ports/3ds/README.md dist/README.md
           cp ports/3ds/runtime-lock.json dist/runtime-lock.json
           printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT.txt
           arm-none-eabi-readelf -h "$RUNNER_TEMP/pfd3ds-build/engine/mkxp-z.elf" > dist/ELF_HEADER.txt
-          sha256sum dist/3ds/PokeFusion3DS/* > dist/SHA256SUMS.txt
+          (cd dist; sha256sum 3ds/PokeFusion3DS/* rmxp3ds/games/PokeFusion3DS-SelfTest/*) > dist/SHA256SUMS.txt
       - name: Run native engine and rendering checks in Azahar
         shell: bash
         run: |
