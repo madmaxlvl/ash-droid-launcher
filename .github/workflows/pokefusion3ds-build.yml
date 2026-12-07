@@ -64,7 +64,7 @@ jobs:
           source "$RUNNER_TEMP/pfd3ds-toolchain/env.sh"
           export PFD3DS_CHECKOUT="$GITHUB_WORKSPACE"
           cd "$RUNNER_TEMP/rmxp3ds"
-          mkdir -p "$GITHUB_WORKSPACE/dist/checks"
+          mkdir -p build "$GITHUB_WORKSPACE/dist/checks"
           tests/smoke/azahar-smoke.sh --3dsx "$RUNNER_TEMP/pfd3ds-build/PokeFusion3DS.3dsx" \
             --result rmxp3ds/test/mkxp.txt --expect '^RMXP3DS_TEST mkxp PASS' --timeout 300 \
             --sd-file tests/runtime/enginecheck/mkxp.json=rmxp3ds/game/mkxp.json \
