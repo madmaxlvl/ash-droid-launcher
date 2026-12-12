@@ -20,8 +20,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDK_VERSION: '25.2.9519653'
-      VERSION_NAME: '0.4.7'
-      VERSION_CODE: '36'
+      VERSION_NAME: '0.4.8'
+      VERSION_CODE: '37'
       PFD_FULL_NATIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_native && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
@@ -112,8 +112,8 @@ jobs:
           apks=(app/build/outputs/apk/"$variant"/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/PokeFusionDS-0.4.7.apk
-          ci/verify-apk.sh dist/PokeFusionDS-0.4.7.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
+          cp "${apks[0]}" dist/PokeFusionDS-0.4.8.apk
+          ci/verify-apk.sh dist/PokeFusionDS-0.4.8.apk "$ANDROID_SDK_ROOT/build-tools/33.0.2"
       - name: Preserve native debug symbols for crash analysis
         if: env.PFD_FULL_NATIVE == '1'
         run: |
@@ -125,26 +125,26 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: env.PFD_FULL_NATIVE == '1'
         with:
-          name: pokefusionds-047-native-symbols
+          name: pokefusionds-048-native-symbols
           path: native-symbols/
           if-no-files-found: error
       - name: Verify touch interactions and render layouts
         run: ci/run.sh ds-ui-tests ./gradlew --no-daemon --max-workers=2 testDebugUnitTest
       - uses: actions/upload-artifact@v5
         with:
-          name: pokefusionds-047-apk
+          name: pokefusionds-048-apk
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-047-logs
+          name: pokefusionds-048-logs
           path: ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pokefusionds-047-ui-checks
+          name: pokefusionds-048-ui-checks
           path: |
             app/build/reports/ds-ui047/
             app/build/reports/tests/testDebugUnitTest/
