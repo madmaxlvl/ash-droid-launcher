@@ -27,7 +27,6 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
     private static FusionPanel active;
     private static volatile boolean keyboardVisible;
     private final Activity activity;
-    private final Set<Integer> claimed;
     private final DisplayManager displays;
     private final Handler handler;
     private int[] lastRect;
@@ -42,7 +41,6 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
         Handler handler = new Handler(Looper.getMainLooper());
         this.handler = handler;
         this.pressed = new HashSet();
-        this.claimed = new HashSet();
         this.upper = true;
         this.activity = activity;
         DisplayManager displayManager = (DisplayManager) activity.getSystemService("display");
@@ -127,19 +125,8 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
     }
 
     public static boolean controller(int i, int i2, int i3) {
-        Panel panel;
-        FusionPanel fusionPanel = active;
-        if (fusionPanel == null) {
-            return false;
-        }
-        if (i2 == 1) {
-            return fusionPanel.claimed.remove(Integer.valueOf(i));
-        }
-        if (i2 != 0 || fusionPanel.stopped || (panel = fusionPanel.panel) == null || panel.sceneSurface == null || !fusionPanel.panel.sceneSurface.controller(i, i3)) {
-            return false;
-        }
-        fusionPanel.claimed.add(Integer.valueOf(i));
-        return true;
+        // Physical input always goes directly to SDL.
+        return false;
     }
 
     private Display otherDisplay() {
@@ -182,9 +169,6 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
         Panel panel = this.panel;
         if (panel != null) {
             this.panel = null;
-            if (panel.sceneSurface != null) {
-                panel.sceneSurface.stop();
-            }
             if (panel.isShowing()) {
                 panel.dismiss();
             }
@@ -213,7 +197,6 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             SDLActivity.onNativeKeyUp(it.next().intValue());
         }
         this.pressed.clear();
-        this.claimed.clear();
     }
 
     public void tap(final int i) {
@@ -247,7 +230,6 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
 
     final class Panel extends Presentation {
         private LinearLayout root;
-        private FusionSceneSurface sceneSurface;
 
         Panel(Context context, Display display) {
             super(context, display);
@@ -267,19 +249,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             this.root.setPadding(0, 0, 0, 0);
             this.root.setBackgroundColor(Color.rgb(25, 35, 48));
             setContentView(this.root);
-            FusionSceneSurface fusionSceneSurface = new FusionSceneSurface(FusionPanel.this.activity, getContext(), new FusionSceneSurface.NativeInput() {
-                @Override
-                public final void tap(String str) {
-                    Panel.this.m134lambda$onCreate$0$orglibsdlappFusionPanel$Panel(str);
-                }
-            });
-            this.sceneSurface = fusionSceneSurface;
-            fusionSceneSurface.start();
             render();
-        }
-
-        void m134lambda$onCreate$0$orglibsdlappFusionPanel$Panel(String str) {
-            FusionPanel.this.tap(str.equals("confirm") ? 31 : 52);
         }
 
         private int dp(int i) {
@@ -341,12 +311,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
             String str;
             String str2;
             String str3;
-            FusionSceneSurface fusionSceneSurface;
             if (this.root == null) {
-                return;
-            }
-            if (!FusionPanel.this.typing && (fusionSceneSurface = this.sceneSurface) != null && fusionSceneSurface.render(this.root)) {
-                boolean unused = FusionPanel.keyboardVisible = false;
                 return;
             }
             this.root.removeAllViews();
@@ -418,9 +383,14 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
                     }
                 });
             } else {
-                TextView textViewLabel2 = label("Use the physical controller. The touch menu appears when the game reports a supported scene.", 15, -1);
-                textViewLabel2.setPadding(dp(15), dp(12), dp(15), dp(12));
-                this.root.addView(textViewLabel2, new LinearLayout.LayoutParams(-1, 0, 2.0f));
+                LinearLayout top = row();
+                button(top, "Shift", () -> tap(59));
+                button(top, "↑", () -> tap(19));
+                button(top, "Action (Z)", () -> tap(54));
+                LinearLayout arrows = row();
+                button(arrows, "←", () -> tap(21));
+                button(arrows, "↓", () -> tap(20));
+                button(arrows, "→", () -> tap(22));
                 LinearLayout linearLayoutRow3 = row();
                 button(linearLayoutRow3, "Confirm", new Runnable() {
                     @Override
@@ -435,7 +405,7 @@ public final class FusionPanel implements DisplayManager.DisplayListener {
                     }
                 });
             }
-            this.root.addView(label(FusionPanel.this.typing ? "The game owns text and character limits." : "Waiting for game scene", 11, -10784375));
+            this.root.addView(label(FusionPanel.this.typing ? "The game owns text and character limits." : "Touch controls • Original game menus", 11, -10784375));
             boolean unused2 = FusionPanel.keyboardVisible = FusionPanel.this.typing;
         }
 
