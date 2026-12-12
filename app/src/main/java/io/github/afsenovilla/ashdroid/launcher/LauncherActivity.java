@@ -340,7 +340,7 @@ public class LauncherActivity extends Activity
             mUi.item(g1,getString(R.string.tile_buttons),mUi.value(buttonsValue()+"  ›"),false,v->startActivityForResult(new Intent(this,ButtonWizardActivity.class),REQ_WIZARD));
             mUi.item(g1,getString(R.string.tile_touch),mUi.toggle(ButtonMapping.touchControlsEnabled(this)),false,v->{ButtonMapping.setTouchControlsEnabled(this,!ButtonMapping.touchControlsEnabled(this));render();focusItem(1);});
             mUi.item(g1,getString(R.string.tile_touch_buttons),mUi.value("›"),false,v->touchButtonsMenu());
-            mUi.item(g1,"DS touch menus",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
+            mUi.item(g1,"DS touch controls",mUi.toggle(FusionSceneBridge.enabled(this)),false,v->changeDsMode());
         } else if(appOptionsPage==1) {
             mRoot.addView(mUi.big("Display & presentation"));
             mScaleButton=mUi.item(g1,getString(R.string.tile_display),mUi.value(ConfigWriter.scaleMode(this).label(this)+"  ›"),false,v->cycleScaleMode());
@@ -436,7 +436,7 @@ public class LauncherActivity extends Activity
         String[] labels={"Still · no animation","Reduced · gentle effects","Dynamic · animated menus"};
         new AdventureDialog.Builder(this).setTitle("Menu motion").setSingleChoiceItems(labels,UiMotion.read(this),(dialog,which)->{UiMotion.set(this,which);dialog.dismiss();render();}).setNegativeButton("Back",null).show();
     }
-    private void changeDsMode(){if(operationRunning())return;mBusy=true;new Thread(()->{String error=null;try{synchronized(GameInstaller.lock()){FusionSceneBridge.setEnabled(this,!FusionSceneBridge.enabled(this));FusionSceneBridge.prepare(this);}}catch(Exception e){error=e.getMessage();}String message=error;runOnUiThread(()->{mBusy=false;render();if(message!=null)showError("DS touch menus",message);});},"ds-menus").start();}
+    private void changeDsMode(){if(operationRunning())return;mBusy=true;new Thread(()->{String error=null;try{synchronized(GameInstaller.lock()){FusionSceneBridge.setEnabled(this,!FusionSceneBridge.enabled(this));FusionSceneBridge.prepare(this);}}catch(Exception e){error=e.getMessage();}String message=error;runOnUiThread(()->{mBusy=false;render();if(message!=null)showError("DS touch controls",message);});},"ds-menus").start();}
 
     private void focusItem(int index)
     {
@@ -555,7 +555,7 @@ public class LauncherActivity extends Activity
                     ConfigWriter.write(this, DeviceProfile.detect(this));
                     stage.set("Preparing game integration");
                     StartupReport.mark(this, "game adapters begin");
-                    FusionSceneBridge.prepare(this, !safe && FusionSceneBridge.enabled(this));
+                    FusionSceneBridge.prepare(this);
                     stage.set("Starting game runtime");
                     StartupReport.mark(this, "launch preparation ready");
                 } }
@@ -1158,7 +1158,7 @@ public class LauncherActivity extends Activity
         if (operationRunning()) return;
         boolean enabled = FusionSceneBridge.enabled(this);
         String[] actions = {"View current launch", "View previous launch", "Copy current report", "Export current report",
-            enabled ? "Disable DS mode and restore original scripts" : "Enable DS mode",
+            enabled ? "Disable bottom-screen controls" : "Enable DS mode",
             "Validate installed game", "Clear previous report", "Safe launch once — original game scripts", "Restore automatic save backup"};
         new AdventureDialog.Builder(this).setTitle("Runtime diagnostics").setItems(actions, (dialog, which) -> {
             if (which == 7) { play(true); return; }
@@ -1179,7 +1179,7 @@ public class LauncherActivity extends Activity
                         if (which == 4) {
                             FusionSceneBridge.setEnabled(this, !enabled);
                             FusionSceneBridge.prepare(this);
-                            message = enabled ? "Original game scripts restored." : "DS mode enabled.";
+                            message = enabled ? "Bottom-screen controls disabled." : "DS mode enabled.";
                         } else {
                             GameLibrary.validateActive(this);
                             message = "Game.ini, script archive, Graphics and Audio passed validation.";

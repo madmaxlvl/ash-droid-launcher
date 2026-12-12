@@ -127,29 +127,17 @@ public final class ConfigWriter
 
             applyScaling(ctx, o, r, dev, scaleMode(ctx));
 
-            // Runtime text patches (controls screen talks about buttons, not keys)
-            try {
-                if (GameInstaller.gameTitle(ctx).toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", "").contains("infinitefusion")) {
-                    // Prepare renamed metric-corrected copies before native font discovery.
-                    GameFontRepair.apply(game,o);
-                } else {
-                writeTextPatches(ctx, game);
-                writeControlsArt(ctx, game);
-                writeLocalizedArt(ctx, game);
-                installTranslationPack(ctx, game);
-                SpanishMusic.sync(ctx, game);
-                org.json.JSONArray pre = o.optJSONArray("preloadScript");
-                org.json.JSONArray merged = new org.json.JSONArray();
-                if (pre != null) {
-                    for (int i = 0; i < pre.length(); i++) {
-                        if (!PATCH_FILE.equals(pre.optString(i))) merged.put(pre.optString(i));
-                    }
+            // Remove only launcher-owned overrides left by previous versions.
+            for (String key : new String[]{"fontSub", "preloadScript"}) {
+                org.json.JSONArray values = o.optJSONArray(key);
+                if (values == null) continue;
+                for (int i = values.length() - 1; i >= 0; i--) {
+                    String value = values.optString(i);
+                    int split = value.indexOf('>');
+                    if ("fontSub".equals(key)
+                            ? split > 0 && value.substring(split + 1).equals("PFD " + value.substring(0, split))
+                            : PATCH_FILE.equals(value)) values.remove(i);
                 }
-                merged.put(PATCH_FILE);
-                o.put("preloadScript", merged);
-                }
-            } catch (IOException e) {
-                // cosmetic: never block the game
             }
 
             // org.json escapes '/' as '\/'; keep paths readable for mkxp-z's parser

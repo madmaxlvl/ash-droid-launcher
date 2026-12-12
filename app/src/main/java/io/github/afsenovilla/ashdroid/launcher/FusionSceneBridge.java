@@ -26,9 +26,6 @@ public final class FusionSceneBridge {
     catch (IOException e) { atomic.failWrite(out); throw e; }
   }
   private static File backup(File root, int i) { return new File(new File(root, ".pfd-original"), i + ".txt"); }
-  private static String asset(Context c, String name) throws IOException {
-    try (InputStream in = c.getAssets().open(name)) { return Util.readText(in); }
-  }
   public static String status(Context c) {
     try { return Util.readText(new File(GameInstaller.gameDir(c), ".pfd-adapter-status")); }
     catch (IOException e) { return "DS adapters have not been prepared. Close the game and launch again."; }
@@ -61,58 +58,27 @@ public final class FusionSceneBridge {
     if (found.size() > 1) throw new IOException("Multiple copies of " + new File(path).getName());
     return found.isEmpty() ? null : found.get(0);
   }
-  public static void prepare(Context c) throws IOException { prepare(c, enabled(c)); }
-  public static void prepare(Context c,boolean enabled)throws IOException {
+
+  public static void prepare(Context c)throws IOException {
     File root=GameInstaller.gameDir(c);String title=GameInstaller.gameTitle(c).toLowerCase(Locale.ROOT).replaceAll("\\s","");
     String edition=GameLibrary.active(c);if(!title.contains("infinitefusion")&&!edition.equals("kanto")&&!edition.equals("hoenn"))return;
-    StringBuilder status=new StringBuilder("PFD0313 "+edition+" · JNI scene bridge\n");
+    StringBuilder status=new StringBuilder("Controls only · "+edition+" · original game scripts\n");
     File[] files=new File[PATHS.length];String[] current=new String[PATHS.length],original=new String[PATHS.length];
     for(int i=0;i<PATHS.length;i++){
-      try{files[i]=locate(root,PATHS[i]);}catch(IOException e){status.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n');}
+      files[i]=locate(root,PATHS[i]);
       if(files[i]==null)continue;current[i]=raw(files[i]);original[i]=current[i];
       if(current[i].contains(PREFIX)){
         if(!backup(root,i).isFile())throw new IOException("Missing original script backup: "+files[i].getName());
         original[i]=raw(backup(root,i));if(original[i].contains(PREFIX))throw new IOException("Invalid original script backup: "+files[i].getName());
       }
     }
-    String[] next=original.clone();boolean core=enabled&&original[0]!=null&&original[1]!=null;
-    if(core){try{
-      next[0]=GameScriptHooks.map(original[0]);
-      if(!original[1].contains("class PokemonPauseMenu_Scene")||!original[1].contains("def pbShowCommands(commands)"))throw new IOException("Unsupported pause menu");
-      next[1]=original[1]+"\n"+asset(c,"pfd_bridge.rb");status.append("Overworld / pause: installed\n");
-    }catch(IOException e){next=original.clone();core=false;status.append("DS core unavailable: ").append(e.getMessage()).append('\n');}}
-    else status.append(enabled?"DS core unavailable: missing map or pause script. Original game UI active.\n":"DS menus disabled; original game UI active.\n");
-    if(core)for(int i=2;i<PATHS.length;i++){
-      if(i>=10&&i<=22&&i!=11){if(original[i]!=null)status.append(LABELS[i]).append(": original game behavior restored\n");continue;}
-      if(original[i]==null){status.append(LABELS[i]).append(": native UI (script unavailable)\n");continue;}
-      try{
-        String transformed,adapter=null;
-        switch(i){
-          case 2:transformed=GameScriptHooks.naming(original[i]);adapter="naming";break;
-          case 3:transformed=GameScriptHooks.party(original[i]);adapter="party";break;
-          case 4:transformed=GameScriptHooks.bag(original[i]);adapter="bag";break;
-          case 5:transformed=GameScriptHooks.battle(original[i]);adapter="battle";break;
-          case 7:transformed=GameScriptHooks.messages(original[i]);break;
-          case 8:transformed=GameScriptHooks.options(original[i]);adapter="options";break;
-          case 9:transformed=GameScriptHooks.loadMenu(original[i]);adapter="load_ui";break;
-          case 11:transformed=GameScriptHooks.textContrast(original[i]);adapter="readability";break;
-          case 28:transformed=GameScriptHooks.textWindows(original[i]);break;
-          case 29:transformed=GameScriptHooks.textWindowColors(original[i]);break;
-          case 23:transformed=GameScriptHooks.trainerCard(original[i]);adapter="trainer";break;
-          case 24:transformed=GameScriptHooks.safeSave(original[i]);adapter="save_exit";break;
-          case 25:transformed=GameScriptHooks.pokedex(original[i]);adapter="pokedex";break;
-          case 26:transformed=GameScriptHooks.pokedexEntry(original[i]);adapter="pokedex";break;
-          case 27:transformed=GameScriptHooks.quests(original[i]);adapter="quests";break;
-          default:if(!original[i].contains("alias fast_forward_update update")||!original[i].contains("$CanToggle"))throw new IOException("Unsupported game speed adapter");transformed=original[i];adapter="speed";
-        }
-        next[i]=transformed+(adapter==null?"":"\n"+asset(c,"adapters/"+adapter+".rb"));status.append(LABELS[i]).append(": installed\n");
-      }catch(IOException e){status.append(LABELS[i]).append(": native UI — ").append(e.getMessage()).append('\n');}
+    // Validate all marked scripts before touching any file. Never install new hooks.
+    for(int i=0;i<files.length;i++){
+      if(files[i]!=null && !current[i].equals(original[i])){
+        write(files[i],original[i]);
+        status.append(LABELS[i]).append(": restored\n");
+      }
     }
-    if(core)for(int i=0;i<next.length;i++)if(next[i]!=null&&!next[i].equals(original[i]))next[i]+="\n"+MARK+"\n";
-    File directory=new File(root,".pfd-original");if(core&&!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot back up original game scripts");
-    try{for(int i=0;i<PATHS.length;i++)if(next[i]!=null&&!next[i].equals(current[i])){
-      if(next[i].contains(MARK)&&!current[i].contains(PREFIX))write(backup(root,i),original[i]);write(files[i],next[i]);
-    }}catch(IOException e){for(int i=0;i<PATHS.length;i++)if(current[i]!=null)try{write(files[i],current[i]);}catch(IOException ignored){}throw e;}
     write(new File(root,".pfd-adapter-status"),status.toString());Log.i("PokeFusionDS",status.toString());
   }
 }
